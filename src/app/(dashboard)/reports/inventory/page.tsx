@@ -8,7 +8,7 @@ import { InventoryReportClient } from '@/components/reports/inventory-report-cli
 import type { DateRangePreset } from '@/lib/reports/types';
 
 export const metadata: Metadata = {
-  title: 'Inventory & Stock Movements Report | Oven Xpress',
+  title: 'Inventory & Stock Movements Report',
   description: 'Current ingredient stock levels, minimum thresholds, and detailed stock transaction movements.',
 };
 

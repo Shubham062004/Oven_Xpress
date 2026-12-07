@@ -8,7 +8,7 @@ import { ExpensesReportClient } from '@/components/reports/expenses-report-clien
 import type { DateRangePreset } from '@/lib/reports/types';
 
 export const metadata: Metadata = {
-  title: 'Expense Report | Oven Xpress',
+  title: 'Expense Report',
   description: 'Operating expense ledger, vendor disbursements, categories, and approval states.',
 };
 

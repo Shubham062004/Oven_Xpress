@@ -175,7 +175,7 @@ export function CustomerDialog({
               </Label>
               <Input
                 id="address"
-                placeholder="e.g. 42 Bakery Lane, Bandra West"
+                placeholder="e.g. BH-4 Room 312, LPU Campus, Phagwara"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 disabled={isPending}

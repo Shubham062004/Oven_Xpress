@@ -8,7 +8,7 @@ import { ReviewsReportClient } from '@/components/reports/reviews-report-client'
 import type { DateRangePreset } from '@/lib/reports/types';
 
 export const metadata: Metadata = {
-  title: 'Customer Feedback & Reviews Report | Oven Xpress',
+  title: 'Customer Feedback & Reviews Report',
   description: 'Direct customer dining experience ratings, feedback commentary, and moderation records.',
 };
 

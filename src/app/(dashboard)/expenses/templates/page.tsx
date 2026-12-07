@@ -7,7 +7,7 @@ import { prisma } from '@/lib/db/prisma';
 import { ExpenseTemplatesClient } from '@/components/expenses/expense-templates-client';
 
 export const metadata: Metadata = {
-  title: 'Recurring Expense Templates | Oven Xpress',
+  title: 'Recurring Expense Templates',
   description: 'Manage automated and manual recurring operational expense schedules.',
 };
 

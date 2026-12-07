@@ -8,7 +8,7 @@ import { AttendanceReportClient } from '@/components/reports/attendance-report-c
 import type { DateRangePreset } from '@/lib/reports/types';
 
 export const metadata: Metadata = {
-  title: 'Attendance & Punctuality Report | Oven Xpress',
+  title: 'Attendance & Punctuality Report',
   description: 'Operational shift attendance records, arrival punctuality, and checkout deviations.',
 };
 

@@ -7,6 +7,8 @@ import { CustomerHeader } from '@/components/customer/customer-header';
 import { FloatingCartBar } from '@/components/customer/floating-cart-bar';
 import { MobileBottomNav } from '@/components/customer/mobile-bottom-nav';
 
+export const dynamic = 'force-dynamic';
+
 export default async function CustomerLayout({
   children,
 }: {

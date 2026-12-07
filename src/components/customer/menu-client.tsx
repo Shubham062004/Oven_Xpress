@@ -13,6 +13,7 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { useCart } from '@/context/cart-context';
+import { formatCurrency } from '@/lib/utils/currency';
 import { ItemCard } from './item-card';
 import {
   DropdownMenu,
@@ -24,15 +25,48 @@ import { isItemVeg, type BranchMenuData } from '@/lib/customer/menu-utils';
 
 interface MenuClientProps {
   data: BranchMenuData;
+  initialCategorySlug?: string;
 }
 
 export type DietaryFilter = 'ALL' | 'VEG' | 'NON_VEG';
 
-export function MenuClient({ data }: MenuClientProps) {
-  const { branch: selectedBranch, setBranch } = useCart();
-  const [activeCategory, setActiveCategory] = useState<string>('all');
+function toCategorySlug(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
+  const { branch: selectedBranch, setBranch, orderType, setOrderType, pricingConfig } = useCart();
+
+  const resolvedInitialCategoryId = (() => {
+    if (!initialCategorySlug) return 'all';
+    const target = toCategorySlug(initialCategorySlug);
+    const match = data.categories.find((c) => {
+      const s = toCategorySlug(c.name);
+      return s === target || s.startsWith(target) || target.includes(s);
+    });
+    return match ? match.id : 'all';
+  })();
+
+  const [activeCategory, setActiveCategory] = useState<string>(resolvedInitialCategoryId);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [dietaryFilter, setDietaryFilter] = useState<DietaryFilter>('ALL');
+
+  // Re-sync deep-linked ?category= filter & scroll cleanly into catalog view
+  useEffect(() => {
+    if (!initialCategorySlug) return;
+    const target = toCategorySlug(initialCategorySlug);
+    const match = data.categories.find((c) => {
+      const s = toCategorySlug(c.name);
+      return s === target || s.startsWith(target) || target.includes(s);
+    });
+    if (match) {
+      setActiveCategory(match.id);
+      const el = document.getElementById('menu-catalog');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  }, [initialCategorySlug, data.categories]);
 
   // Sync active branch into cart context
   useEffect(() => {
@@ -44,6 +78,17 @@ export function MenuClient({ data }: MenuClientProps) {
         address: data.branch.address,
         city: data.branch.city,
         phone: data.branch.phone || undefined,
+        deliveryEnabled: data.branch.deliveryEnabled,
+        pickupEnabled: data.branch.pickupEnabled,
+        deliveryFee: data.branch.deliveryFee,
+        freeDeliveryAbove: data.branch.freeDeliveryAbove,
+        minOrderValue: data.branch.minOrderValue,
+        serviceArea: data.branch.serviceArea,
+        estimatedPickupMinutes: data.branch.estimatedPickupMinutes,
+        estimatedDeliveryMinutes: data.branch.estimatedDeliveryMinutes,
+        openingTime: data.branch.openingTime,
+        closingTime: data.branch.closingTime,
+        isOpenNow: data.branch.isOpenNow,
       });
     }
   }, [data.branch, selectedBranch?.id, setBranch]);
@@ -149,17 +194,52 @@ export function MenuClient({ data }: MenuClientProps) {
               )}
               <span className="flex items-center gap-1 text-amber-400 font-semibold">
                 <Flame className="size-3.5" />
-                <span>Wood-Fired Kitchen</span>
+                <span>Fresh Campus Kitchen</span>
               </span>
             </div>
           </div>
 
-          <div className="shrink-0 flex items-center gap-2 bg-white/10 px-4 py-2 rounded-2xl border border-white/10 text-xs">
-            <Clock className="size-4 text-primary" />
-            <div>
-              <span className="block text-[10px] text-white/70">Estimated Delivery</span>
-              <span className="font-bold text-white">25 - 35 mins</span>
+          <div className="shrink-0 flex flex-col sm:items-end gap-2">
+            <div className="flex items-center gap-2 bg-white/10 px-4 py-2 rounded-2xl border border-white/10 text-xs">
+              <Clock className="size-4 text-primary" />
+              <div>
+                {orderType === 'DELIVERY' && data.branch.deliveryEnabled ? (
+                  <>
+                    <span className="block text-[10px] text-white/70">
+                      Campus Delivery • {data.branch.serviceArea || 'Hostels & Blocks'}
+                    </span>
+                    <span className="font-bold text-white">
+                      ~{data.branch.estimatedDeliveryMinutes} mins • Fee {formatCurrency(data.branch.deliveryFee)} (Min {formatCurrency(data.branch.minOrderValue)})
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="block text-[10px] text-white/70">
+                      Xpress Counter Pickup
+                    </span>
+                    <span className="font-bold text-white">
+                      Ready in ~{data.branch.estimatedPickupMinutes} mins • Zero Queue
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
+            {data.branch.deliveryEnabled && data.branch.pickupEnabled && (
+              <div className="flex items-center gap-1.5 text-[11px] text-white/80">
+                <button
+                  type="button"
+                  onClick={() => setOrderType(orderType === 'DELIVERY' ? 'TAKEAWAY' : 'DELIVERY')}
+                  className="underline hover:text-white font-semibold cursor-pointer"
+                >
+                  Switch to {orderType === 'DELIVERY' ? 'Counter Pickup' : 'Hostel Delivery'}
+                </button>
+              </div>
+            )}
+            {!pricingConfig.deliveryEnabled && (
+              <span className="text-[11px] text-amber-300 font-semibold">
+                Pickup Only at {data.branch.name}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -301,7 +381,7 @@ export function MenuClient({ data }: MenuClientProps) {
                       Non-Veg
                     </div>
                     <div className="text-[10px] text-muted-foreground leading-tight">
-                      Chicken, meat & seafood ({nonVegCount})
+                      Chicken &amp; egg dishes ({nonVegCount})
                     </div>
                   </div>
                 </div>
@@ -343,7 +423,7 @@ export function MenuClient({ data }: MenuClientProps) {
       </div>
 
       {/* Items Section */}
-      <div>
+      <div id="menu-catalog" className="scroll-mt-36">
         {filteredItems.length === 0 ? (
           <div className="py-14 text-center space-y-3 bg-card/50 rounded-2xl border border-dashed border-border/80">
             <div className="size-12 rounded-full bg-muted flex items-center justify-center mx-auto text-muted-foreground">

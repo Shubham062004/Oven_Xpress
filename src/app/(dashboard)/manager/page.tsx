@@ -4,7 +4,7 @@ import { getManagerDashboardData } from '@/lib/reports/manager-dashboard-service
 import { ManagerDashboardClient } from '@/components/dashboard/manager-dashboard-client';
 
 export const metadata: Metadata = {
-  title: 'Branch Manager Dashboard | Oven Xpress',
+  title: 'Branch Manager Dashboard',
   description: 'Branch operational metrics, team shift status, inventory thresholds, and real-time sales ledger.',
 };
 

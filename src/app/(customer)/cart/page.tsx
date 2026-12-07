@@ -12,7 +12,6 @@ import {
   Check,
   MapPin,
   Sparkles,
-  UtensilsCrossed,
   Bike,
   PackageCheck,
   ShieldCheck,
@@ -27,8 +26,6 @@ export default function CartPage() {
     branch,
     orderType,
     setOrderType,
-    tableNumber,
-    setTableNumber,
     appliedCoupon,
     pricingConfig,
     itemCount,
@@ -139,59 +136,58 @@ export default function CartPage() {
               </Link>
             </div>
 
-            {/* Order Type Toggle */}
-            <div className="grid grid-cols-3 gap-2 bg-muted/60 p-1.5 rounded-2xl text-xs font-bold border border-border/70">
+            {/* Order Mode Toggle: Pickup vs Delivery */}
+            <div className="grid grid-cols-2 gap-2 bg-muted/60 p-1.5 rounded-2xl text-xs font-bold border border-border/70">
               <button
                 type="button"
+                disabled={!pricingConfig.pickupEnabled}
+                onClick={() => setOrderType('TAKEAWAY')}
+                className={`py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  orderType !== 'DELIVERY'
+                    ? 'bg-background text-primary shadow-sm font-black border border-primary/25 ring-1 ring-primary/15'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <PackageCheck className={`size-4 shrink-0 ${orderType !== 'DELIVERY' ? 'text-primary' : 'text-muted-foreground'}`} />
+                <span>Pickup (~{branch?.estimatedPickupMinutes ?? 15}m)</span>
+              </button>
+              <button
+                type="button"
+                disabled={!pricingConfig.deliveryEnabled}
                 onClick={() => setOrderType('DELIVERY')}
-                className={`py-2.5 px-2 rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                className={`py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                   orderType === 'DELIVERY'
                     ? 'bg-background text-primary shadow-sm font-black border border-primary/25 ring-1 ring-primary/15'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 <Bike className={`size-4 shrink-0 ${orderType === 'DELIVERY' ? 'text-primary' : 'text-muted-foreground'}`} />
-                <span>Delivery</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setOrderType('TAKEAWAY')}
-                className={`py-2.5 px-2 rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  orderType === 'TAKEAWAY'
-                    ? 'bg-background text-primary shadow-sm font-black border border-primary/25 ring-1 ring-primary/15'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <PackageCheck className={`size-4 shrink-0 ${orderType === 'TAKEAWAY' ? 'text-primary' : 'text-muted-foreground'}`} />
-                <span>Takeaway</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setOrderType('DINE_IN')}
-                className={`py-2.5 px-2 rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  orderType === 'DINE_IN'
-                    ? 'bg-background text-primary shadow-sm font-black border border-primary/25 ring-1 ring-primary/15'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <UtensilsCrossed className={`size-4 shrink-0 ${orderType === 'DINE_IN' ? 'text-primary' : 'text-muted-foreground'}`} />
-                <span>Dine-In</span>
+                <span>
+                  {pricingConfig.deliveryEnabled
+                    ? `Delivery (~${branch?.estimatedDeliveryMinutes ?? 30}m)`
+                    : 'Delivery Off'}
+                </span>
               </button>
             </div>
 
-            {orderType === 'DINE_IN' && (
-              <div className="pt-2">
-                <label htmlFor="tableNum" className="block text-xs font-semibold text-muted-foreground mb-1">
-                  Table Number (Optional)
-                </label>
-                <input
-                  id="tableNum"
-                  type="text"
-                  placeholder="e.g. Table 4"
-                  value={tableNumber}
-                  onChange={(e) => setTableNumber(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-muted/40 border border-border/80 rounded-xl focus:outline-none focus:border-primary"
-                />
+            {orderType !== 'DELIVERY' ? (
+              <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-300 space-y-0.5">
+                <p className="font-bold">
+                  Ready in ~{branch?.estimatedPickupMinutes ?? 15} mins — Counter Pickup
+                </p>
+                <p className="text-[11px] opacity-90">
+                  Show your order number at the {branch?.name || 'Food Square'} express counter when status updates to Ready.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-300 space-y-0.5">
+                <p className="font-bold">
+                  Hostel &amp; Block Delivery (~{branch?.estimatedDeliveryMinutes ?? 30} mins)
+                </p>
+                <p className="text-[11px] opacity-90">
+                  Fee: {formatCurrency(pricingConfig.deliveryFee)} (FREE above {formatCurrency(freeDeliveryThreshold)}) • Min order: {formatCurrency(pricingConfig.minOrderValue)}
+                  {branch?.serviceArea ? ` • Area: ${branch.serviceArea}` : ''}
+                </p>
               </div>
             )}
           </div>

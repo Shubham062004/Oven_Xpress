@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { Home, SearchX } from 'lucide-react';
+import { Home, SearchX, UtensilsCrossed } from 'lucide-react';
+import { DEFAULT_BRANCH_SLUG } from '@/lib/customer/branch-utils';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -13,7 +14,7 @@ import {
 
 export const metadata = {
   title: 'Page Not Found',
-  description: 'The requested page could not be found.',
+  description: 'The requested page could not be found on Oven Xpress.',
 };
 
 export default function NotFound() {
@@ -30,13 +31,19 @@ export default function NotFound() {
           </CardDescription>
         </CardHeader>
         <CardContent className="text-center text-sm text-muted-foreground">
-          Please check the URL for typos or return to the dashboard to continue managing your restaurant operations.
+          Check the web address or jump back to the Oven Xpress storefront and Food Square LPU menu.
         </CardContent>
         <CardFooter className="flex flex-col gap-2 sm:flex-row justify-center">
-          <Link href="/" className="w-full">
+          <Link href="/" className="w-full sm:w-1/2">
             <Button variant="default" className="w-full gap-2">
               <Home className="size-4" />
-              <span>Back to Dashboard</span>
+              <span>Back to Home</span>
+            </Button>
+          </Link>
+          <Link href={`/b/${DEFAULT_BRANCH_SLUG}/menu`} className="w-full sm:w-1/2">
+            <Button variant="outline" className="w-full gap-2">
+              <UtensilsCrossed className="size-4" />
+              <span>Explore Menu</span>
             </Button>
           </Link>
         </CardFooter>

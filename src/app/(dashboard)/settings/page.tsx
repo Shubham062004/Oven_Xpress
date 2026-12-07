@@ -7,7 +7,7 @@ import { getAllSettings, getUserPreferences } from '@/lib/settings/settings-serv
 import { SettingsClient } from '@/components/settings/settings-client';
 
 export const metadata: Metadata = {
-  title: 'Settings & System Configuration | Oven Xpress',
+  title: 'Settings & System Configuration',
   description: 'Manage centralized business parameters, branch defaults, operational thresholds, and UI preferences.',
 };
 

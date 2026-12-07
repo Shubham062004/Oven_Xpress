@@ -21,7 +21,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: {
     default: 'Oven Xpress',
-    template: '%s | Oven Xpress',
+    template: '%s',
   },
   description:
     'Oven Xpress - Artisanal kitchen & multi-branch restaurant management and ordering system.',

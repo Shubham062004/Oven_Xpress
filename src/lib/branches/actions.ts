@@ -364,11 +364,15 @@ export async function createBranch(
       };
     }
 
+    // Auto-generate clean URL slug from code if missing
+    const cleanSlug = input.code.toLowerCase();
+
     // Create the branch
     const branch = await prisma.branch.create({
       data: {
         name: input.name,
         code: input.code,
+        slug: cleanSlug,
         description: input.description || null,
         address: input.address,
         city: input.city,
@@ -378,6 +382,14 @@ export async function createBranch(
         email: input.email || null,
         openingTime: input.openingTime || null,
         closingTime: input.closingTime || null,
+        deliveryEnabled: input.deliveryEnabled ?? true,
+        pickupEnabled: input.pickupEnabled ?? true,
+        deliveryFee: input.deliveryFee ?? 25,
+        freeDeliveryAbove: input.freeDeliveryAbove ?? 399,
+        minOrderValue: input.minOrderValue ?? 99,
+        serviceArea: input.serviceArea || null,
+        estimatedPickupMinutes: input.estimatedPickupMinutes ?? 15,
+        estimatedDeliveryMinutes: input.estimatedDeliveryMinutes ?? 30,
         status: input.status || 'ACTIVE',
       },
     });
@@ -511,6 +523,18 @@ export async function updateBranch(
         email: input.email || null,
         openingTime: input.openingTime || null,
         closingTime: input.closingTime || null,
+        ...(input.deliveryEnabled !== undefined ? { deliveryEnabled: input.deliveryEnabled } : {}),
+        ...(input.pickupEnabled !== undefined ? { pickupEnabled: input.pickupEnabled } : {}),
+        ...(input.deliveryFee !== undefined ? { deliveryFee: input.deliveryFee } : {}),
+        ...(input.freeDeliveryAbove !== undefined ? { freeDeliveryAbove: input.freeDeliveryAbove } : {}),
+        ...(input.minOrderValue !== undefined ? { minOrderValue: input.minOrderValue } : {}),
+        ...(input.serviceArea !== undefined ? { serviceArea: input.serviceArea || null } : {}),
+        ...(input.estimatedPickupMinutes !== undefined
+          ? { estimatedPickupMinutes: input.estimatedPickupMinutes }
+          : {}),
+        ...(input.estimatedDeliveryMinutes !== undefined
+          ? { estimatedDeliveryMinutes: input.estimatedDeliveryMinutes }
+          : {}),
         ...(input.status ? { status: input.status } : {}),
       },
     });

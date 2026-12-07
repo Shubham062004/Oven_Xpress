@@ -8,7 +8,7 @@ import { BranchesReportClient } from '@/components/reports/branches-report-clien
 import type { DateRangePreset } from '@/lib/reports/types';
 
 export const metadata: Metadata = {
-  title: 'Branch Benchmark Report | Oven Xpress',
+  title: 'Branch Benchmark Report',
   description: 'Factual operational comparisons across branches covering orders, sales, expenses, and results.',
 };
 

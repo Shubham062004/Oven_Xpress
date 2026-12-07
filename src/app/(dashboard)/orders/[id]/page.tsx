@@ -16,11 +16,11 @@ export async function generateMetadata({
   const res = await getOrderById(id);
 
   if (!res.success || !res.data) {
-    return { title: 'Order Not Found | Oven Xpress' };
+    return { title: 'Order Not Found' };
   }
 
   return {
-    title: `${res.data.orderNumber} - Order Details | Oven Xpress`,
+    title: `${res.data.orderNumber} - Order Details`,
     description: `Details, items, and status tracking for ${res.data.orderNumber}.`,
   };
 }

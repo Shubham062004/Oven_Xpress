@@ -8,7 +8,7 @@ import { FeedbackDashboardClient } from '@/components/customers/feedback-dashboa
 import type { FeedbackDashboardData, BranchFeedbackSummary } from '@/lib/customers/types';
 
 export const metadata: Metadata = {
-  title: 'Customer Feedback & Ratings Dashboard | Oven Xpress',
+  title: 'Customer Feedback & Ratings Dashboard',
   description: 'Track customer satisfaction, star ratings distribution, operational issues, and branch quality.',
 };
 

@@ -8,7 +8,7 @@ import { PaymentsReportClient } from '@/components/reports/payments-report-clien
 import type { DateRangePreset } from '@/lib/reports/types';
 
 export const metadata: Metadata = {
-  title: 'Payments Report | Oven Xpress',
+  title: 'Payments Report',
   description: 'Reconciled payment ledger, tender breakdown, settlements, and refund deductions.',
 };
 

@@ -1,10 +1,17 @@
+'use client';
+
 import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Heart, MapPin } from 'lucide-react';
+import { useCart } from '@/context/cart-context';
+import { DEFAULT_BRANCH_SLUG } from '@/lib/customer/branch-utils';
 import type { PublicBranch } from '@/lib/customer/branch-service';
 
 export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] }) {
+  const { branch } = useCart();
+  const activeSlug = branch?.slug || branches[0]?.slug || DEFAULT_BRANCH_SLUG;
+
   return (
     <footer className="border-t border-border/60 bg-muted/20 pt-8 sm:pt-10 pb-28 md:pb-10 px-4 sm:px-6 lg:px-8 block mt-12">
       <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6 sm:gap-8 text-xs">
@@ -14,7 +21,7 @@ export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] })
             <div className="relative size-8 rounded-lg overflow-hidden bg-white/95 dark:bg-zinc-900 border border-border/60 shadow-sm flex items-center justify-center">
               <Image
                 src="/logo.png"
-                alt="Oven Xpress"
+                alt="Oven Xpress Logo"
                 fill
                 sizes="32px"
                 className="object-contain p-0.5"
@@ -23,30 +30,38 @@ export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] })
             <span className="font-extrabold text-base tracking-tight">Oven Xpress</span>
           </div>
           <p className="text-muted-foreground leading-relaxed">
-            Artisanal sourdough pizzas, wood-fired gourmet burgers, and fresh baked goods delivered fast and hot.
+            Artisanal pizzas, stuffed garlic breads, crispy burgers, and campus combos fresh from Food Square, LPU Phagwara.
           </p>
-          <p className="text-muted-foreground/80 flex items-center gap-1 text-[11px]">
-            Made with <Heart className="size-3 text-rose-500 fill-rose-500" /> for food lovers.
+          <p className="text-muted-foreground/80 flex items-center gap-1.5 text-[11px]">
+            <span>Made with</span>
+            <Heart className="size-3.5 text-rose-500 fill-rose-500 shrink-0" aria-hidden="true" />
+            <span className="sr-only">love</span>
+            <span>for campus food lovers.</span>
           </p>
         </div>
 
-        {/* Quick Links */}
+        {/* Menu Deep Links */}
         <div className="space-y-2.5">
-          <h4 className="font-bold text-sm tracking-wide text-foreground">Menu & Order</h4>
+          <h4 className="font-bold text-sm tracking-wide text-foreground">Menu &amp; Order</h4>
           <ul className="space-y-2 text-muted-foreground">
             <li>
-              <Link href="/b/bandra-west/menu" className="hover:text-primary transition-colors">
+              <Link href={`/b/${activeSlug}/menu?category=pizzas`} className="hover:text-primary transition-colors">
                 Artisanal Pizzas
               </Link>
             </li>
             <li>
-              <Link href="/b/bandra-west/menu" className="hover:text-primary transition-colors">
-                Garlic Breads & Sourdough
+              <Link href={`/b/${activeSlug}/menu?category=breads`} className="hover:text-primary transition-colors">
+                Garlic Breads &amp; Sourdough
               </Link>
             </li>
             <li>
-              <Link href="/b/bandra-west/menu" className="hover:text-primary transition-colors">
+              <Link href={`/b/${activeSlug}/menu?category=burgers`} className="hover:text-primary transition-colors">
                 Gourmet Burgers
+              </Link>
+            </li>
+            <li>
+              <Link href={`/b/${activeSlug}/menu?category=combos-deals`} className="hover:text-primary transition-colors">
+                Student Combos &amp; Deals
               </Link>
             </li>
             <li>
@@ -57,21 +72,31 @@ export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] })
           </ul>
         </div>
 
-        {/* Branches */}
+        {/* Branches & Company */}
         <div className="space-y-2.5">
           <h4 className="font-bold text-sm tracking-wide text-foreground">Our Kitchens</h4>
           <ul className="space-y-2 text-muted-foreground">
-            {branches.slice(0, 4).map((b) => (
+            {branches.slice(0, 3).map((b) => (
               <li key={b.id}>
                 <Link
                   href={`/b/${b.slug}/menu`}
                   className="hover:text-primary transition-colors flex items-center gap-1"
                 >
-                  <MapPin className="size-3 text-muted-foreground/60" />
+                  <MapPin className="size-3 text-muted-foreground/60 shrink-0" />
                   <span>{b.name}</span>
                 </Link>
               </li>
             ))}
+            <li className="pt-1">
+              <Link href="/about" className="hover:text-primary transition-colors">
+                About Oven Xpress
+              </Link>
+            </li>
+            <li>
+              <Link href="/contact" className="hover:text-primary transition-colors">
+                Contact &amp; Directions
+              </Link>
+            </li>
           </ul>
         </div>
 
@@ -90,6 +115,11 @@ export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] })
               </Link>
             </li>
             <li>
+              <Link href="/faq" className="hover:text-primary transition-colors">
+                FAQ &amp; Help
+              </Link>
+            </li>
+            <li>
               <Link
                 href="/report-bug"
                 className="hover:text-primary transition-colors flex items-center gap-1.5 text-primary/90 font-medium"
@@ -98,7 +128,7 @@ export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] })
               </Link>
             </li>
             <li>
-              <Link href="/login" className="hover:text-primary transition-colors">
+              <Link href="/staff/login" className="hover:text-primary transition-colors">
                 Staff Portal
               </Link>
             </li>
@@ -107,13 +137,19 @@ export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] })
       </div>
 
       <div className="max-w-7xl mx-auto border-t border-border/40 mt-8 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-muted-foreground">
-        <span>&copy; {new Date().getFullYear()} Oven Xpress Inc. All rights reserved.</span>
-        <div className="flex gap-4">
-          <span>Privacy Policy</span>
-          <span>•</span>
-          <span>Terms of Service</span>
-          <span>•</span>
-          <span>Food Safety Assured</span>
+        <span>&copy; {new Date().getFullYear()} [LEGAL BUSINESS NAME] • Oven Xpress. All rights reserved.</span>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Link href="/privacy" className="hover:text-foreground transition-colors">
+            Privacy Policy
+          </Link>
+          <span aria-hidden="true">•</span>
+          <Link href="/terms" className="hover:text-foreground transition-colors">
+            Terms of Service
+          </Link>
+          <span aria-hidden="true">•</span>
+          <Link href="/food-safety" className="hover:text-foreground transition-colors">
+            Food Safety &amp; FSSAI
+          </Link>
         </div>
       </div>
     </footer>

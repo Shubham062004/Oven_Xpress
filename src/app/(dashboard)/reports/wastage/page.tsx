@@ -8,7 +8,7 @@ import { WastageReportClient } from '@/components/reports/wastage-report-client'
 import type { DateRangePreset } from '@/lib/reports/types';
 
 export const metadata: Metadata = {
-  title: 'Wastage & Damage Report | Oven Xpress',
+  title: 'Wastage & Damage Report',
   description: 'Operational scrap, spoilage, and ingredient damage ledger from inventory movements.',
 };
 

@@ -8,7 +8,7 @@ import { PurchasesReportClient } from '@/components/reports/purchases-report-cli
 import type { DateRangePreset } from '@/lib/reports/types';
 
 export const metadata: Metadata = {
-  title: 'Purchase Report | Oven Xpress',
+  title: 'Purchase Report',
   description: 'Supplier procurement orders, fulfillment tracking, and received goods value.',
 };
 

@@ -7,7 +7,7 @@ import { getBranches } from '@/lib/branches/actions';
 import { CustomerDetailClient } from '@/components/customers/customer-detail-client';
 
 export const metadata: Metadata = {
-  title: 'Customer Profile & Order History | Oven Xpress',
+  title: 'Customer Profile & Order History',
   description: 'Detailed customer profile, historical order totals, review ratings, and complaints.',
 };
 

@@ -30,7 +30,7 @@ export default function UnauthorizedPage() {
           <Link href="/" className="w-full sm:w-1/2">
             <Button variant="default" className="w-full gap-2">
               <ArrowLeft className="size-4" />
-              <span>Back to Dashboard</span>
+              <span>Back to Home</span>
             </Button>
           </Link>
           <form action={logoutAction} className="w-full sm:w-1/2">

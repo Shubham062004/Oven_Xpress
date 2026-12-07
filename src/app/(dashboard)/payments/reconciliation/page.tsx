@@ -7,7 +7,7 @@ import { prisma } from '@/lib/db/prisma';
 import { PaymentReconciliationClient } from '@/components/payments/payment-reconciliation-client';
 
 export const metadata: Metadata = {
-  title: 'Daily Reconciliation | Oven Xpress',
+  title: 'Daily Reconciliation',
   description: 'Physical cash drawer reconciliation against system tender totals.',
 };
 

@@ -7,7 +7,7 @@ import { getAuditLogByIdAction } from '@/lib/audit/actions';
 import { AuditLogDetailClient } from '@/components/audit/audit-log-detail-client';
 
 export const metadata: Metadata = {
-  title: 'Audit Record Detail | Oven Xpress',
+  title: 'Audit Record Detail',
   description: 'Detailed inspection of system audit activity record.',
 };
 

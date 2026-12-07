@@ -6,7 +6,7 @@ import { getBugReportDetails } from '@/lib/bug-reports/service';
 import { OwnerBugReportDetailClient } from '@/components/dashboard/owner-bug-report-detail-client';
 
 export const metadata: Metadata = {
-  title: 'Bug Report Details | Oven Xpress',
+  title: 'Bug Report Details',
   description: 'Inspect technical issue details, client diagnostics, and update resolution status.',
 };
 

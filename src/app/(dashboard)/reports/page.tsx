@@ -5,7 +5,7 @@ import { ReportHubClient } from '@/components/reports/report-hub-client';
 import { redirect } from 'next/navigation';
 
 export const metadata: Metadata = {
-  title: 'Reports & Analytics Hub | Oven Xpress',
+  title: 'Reports & Analytics Hub',
   description: 'Centralized operational, sales, inventory, and business performance reports.',
 };
 

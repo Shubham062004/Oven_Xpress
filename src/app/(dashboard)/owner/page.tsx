@@ -6,7 +6,7 @@ import { OwnerDashboardClient } from '@/components/dashboard/owner-dashboard-cli
 import type { DashboardDatePreset } from '@/lib/reports/dashboard-types';
 
 export const metadata: Metadata = {
-  title: 'Owner Executive Dashboard | Oven Xpress',
+  title: 'Owner Executive Dashboard',
   description:
     'Executive overview of multi-branch business performance, sales velocity, profit, and operations.',
 };

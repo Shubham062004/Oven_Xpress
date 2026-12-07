@@ -9,7 +9,7 @@ import {
 import { OwnerCouponsClient } from '@/components/dashboard/owner-coupons-client';
 
 export const metadata: Metadata = {
-  title: 'Coupons & Offers Management | Oven Xpress Owner',
+  title: 'Coupons & Offers Management',
   description:
     'Manage promotional coupons, audience cohorts, branch restrictions, and inspect usage analytics.',
 };

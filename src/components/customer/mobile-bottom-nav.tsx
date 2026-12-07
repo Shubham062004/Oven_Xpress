@@ -5,12 +5,13 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, UtensilsCrossed, ShoppingBag, Receipt, User } from 'lucide-react';
 import { useCart } from '@/context/cart-context';
+import { DEFAULT_BRANCH_SLUG } from '@/lib/customer/branch-utils';
 
 export function MobileBottomNav() {
   const pathname = usePathname();
   const { itemCount, branch } = useCart();
 
-  const menuUrl = branch ? `/b/${branch.slug}/menu` : '/b/downtown-central/menu';
+  const menuUrl = branch?.slug ? `/b/${branch.slug}/menu` : `/b/${DEFAULT_BRANCH_SLUG}/menu`;
 
   const navItems = [
     {

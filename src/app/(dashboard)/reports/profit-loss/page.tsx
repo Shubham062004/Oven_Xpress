@@ -12,7 +12,7 @@ import { getDateRangeFromPreset } from '@/lib/reports/constants';
 import { ProfitLossClient } from '@/components/reports/profit-loss-client';
 
 export const metadata: Metadata = {
-  title: 'Profit & Loss Statement | Oven Xpress',
+  title: 'Profit & Loss Statement',
   description:
     'Operational financial performance tracking revenue deductions, approved expenses, and payroll.',
 };

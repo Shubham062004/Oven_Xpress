@@ -7,7 +7,7 @@ import { prisma } from '@/lib/db/prisma';
 import { SalaryIncrementsClient } from '@/components/salary/salary-increments-client';
 
 export const metadata: Metadata = {
-  title: 'Salary Increments & Revisions | Oven Xpress',
+  title: 'Salary Increments & Revisions',
   description: 'Employee compensation revisions, increment tracking, and percentage differentials.',
 };
 

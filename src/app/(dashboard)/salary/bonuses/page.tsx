@@ -8,7 +8,7 @@ import { BonusListClient } from '@/components/salary/bonus-list-client';
 import { BonusStatus } from '@prisma/client';
 
 export const metadata: Metadata = {
-  title: 'Bonuses & Incentives Management | Oven Xpress',
+  title: 'Bonuses & Incentives Management',
   description: 'Employee bonuses, performance awards, and sales target incentives.',
 };
 

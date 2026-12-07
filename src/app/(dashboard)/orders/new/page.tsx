@@ -8,7 +8,7 @@ import { prisma } from '@/lib/db/prisma';
 import { OrderFormClient } from '@/components/orders/order-form-client';
 
 export const metadata: Metadata = {
-  title: 'Create Order | Oven Xpress',
+  title: 'Create Order',
   description: 'Fast POS order creation for Dine-In, Takeaway, and Delivery.',
 };
 

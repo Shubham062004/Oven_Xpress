@@ -8,7 +8,7 @@ import { SalaryListClient } from '@/components/salary/salary-list-client';
 import { SalaryRecordStatus } from '@prisma/client';
 
 export const metadata: Metadata = {
-  title: 'Salary & Compensation Ledger | Oven Xpress',
+  title: 'Salary & Compensation Ledger',
   description: 'Employee compensation history, salary period records, bonuses, and increments.',
 };
 

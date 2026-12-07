@@ -674,6 +674,18 @@ async function main() {
     console.log(`    ✓ [${b.status}] ${b.name} (${b.code} / ${b.slug})`);
   }
 
+  // Deactivate legacy Mumbai/Pune sample branches if still present so only active campus/regional branches show publicly
+  await prisma.branch.updateMany({
+    where: {
+      code: { in: ['DT-CENTRAL', 'BW-001', 'AND-HUB', 'PUNE-CAMP'] },
+    },
+    data: {
+      status: BranchStatus.INACTIVE,
+      deliveryEnabled: false,
+      pickupEnabled: false,
+    },
+  });
+
   // 5. Seed Sample Employees
   console.log('  → Seeding sample employees...');
   const dtBranch = await prisma.branch.findUnique({ where: { code: 'FS-LPU' } });
@@ -1088,6 +1100,38 @@ async function main() {
     ingredientMap.set(ing.name, record.id);
     console.log(`    ✓ Ingredient: ${record.name} (${record.unit})`);
   }
+
+  // Deactivate legacy beef / duplicate non-campus seeded ingredients & items safely (keeps historical FKs intact)
+  await prisma.menuCategory.updateMany({
+    where: { name: 'Sides & Appetizers' },
+    data: { status: MenuStatus.INACTIVE },
+  });
+
+  await prisma.ingredient.updateMany({
+    where: {
+      name: { in: ['Beef Patty', 'Pepperoni'] },
+    },
+    data: { status: MenuStatus.INACTIVE },
+  });
+
+  await prisma.menuItem.updateMany({
+    where: {
+      name: {
+        in: [
+          'Margherita Pizza',
+          'Pepperoni Feast Pizza',
+          'Crispy French Fries',
+          'Caffe Latte',
+          'Warm Fudge Brownie with Ice Cream',
+        ],
+      },
+    },
+    data: {
+      status: MenuStatus.INACTIVE,
+      isAvailable: false,
+      isBestseller: false,
+    },
+  });
 
   console.log('  → Seeding 33 campus menu items across all 7 categories...');
   const allBranches = [dtBranch, bwBranch, andBranch, puneBranch];

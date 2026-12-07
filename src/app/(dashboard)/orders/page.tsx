@@ -7,7 +7,7 @@ import { prisma } from '@/lib/db/prisma';
 import { OrderListClient } from '@/components/orders/order-list-client';
 
 export const metadata: Metadata = {
-  title: 'Order Management | Oven Xpress',
+  title: 'Order Management',
   description: 'Manage Dine-In, Takeaway, and Delivery orders across restaurant branches.',
 };
 

@@ -17,7 +17,7 @@ import { getDateRangeFromPreset } from '@/lib/reports/constants';
 import { SalesOverviewClient } from '@/components/reports/sales-overview-client';
 
 export const metadata: Metadata = {
-  title: 'Sales & Revenue Reports | Oven Xpress',
+  title: 'Sales & Revenue Reports',
   description:
     'Operational sales metrics, order distributions, payment reconciliation, and revenue trends.',
 };

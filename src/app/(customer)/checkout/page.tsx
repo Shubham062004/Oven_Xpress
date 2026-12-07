@@ -5,7 +5,7 @@ import { CheckoutClient } from '@/components/customer/checkout-client';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Checkout | Oven Xpress',
+  title: 'Checkout',
   description: 'Complete your artisanal food order securely.',
 };
 

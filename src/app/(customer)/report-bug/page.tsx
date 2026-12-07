@@ -6,7 +6,7 @@ import { ReportBugForm } from '@/components/customer/report-bug-form';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Report a Bug | Oven Xpress',
+  title: 'Report a Bug',
   description: 'Report a technical issue, bug, or glitch on Oven Xpress to our technical engineering team.',
 };
 

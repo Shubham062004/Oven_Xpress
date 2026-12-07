@@ -23,10 +23,13 @@ import {
 } from '@/components/customer/homepage-hero-actions';
 import { CustomerFooter } from '@/components/customer/customer-footer';
 
+// TODO(owner): verify kitchen baking claims (stone-deck oven temp & cheese sourcing) before marketing launch
 export const metadata = {
-  title: 'Oven Xpress — Good food. Less waiting.',
+  title: {
+    absolute: 'Oven Xpress — Food Square, LPU Campus Kitchen',
+  },
   description:
-    'Artisanal sourdough pizzas, wood-fired breads, and gourmet burgers baked fresh in 450°C stone ovens. Order ahead for xpress counter pickup.',
+    'Freshly baked artisanal pizzas, stuffed garlic breads, crispy chicken & veg burgers, and student value combos at Food Square, LPU Phagwara. Fast between-class pickup & campus hostel delivery.',
 };
 
 export default async function CustomerHomePage() {
@@ -37,12 +40,12 @@ export default async function CustomerHomePage() {
   const primaryMenuUrl = defaultBranch ? `/b/${defaultBranch.slug}/menu` : '#branches';
 
   const categories = [
-    { name: 'Pizzas', icon: '🍕', desc: 'Neapolitan Stone-Oven', slug: 'pizzas' },
-    { name: 'Breads', icon: '🥖', desc: '48h Fermented Sourdough', slug: 'breads' },
-    { name: 'Burgers', icon: '🍔', desc: 'Gourmet Brioche Buns', slug: 'burgers' },
-    { name: 'Sides', icon: '🍟', desc: 'Crispy Appetizers', slug: 'sides-appetizers' },
-    { name: 'Beverages', icon: '☕', desc: 'Craft Brews & Shakes', slug: 'beverages' },
-    { name: 'Desserts', icon: '🍰', desc: 'Artisan Oven Bakes', slug: 'desserts' },
+    { name: 'Pizzas', icon: '🍕', desc: 'From ₹149 • Veg & Chicken', slug: 'pizzas' },
+    { name: 'Breads', icon: '🥖', desc: 'Garlic Bread & Focaccia', slug: 'breads' },
+    { name: 'Burgers', icon: '🍔', desc: 'Veg, Paneer & Zinger', slug: 'burgers' },
+    { name: 'Sides', icon: '🍟', desc: 'Fries, Poppers & Wings', slug: 'sides' },
+    { name: 'Beverages', icon: '☕', desc: 'Cold Coffee & Shakes', slug: 'beverages' },
+    { name: 'Desserts', icon: '🍰', desc: 'Brownies & Lava Cakes', slug: 'desserts' },
   ];
 
   return (
@@ -54,19 +57,20 @@ export default async function CustomerHomePage() {
           <div className="lg:col-span-7 space-y-4 sm:space-y-6 text-center lg:text-left">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary text-xs font-bold tracking-wide">
               <Flame className="size-3.5 fill-primary text-primary" />
-              <span>WOOD-FIRED AT 450°C • ARTISANAL SOURDOUGH</span>
+              <span>FOOD SQUARE, LPU PHAGWARA • CAMPUS KITCHEN</span>
             </div>
 
             <h1 className="text-3xl xs:text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-foreground leading-[1.1]">
-              Good food.{' '}
+              Fresh between classes.{' '}
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-600 via-amber-600 to-yellow-500">
-                Less waiting.
+                Zero counter line.
               </span>
             </h1>
 
             <p className="text-sm sm:text-base text-muted-foreground max-w-xl mx-auto lg:mx-0 leading-relaxed">
-              Every crust is hand-stretched and baked in authentic stone hearth ovens. Order ahead
-              to skip the counter queue and pick up your meal freshly boxed when you arrive.
+              Student-friendly pizzas from ₹149, crispy veg &amp; chicken burgers, garlic breads,
+              and value combos made fresh at Food Square, LPU. Order ahead for ~15-min counter
+              pickup between lectures or hostel/block delivery.
             </p>
 
             {/* Client Interactive Actions: Order Ahead & Explore Menu */}
@@ -74,29 +78,31 @@ export default async function CustomerHomePage() {
               <HomepageHeroActions defaultBranchSlug={defaultBranch?.slug} />
             </div>
 
-            {/* Verified Trust Metrics */}
+            {/* Verified Student-Focused Metrics */}
             <div className="grid grid-cols-3 gap-3 pt-4 border-t border-border/50 max-w-md mx-auto lg:mx-0 text-center sm:text-left">
               <div>
-                <span className="block text-lg sm:text-xl font-black text-foreground">48h</span>
-                <span className="text-[11px] text-muted-foreground">Cold Ferment</span>
+                <span className="block text-lg sm:text-xl font-black text-foreground">~15 min</span>
+                <span className="text-[11px] text-muted-foreground">Counter Pickup</span>
               </div>
               <div>
-                <span className="block text-lg sm:text-xl font-black text-foreground">450°C</span>
-                <span className="text-[11px] text-muted-foreground">Stone Hearth</span>
+                <span className="block text-lg sm:text-xl font-black text-foreground">₹89+</span>
+                <span className="text-[11px] text-muted-foreground">Student Meals</span>
               </div>
               <div>
-                <span className="block text-lg sm:text-xl font-black text-foreground">Zero Line</span>
-                <span className="text-[11px] text-muted-foreground">Xpress Pickup</span>
+                <span className="block text-lg sm:text-xl font-black text-foreground">Hostels</span>
+                <span className="text-[11px] text-muted-foreground">
+                  {defaultBranch?.deliveryEnabled ? 'Campus Delivery' : 'Pickup Only'}
+                </span>
               </div>
             </div>
           </div>
 
-          {/* Right Visual Column: Signature Neapolitan Margherita */}
+          {/* Right Visual Column: Food Square Favorite Margherita */}
           <div className="lg:col-span-5 relative">
             <div className="relative mx-auto aspect-[4/3] rounded-3xl overflow-hidden shadow-2xl border-2 sm:border-4 border-background ring-1 ring-border/50 group">
               <Image
                 src="/images/hero-pizza.jpg"
-                alt="Signature Neapolitan Margherita Pizza with fresh basil and whole milk mozzarella"
+                alt="Freshly baked Classic Margherita Pizza with basil and melted cheese at Oven Xpress Food Square LPU"
                 fill
                 sizes="(max-width: 768px) 100vw, 500px"
                 className="object-cover group-hover:scale-105 transition-transform duration-700"
@@ -105,11 +111,11 @@ export default async function CustomerHomePage() {
               <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
               <div className="absolute bottom-4 left-4 right-4 text-white">
                 <span className="inline-block bg-primary text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full mb-1 shadow-xs">
-                  SIGNATURE BESTSELLER
+                  CAMPUS BESTSELLER • ₹199
                 </span>
-                <h2 className="font-extrabold text-base sm:text-lg">Signature Neapolitan Margherita</h2>
+                <h2 className="font-extrabold text-base sm:text-lg">Classic Margherita</h2>
                 <p className="text-xs text-white/80 line-clamp-1">
-                  San Marzano tomatoes, fresh mozzarella, organic basil & cold-pressed olive oil
+                  Hand-stretched crust, tangy tomato sauce, bubbling mozzarella &amp; fresh basil
                 </p>
               </div>
             </div>
@@ -126,12 +132,12 @@ export default async function CustomerHomePage() {
               <span>Xpress Pickup Experience</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
-              Order Ahead. Skip the Wait.
+              Order Between Lectures. Skip the Wait.
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              Place your order before your class ends, during your commute, or on your way. Collect
-              piping-hot food straight from our dedicated xpress pickup counter without standing in
-              line.
+              Order from your phone 10 minutes before your class finishes, or request campus hostel
+              delivery where enabled — freshly baked pizzas, combos, and cold coffee ready right on
+              schedule.
             </p>
           </div>
 
@@ -160,14 +166,14 @@ export default async function CustomerHomePage() {
                 <div className="size-9 rounded-xl bg-primary/15 text-primary flex items-center justify-center font-black text-sm">
                   2
                 </div>
-                <h3 className="font-bold text-sm text-foreground">Stone-Oven Baking</h3>
+                <h3 className="font-bold text-sm text-foreground">Baked Fresh to Order</h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Our chefs immediately fire your pizzas and bakes in 450°C stone hearth ovens.
+                  Our Food Square kitchen starts firing your pizza, garlic bread, or burger only after confirmation.
                 </p>
               </div>
               <span className="text-[11px] font-medium text-primary flex items-center gap-1 pt-1">
                 <Flame className="size-3" />
-                <span>Baked fresh to order</span>
+                <span>Hot out of the oven</span>
               </span>
             </div>
 
@@ -194,14 +200,14 @@ export default async function CustomerHomePage() {
                 <div className="size-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center font-black text-sm">
                   4
                 </div>
-                <h3 className="font-bold text-sm text-foreground">Xpress Counter Pickup</h3>
+                <h3 className="font-bold text-sm text-foreground">Pickup or Hostel Delivery</h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Walk in, show your order number at the designated pickup counter, and grab your hot food.
+                  Grab your box straight from the Xpress Pickup counter (~15 mins) or get hostel/block delivery (~30 mins).
                 </p>
               </div>
               <span className="text-[11px] font-bold text-primary flex items-center gap-1 pt-1">
                 <PackageCheck className="size-3" />
-                <span>Zero queue waiting</span>
+                <span>Built for LPU schedules</span>
               </span>
             </div>
           </div>
@@ -243,7 +249,7 @@ export default async function CustomerHomePage() {
           {categories.map((cat) => (
             <Link
               key={cat.name}
-              href={primaryMenuUrl}
+              href={defaultBranch ? `/b/${defaultBranch.slug}/menu?category=${cat.slug}` : '#branches'}
               className="group p-3.5 sm:p-4 rounded-2xl bg-card border border-border/70 hover:border-primary/50 hover:shadow-md transition-all text-center flex flex-col items-center justify-center space-y-2 active:scale-95"
             >
               <div className="size-11 sm:size-12 rounded-2xl bg-muted/60 group-hover:bg-primary/10 group-hover:scale-110 flex items-center justify-center text-2xl transition-all duration-200">
@@ -290,39 +296,40 @@ export default async function CustomerHomePage() {
         </div>
       </section>
 
-      {/* 6. Compact Brand-Quality Section (Verified claims only) */}
+      {/* 6. Compact Brand-Quality Section (Verified campus kitchen highlights) */}
+      {/* TODO(owner): verify oven baking temperature, dough fermentation duration, and cheese/oil sourcing certifications before adding technical claims */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="rounded-3xl bg-neutral-900 text-white p-6 sm:p-10 border border-white/10 shadow-xl overflow-hidden relative">
           <div className="relative z-10 max-w-2xl space-y-4">
             <span className="text-amber-400 font-extrabold text-xs uppercase tracking-widest">
-              The Oven Xpress Standard
+              Built for LPU Food Square
             </span>
             <h2 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
-              Real Food Quality. No Shortcuts.
+              Honest Campus Food. Fast &amp; Pocket-Friendly.
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs sm:text-sm text-neutral-300">
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="size-4 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-white">48h Cold Ferment</strong> — Naturally leavened sourdough for airy crust and flavor.
+                  <strong className="text-white">Fresh Daily Dough</strong> — Hand-stretched bases prepared daily and baked fresh on every order.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="size-4 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-white">450°C Stone Hearth</strong> — Authentic high-temperature baking in volcanic stone ovens.
+                  <strong className="text-white">100% Beef-Free Kitchen</strong> — Delicious veg, paneer, and chicken pizzas &amp; burgers clearly tagged.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="size-4 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-white">100% Whole Milk Mozzarella</strong> — Premium real cheese with zero palm oil.
+                  <strong className="text-white">Student Combos from ₹229</strong> — Pizza, fries, and cold drink bundles priced for daily campus cravings.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="size-4 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-white">Dedicated Xpress Pickup</strong> — Freshly boxed and staged for immediate pickup.
+                  <strong className="text-white">Pickup &amp; Hostel Delivery</strong> — Skip the Food Square rush between classes or order to your hostel block.
                 </span>
               </div>
             </div>

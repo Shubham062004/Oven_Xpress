@@ -7,7 +7,7 @@ import { prisma } from '@/lib/db/prisma';
 import { PaymentListClient } from '@/components/payments/payment-list-client';
 
 export const metadata: Metadata = {
-  title: 'Payment Management | Oven Xpress',
+  title: 'Payment Management',
   description: 'Audit-grade payment ledger, tender transactions, refunds, and daily cash reconciliation.',
 };
 

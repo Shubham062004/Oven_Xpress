@@ -8,7 +8,7 @@ import { ExpenseListClient } from '@/components/expenses/expense-list-client';
 import { ExpenseStatus, PaymentMethod } from '@prisma/client';
 
 export const metadata: Metadata = {
-  title: 'Expenses Management | Oven Xpress',
+  title: 'Expenses Management',
   description: 'Branch-level expense ledger, approval workflows, recurring expense templates, and expenditure tracking.',
 };
 

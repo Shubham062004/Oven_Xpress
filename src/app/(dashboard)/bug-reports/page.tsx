@@ -7,7 +7,7 @@ import { OwnerBugReportsClient } from '@/components/dashboard/owner-bug-reports-
 import type { BugReportCategory, BugReportStatus } from '@prisma/client';
 
 export const metadata: Metadata = {
-  title: 'Bug Reports | Oven Xpress',
+  title: 'Bug Reports',
   description: 'Technical issue tracking and system error alerts for Oven Xpress.',
 };
 

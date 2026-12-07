@@ -8,7 +8,7 @@ import { OrdersReportClient } from '@/components/reports/orders-report-client';
 import type { DateRangePreset } from '@/lib/reports/types';
 
 export const metadata: Metadata = {
-  title: 'Orders Report | Oven Xpress',
+  title: 'Orders Report',
   description: 'Detailed operational breakdown of customer orders, types, payment states, and totals.',
 };
 

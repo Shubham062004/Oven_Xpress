@@ -8,7 +8,7 @@ import { CustomerListClient } from '@/components/customers/customer-list-client'
 import type { CustomerStatus, PaginationMeta } from '@/lib/customers/types';
 
 export const metadata: Metadata = {
-  title: 'Customer Directory | Oven Xpress',
+  title: 'Customer Directory',
   description: 'Manage customers, order histories, total spend, and contact records across branches.',
 };
 

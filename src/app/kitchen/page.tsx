@@ -6,7 +6,7 @@ import { getKitchenOrders } from '@/lib/kitchen/actions';
 import { KitchenBoardClient } from '@/components/kitchen/kitchen-board-client';
 
 export const metadata: Metadata = {
-  title: 'Kitchen Display System (KDS) | Oven Xpress',
+  title: 'Kitchen Display System (KDS)',
   description: 'Operational real-time kitchen display queue and order preparation workflow.',
 };
 

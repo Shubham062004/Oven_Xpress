@@ -580,7 +580,9 @@ export function CheckoutClient({
               <div className="space-y-1.5 pt-1">
                 <div className="flex items-center justify-between text-xs font-semibold">
                   <label className="text-muted-foreground">
-                    {savedAddresses.length > 0 ? 'Or Deliver to a Different Address' : 'Street Address'}
+                    {savedAddresses.length > 0
+                      ? 'Or Campus Hostel / Block / Room Address'
+                      : 'Hostel / Block / Room Number'}
                   </label>
                   {savedAddresses.length > 0 && selectedAddressIndex !== -1 && (
                     <button
@@ -595,10 +597,32 @@ export function CheckoutClient({
                     </button>
                   )}
                 </div>
+                <div className="flex flex-wrap gap-1.5 pb-1">
+                  {['BH-1', 'BH-4', 'BH-6', 'GH-2', 'GH-4', 'Block 34', 'UniMall Gate'].map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => {
+                        setSelectedAddressIndex(-1);
+                        setCustomAddress((prev) =>
+                          prev.includes(tag) ? prev : `${tag}, Room `
+                        );
+                      }}
+                      className="px-2 py-1 rounded-lg bg-muted/60 hover:bg-primary/10 hover:text-primary border border-border/60 text-[10px] font-semibold transition-colors cursor-pointer"
+                    >
+                      + {tag}
+                    </button>
+                  ))}
+                </div>
+                {branch?.serviceArea && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Service area: <strong className="text-foreground">{branch.serviceArea}</strong> • Delivery fee {formatCurrency(pricingConfig.deliveryFee)} (Min {formatCurrency(pricingConfig.minOrderValue)}) • ETA ~{branch.estimatedDeliveryMinutes ?? 30} mins
+                  </p>
+                )}
                 <textarea
                   rows={3}
                   required={orderType === 'DELIVERY' && selectedAddressIndex === -1}
-                  placeholder="Flat/House No., Building Name, Street, Landmark, Area..."
+                  placeholder="Hostel / Block (e.g. BH-4), Room Number, Floor / Landmark..."
                   value={customAddress}
                   onChange={(e) => {
                     setSelectedAddressIndex(-1);
@@ -638,9 +662,14 @@ export function CheckoutClient({
               </div>
 
               <div className="p-3.5 rounded-xl bg-muted/40 border border-border/70 space-y-1.5 text-xs">
-                <div className="flex items-center gap-1.5 font-bold text-foreground">
-                  <MapPin className="size-3.5 text-primary shrink-0" />
-                  <span>Pickup Location: {branch?.name || 'Selected Kitchen'}</span>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 font-bold text-foreground">
+                    <MapPin className="size-3.5 text-primary shrink-0" />
+                    <span>Pickup Location: {branch?.name || 'Food Square (LPU)'}</span>
+                  </div>
+                  <span className="font-bold text-primary">
+                    Ready in ~{branch?.estimatedPickupMinutes ?? 15} mins
+                  </span>
                 </div>
                 {branch?.address && (
                   <p className="text-muted-foreground pl-5 text-[11px]">
@@ -648,7 +677,7 @@ export function CheckoutClient({
                   </p>
                 )}
                 <p className="text-muted-foreground pl-5 text-[11px] pt-1">
-                  When your live order status reaches <strong className="text-foreground">READY</strong>, walk in directly to the Xpress Pickup counter to collect your fresh box.
+                  Collect from the <strong className="text-foreground">Oven Xpress Pickup Counter</strong> once your live tracker updates to <strong className="text-foreground">READY</strong> — skip the queue between classes!
                 </p>
               </div>
 

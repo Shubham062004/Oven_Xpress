@@ -8,7 +8,7 @@ import { getNotifications } from '@/lib/notifications/notification-service';
 import { NotificationCenterClient } from '@/components/notifications/notification-center-client';
 
 export const metadata: Metadata = {
-  title: 'Notifications & Alerts | Oven Xpress',
+  title: 'Notifications & Alerts',
   description: 'Operational alerts, low stock warnings, pending approvals, and system notifications.',
 };
 

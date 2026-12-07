@@ -5,7 +5,7 @@ import { getExpenseCategories } from '@/lib/expenses/actions';
 import { ExpenseCategoriesClient } from '@/components/expenses/expense-categories-client';
 
 export const metadata: Metadata = {
-  title: 'Expense Categories | Oven Xpress',
+  title: 'Expense Categories',
   description: 'Manage accounting classifications and review total expense allocation.',
 };
 

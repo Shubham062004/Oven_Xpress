@@ -11,7 +11,7 @@ import { getDateRangeFromPreset } from '@/lib/reports/constants';
 import { ProductSalesClient } from '@/components/reports/product-sales-client';
 
 export const metadata: Metadata = {
-  title: 'Product & Category Sales | Oven Xpress',
+  title: 'Product & Category Sales',
   description:
     'Detailed item velocity, historical sales pricing, discount impact, and category revenue share.',
 };

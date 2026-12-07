@@ -25,7 +25,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export const metadata: Metadata = {
-  title: 'My Account | Oven Xpress',
+  title: 'My Account',
   description: 'Manage your Oven Xpress customer profile, saved addresses, and orders.',
 };
 

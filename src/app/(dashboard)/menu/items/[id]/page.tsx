@@ -18,7 +18,7 @@ export async function generateMetadata({
   const result = await getMenuItemById(id);
 
   if (!result.success || !result.data) {
-    return { title: 'Item Not Found | Oven Xpress' };
+    return { title: 'Item Not Found' };
   }
 
   return {

@@ -29,19 +29,36 @@ interface CustomerHeaderProps {
 }
 
 export function CustomerHeader({ branches, user }: CustomerHeaderProps) {
-  const { branch, itemCount, orderType, setOrderType } = useCart();
+  const {
+    branch,
+    itemCount,
+    orderType,
+    setOrderType,
+    pricingConfig,
+  } = useCart();
   const { wishlistCount } = useWishlist();
   const [isBranchModalOpen, setIsBranchModalOpen] = useState(false);
 
-  // If no branch selected yet, default to first active branch
-  const activeBranch = branch || (branches[0] ? {
-    id: branches[0].id,
-    slug: branches[0].slug,
-    name: branches[0].name,
-    address: branches[0].address,
-    city: branches[0].city,
-    phone: branches[0].phone || undefined,
-  } : null);
+  // If no branch selected yet, default to first active branch (Food Square LPU)
+  const fallbackBranch = branches[0]
+    ? {
+        id: branches[0].id,
+        slug: branches[0].slug,
+        name: branches[0].name,
+        address: branches[0].address,
+        city: branches[0].city,
+        phone: branches[0].phone || undefined,
+        deliveryEnabled: branches[0].deliveryEnabled,
+        pickupEnabled: branches[0].pickupEnabled,
+        deliveryFee: branches[0].deliveryFee,
+        freeDeliveryAbove: branches[0].freeDeliveryAbove,
+        minOrderValue: branches[0].minOrderValue,
+        serviceArea: branches[0].serviceArea,
+        estimatedPickupMinutes: branches[0].estimatedPickupMinutes,
+        estimatedDeliveryMinutes: branches[0].estimatedDeliveryMinutes,
+      }
+    : null;
+  const activeBranch = branch || fallbackBranch;
 
   return (
     <>
@@ -85,29 +102,49 @@ export function CustomerHeader({ branches, user }: CustomerHeaderProps) {
               </button>
             </div>
 
-            {/* Center: Order Type Toggle (Desktop & Tablet) */}
-            <div className="hidden md:flex items-center bg-muted/60 p-1 rounded-full border border-border/60 text-xs font-semibold">
+            {/* Center: Order Mode Toggle (Desktop & Tablet) */}
+            <div
+              className="hidden md:flex items-center bg-muted/70 p-1 rounded-full border border-border/60 text-xs font-bold"
+              role="group"
+              aria-label="Order fulfillment mode"
+            >
               <button
                 type="button"
-                onClick={() => setOrderType('DELIVERY')}
-                className={`px-3.5 py-1.5 rounded-full transition-all ${
-                  orderType === 'DELIVERY'
-                    ? 'bg-background text-foreground shadow-xs'
+                disabled={!pricingConfig.pickupEnabled}
+                onClick={() => setOrderType('TAKEAWAY')}
+                aria-pressed={orderType !== 'DELIVERY'}
+                title={
+                  pricingConfig.pickupEnabled
+                    ? `Counter Pickup • Ready in ~${activeBranch?.estimatedPickupMinutes ?? 15} mins`
+                    : 'Pickup unavailable at this branch'
+                }
+                className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  orderType !== 'DELIVERY'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                Delivery
+                Pickup (~{activeBranch?.estimatedPickupMinutes ?? 15}m)
               </button>
               <button
                 type="button"
-                onClick={() => setOrderType('TAKEAWAY')}
-                className={`px-3.5 py-1.5 rounded-full transition-all ${
-                  orderType === 'TAKEAWAY'
-                    ? 'bg-background text-foreground shadow-xs'
+                disabled={!pricingConfig.deliveryEnabled}
+                onClick={() => setOrderType('DELIVERY')}
+                aria-pressed={orderType === 'DELIVERY'}
+                title={
+                  pricingConfig.deliveryEnabled
+                    ? `Campus Delivery • ~${activeBranch?.estimatedDeliveryMinutes ?? 30} mins`
+                    : 'Delivery unavailable at this branch'
+                }
+                className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  orderType === 'DELIVERY'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                Takeaway
+                {pricingConfig.deliveryEnabled
+                  ? `Delivery (~${activeBranch?.estimatedDeliveryMinutes ?? 30}m)`
+                  : 'Delivery Off'}
               </button>
             </div>
 
@@ -188,6 +225,47 @@ export function CustomerHeader({ branches, user }: CustomerHeaderProps) {
                   <span>Sign In</span>
                 </Link>
               )}
+            </div>
+          </div>
+
+          {/* Mobile Compact Order Mode Strip */}
+          <div className="md:hidden border-t border-border/40 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+            <span className="text-muted-foreground font-medium truncate">
+              {orderType === 'DELIVERY' && pricingConfig.deliveryEnabled
+                ? `Campus Delivery • ~${activeBranch?.estimatedDeliveryMinutes ?? 30}m`
+                : `Counter Pickup • Ready in ~${activeBranch?.estimatedPickupMinutes ?? 15}m`}
+            </span>
+            <div
+              className="flex items-center bg-muted/70 p-0.5 rounded-full border border-border/60 font-bold shrink-0"
+              role="group"
+              aria-label="Mobile order mode"
+            >
+              <button
+                type="button"
+                disabled={!pricingConfig.pickupEnabled}
+                onClick={() => setOrderType('TAKEAWAY')}
+                aria-pressed={orderType !== 'DELIVERY'}
+                className={`px-2.5 py-1 rounded-full transition-all cursor-pointer disabled:opacity-40 ${
+                  orderType !== 'DELIVERY'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground'
+                }`}
+              >
+                Pickup
+              </button>
+              <button
+                type="button"
+                disabled={!pricingConfig.deliveryEnabled}
+                onClick={() => setOrderType('DELIVERY')}
+                aria-pressed={orderType === 'DELIVERY'}
+                className={`px-2.5 py-1 rounded-full transition-all cursor-pointer disabled:opacity-40 ${
+                  orderType === 'DELIVERY'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground'
+                }`}
+              >
+                Delivery
+              </button>
             </div>
           </div>
         </div>

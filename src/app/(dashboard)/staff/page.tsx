@@ -4,7 +4,7 @@ import { getStaffDashboardData } from '@/lib/reports/staff-dashboard-service';
 import { StaffDashboardClient } from '@/components/dashboard/staff-dashboard-client';
 
 export const metadata: Metadata = {
-  title: 'Staff Terminal Dashboard | Oven Xpress',
+  title: 'Staff Terminal Dashboard',
   description: 'Branch staff operations: shift clock status, fast POS order entry, and kitchen queues.',
 };
 

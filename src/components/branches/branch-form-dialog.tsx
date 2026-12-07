@@ -61,8 +61,16 @@ export function BranchFormDialog({
     postalCode: branch?.postalCode ?? '',
     phone: branch?.phone ?? '',
     email: branch?.email ?? '',
-    openingTime: branch?.openingTime ?? '',
-    closingTime: branch?.closingTime ?? '',
+    openingTime: branch?.openingTime ?? '11:00',
+    closingTime: branch?.closingTime ?? '23:00',
+    deliveryEnabled: branch?.deliveryEnabled ?? true,
+    pickupEnabled: branch?.pickupEnabled ?? true,
+    deliveryFee: branch?.deliveryFee ?? 25,
+    freeDeliveryAbove: branch?.freeDeliveryAbove ?? 399,
+    minOrderValue: branch?.minOrderValue ?? 99,
+    serviceArea: branch?.serviceArea ?? '',
+    estimatedPickupMinutes: branch?.estimatedPickupMinutes ?? 15,
+    estimatedDeliveryMinutes: branch?.estimatedDeliveryMinutes ?? 30,
     status: (branch?.status ?? 'ACTIVE') as 'ACTIVE' | 'INACTIVE',
   });
 
@@ -84,8 +92,16 @@ export function BranchFormDialog({
         postalCode: branch.postalCode ?? '',
         phone: branch.phone ?? '',
         email: branch.email ?? '',
-        openingTime: branch.openingTime ?? '',
-        closingTime: branch.closingTime ?? '',
+        openingTime: branch.openingTime ?? '11:00',
+        closingTime: branch.closingTime ?? '23:00',
+        deliveryEnabled: branch.deliveryEnabled ?? true,
+        pickupEnabled: branch.pickupEnabled ?? true,
+        deliveryFee: branch.deliveryFee ?? 25,
+        freeDeliveryAbove: branch.freeDeliveryAbove ?? 399,
+        minOrderValue: branch.minOrderValue ?? 99,
+        serviceArea: branch.serviceArea ?? '',
+        estimatedPickupMinutes: branch.estimatedPickupMinutes ?? 15,
+        estimatedDeliveryMinutes: branch.estimatedDeliveryMinutes ?? 30,
         status: branch.status ?? 'ACTIVE',
       });
     } else {
@@ -99,8 +115,16 @@ export function BranchFormDialog({
         postalCode: '',
         phone: '',
         email: '',
-        openingTime: '',
-        closingTime: '',
+        openingTime: '11:00',
+        closingTime: '23:00',
+        deliveryEnabled: true,
+        pickupEnabled: true,
+        deliveryFee: 25,
+        freeDeliveryAbove: 399,
+        minOrderValue: 99,
+        serviceArea: '',
+        estimatedPickupMinutes: 15,
+        estimatedDeliveryMinutes: 30,
         status: 'ACTIVE',
       });
     }
@@ -108,7 +132,7 @@ export function BranchFormDialog({
     setFormError(null);
   }
 
-  const updateField = (field: string, value: string) => {
+  const updateField = (field: string, value: string | number | boolean) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
 
     // Clear field error on change
@@ -239,7 +263,7 @@ export function BranchFormDialog({
             </Label>
             <Input
               id="branch-name"
-              placeholder="e.g. Downtown Main"
+              placeholder="e.g. Food Square LPU"
               value={formData.name}
               onChange={(e) => updateField('name', e.target.value)}
               aria-invalid={!!getFieldError('name')}
@@ -405,6 +429,108 @@ export function BranchFormDialog({
               {getFieldError('closingTime') && (
                 <p className="text-xs text-destructive">{getFieldError('closingTime')}</p>
               )}
+            </div>
+          </div>
+
+          {/* Fulfillment & Delivery Settings */}
+          <div className="rounded-lg border border-border p-3 space-y-3 bg-muted/20">
+            <span className="text-xs font-semibold text-foreground block">
+              Order Modes, Delivery Fees &amp; ETAs
+            </span>
+            <div className="flex flex-wrap gap-4">
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.pickupEnabled}
+                  onChange={(e) => updateField('pickupEnabled', e.target.checked)}
+                  disabled={isPending}
+                />
+                Pickup Enabled
+              </label>
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.deliveryEnabled}
+                  onChange={(e) => updateField('deliveryEnabled', e.target.checked)}
+                  disabled={isPending}
+                />
+                Campus / Block Delivery Enabled
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <div className="space-y-1">
+                <Label htmlFor="branch-pickupEta" className="text-[11px]">Pickup ETA (min)</Label>
+                <Input
+                  id="branch-pickupEta"
+                  type="number"
+                  min="5"
+                  value={formData.estimatedPickupMinutes}
+                  onChange={(e) => updateField('estimatedPickupMinutes', parseInt(e.target.value, 10) || 15)}
+                  disabled={isPending || !formData.pickupEnabled}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="branch-deliveryEta" className="text-[11px]">Delivery ETA (min)</Label>
+                <Input
+                  id="branch-deliveryEta"
+                  type="number"
+                  min="10"
+                  value={formData.estimatedDeliveryMinutes}
+                  onChange={(e) => updateField('estimatedDeliveryMinutes', parseInt(e.target.value, 10) || 30)}
+                  disabled={isPending || !formData.deliveryEnabled}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="branch-deliveryFee" className="text-[11px]">Delivery Fee (₹)</Label>
+                <Input
+                  id="branch-deliveryFee"
+                  type="number"
+                  min="0"
+                  value={formData.deliveryFee}
+                  onChange={(e) => updateField('deliveryFee', parseInt(e.target.value, 10) || 0)}
+                  disabled={isPending || !formData.deliveryEnabled}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="branch-minOrder" className="text-[11px]">Min Order (₹)</Label>
+                <Input
+                  id="branch-minOrder"
+                  type="number"
+                  min="0"
+                  value={formData.minOrderValue}
+                  onChange={(e) => updateField('minOrderValue', parseInt(e.target.value, 10) || 0)}
+                  disabled={isPending || !formData.deliveryEnabled}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1 col-span-2">
+                <Label htmlFor="branch-freeAbove" className="text-[11px]">Free Delivery Above (₹)</Label>
+                <Input
+                  id="branch-freeAbove"
+                  type="number"
+                  min="0"
+                  value={formData.freeDeliveryAbove}
+                  onChange={(e) => updateField('freeDeliveryAbove', parseInt(e.target.value, 10) || 0)}
+                  disabled={isPending || !formData.deliveryEnabled}
+                  className="h-8 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label htmlFor="branch-serviceArea" className="text-[11px]">Delivery Service Area</Label>
+              <Input
+                id="branch-serviceArea"
+                placeholder="e.g. LPU Campus Hostels (BH1-BH8, GH1-GH6) & Academic Blocks"
+                value={formData.serviceArea}
+                onChange={(e) => updateField('serviceArea', e.target.value)}
+                disabled={isPending}
+                className="h-8 text-xs"
+              />
             </div>
           </div>
 

@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { WishlistClient } from '@/components/customer/wishlist-client';
 
 export const metadata: Metadata = {
-  title: 'My Wishlist | Oven Xpress',
+  title: 'My Wishlist',
   description: 'View and manage your saved pizzas, burgers, garlic breads, and treats at Oven Xpress.',
 };
 

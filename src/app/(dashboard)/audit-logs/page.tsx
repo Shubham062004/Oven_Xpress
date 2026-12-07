@@ -8,7 +8,7 @@ import { AuditLogsClient } from '@/components/audit/audit-logs-client';
 import type { AuditDatePreset } from '@/lib/audit/audit-types';
 
 export const metadata: Metadata = {
-  title: 'Audit Logs & Activity Ledger | Oven Xpress',
+  title: 'Audit Logs & Activity Ledger',
   description: 'Tamper-resistant audit trail of administrative, financial, order, and inventory operations.',
 };
 

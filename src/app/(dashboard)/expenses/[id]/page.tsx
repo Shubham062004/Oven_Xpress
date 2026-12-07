@@ -18,11 +18,11 @@ export async function generateMetadata({
   const res = await getExpenseById(id);
 
   if (!res.success || !res.data) {
-    return { title: 'Expense Not Found | Oven Xpress' };
+    return { title: 'Expense Not Found' };
   }
 
   return {
-    title: `${res.data.expenseNumber} - Expense Details | Oven Xpress`,
+    title: `${res.data.expenseNumber} - Expense Details`,
     description: `Operational details, approval workflow, and audit trail for ${res.data.expenseNumber}.`,
   };
 }

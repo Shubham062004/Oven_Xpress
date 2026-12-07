@@ -8,7 +8,7 @@ import { CompensationReportClient } from '@/components/reports/compensation-repo
 import type { DateRangePreset } from '@/lib/reports/types';
 
 export const metadata: Metadata = {
-  title: 'Salary & Compensation Report | Oven Xpress',
+  title: 'Salary & Compensation Report',
   description: 'Confidential operational payroll statements, performance bonuses, incentives, and net payouts.',
 };
 

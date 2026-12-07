@@ -16,11 +16,11 @@ export async function generateMetadata({
   const res = await getSalaryRecordById(id);
 
   if (!res.success || !res.data) {
-    return { title: 'Salary Record Not Found | Oven Xpress' };
+    return { title: 'Salary Record Not Found' };
   }
 
   return {
-    title: `${res.data.salaryNumber} - Compensation Review | Oven Xpress`,
+    title: `${res.data.salaryNumber} - Compensation Review`,
     description: `Salary breakdown and attendance summary for ${res.data.employee.firstName} ${res.data.employee.lastName}.`,
   };
 }

@@ -7,7 +7,7 @@ import { getCustomersReportAction } from '@/lib/reports/actions';
 import { CustomersReportClient } from '@/components/reports/customers-report-client';
 
 export const metadata: Metadata = {
-  title: 'Customer Activity Report | Oven Xpress',
+  title: 'Customer Activity Report',
   description: 'Aggregated customer engagement metrics, transaction counts, and feedback history.',
 };
 

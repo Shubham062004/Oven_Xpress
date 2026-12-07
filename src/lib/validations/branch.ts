@@ -93,6 +93,19 @@ export const createBranchSchema = z.object({
     .refine((val) => !val || timeRegex.test(val), {
       message: 'Closing time must be in HH:mm format (e.g. 22:00)',
     }),
+  deliveryEnabled: z.coerce.boolean().optional().default(true),
+  pickupEnabled: z.coerce.boolean().optional().default(true),
+  deliveryFee: z.coerce.number().int().min(0).max(500).optional().default(25),
+  freeDeliveryAbove: z.coerce.number().int().min(0).max(5000).optional().default(399),
+  minOrderValue: z.coerce.number().int().min(0).max(5000).optional().default(99),
+  serviceArea: z
+    .string()
+    .trim()
+    .max(250, { message: 'Service area must be 250 characters or less' })
+    .optional()
+    .or(z.literal('')),
+  estimatedPickupMinutes: z.coerce.number().int().min(5).max(120).optional().default(15),
+  estimatedDeliveryMinutes: z.coerce.number().int().min(10).max(180).optional().default(30),
   status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
   managerId: z.string().trim().nullable().optional(),
 });

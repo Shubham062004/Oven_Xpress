@@ -8,7 +8,7 @@ import { ReviewModerationClient } from '@/components/customers/review-moderation
 import type { ReviewStatus, PaginationMeta } from '@/lib/customers/types';
 
 export const metadata: Metadata = {
-  title: 'Review Moderation | Oven Xpress',
+  title: 'Review Moderation',
   description: 'Moderate customer ratings, audit feedback, and manage review visibility.',
 };
 
