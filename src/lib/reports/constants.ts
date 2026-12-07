@@ -150,17 +150,14 @@ export function safeDivide(numerator: number, denominator: number): number {
 
 // ─── Currency Formatting ────────────────────────────────────────────────────
 
+import { formatCurrency as sharedFormatCurrency } from '@/lib/utils/currency';
+
 /**
- * Format a number as Indian Rupees for display.
+ * Format a whole-rupee number as Indian Rupees for display.
  * Only used at the presentation layer.
  */
 export function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
+  return sharedFormatCurrency(amount);
 }
 
 /**

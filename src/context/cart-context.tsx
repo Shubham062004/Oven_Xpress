@@ -1,11 +1,27 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
+import { validateCustomerCouponAction } from '@/lib/coupons/coupon-actions';
+import {
+  calculateOrderPricingBreakdown,
+  DEFAULT_PRICING_CONFIG,
+  type PricingSettingsConfig,
+} from '@/lib/customer/pricing';
+import { DEFAULT_BRANCH_SLUG } from '@/lib/customer/branch-utils';
 
-export interface CartItem {
+export interface CartItemAddOn {
   id: string;
   name: string;
   price: number;
+}
+
+export interface CartItem {
+  id: string; // Unique cart line key (supports item+variant+addOns)
+  menuItemId?: string;
+  name: string;
+  price: number; // Unit price in whole rupees (variant + add-ons)
+  variantName?: string;
+  addOns?: CartItemAddOn[];
   description?: string;
   imageUrl?: string | null;
   category?: string;
@@ -22,9 +38,18 @@ export interface BranchInfo {
   address?: string | null;
   city?: string | null;
   phone?: string | null;
+  deliveryEnabled?: boolean;
+  pickupEnabled?: boolean;
+  deliveryFee?: number;
+  freeDeliveryAbove?: number;
+  minOrderValue?: number;
+  serviceArea?: string | null;
+  estimatedPickupMinutes?: number;
+  estimatedDeliveryMinutes?: number;
+  openingTime?: string | null;
+  closingTime?: string | null;
+  isOpenNow?: boolean;
 }
-
-import { validateCustomerCouponAction } from '@/lib/coupons/coupon-actions';
 
 export interface AppliedCoupon {
   code: string;
@@ -37,16 +62,33 @@ export interface AppliedCoupon {
   instruction?: string;
 }
 
+export function buildCartLineKey(
+  menuItemId: string,
+  variantName?: string,
+  addOnIds?: string[]
+): string {
+  const cleanAddOns = addOnIds && addOnIds.length > 0 ? [...addOnIds].sort().join(',') : '';
+  if (!variantName && !cleanAddOns) return menuItemId;
+  return `${menuItemId}::${variantName || 'base'}::${cleanAddOns}`;
+}
+
 interface CartContextType {
   items: CartItem[];
   branch: BranchInfo | null;
   orderType: OrderType;
   tableNumber: string;
   appliedCoupon: AppliedCoupon | null;
+  pricingConfig: PricingSettingsConfig;
   itemCount: number;
   subtotal: number;
   tax: number;
+  gstPercent: number;
+  packagingCharge: number;
   deliveryFee: number;
+  amountForFreeDelivery: number;
+  minOrderValue: number;
+  meetsMinOrder: boolean;
+  minOrderShortfall: number;
   discount: number;
   total: number;
   addItem: (item: Omit<CartItem, 'quantity'> & { quantity?: number }) => void;
@@ -75,6 +117,8 @@ interface CartContextType {
       imageUrl?: string | null;
       quantity: number;
       description?: string;
+      variantName?: string;
+      addOns?: CartItemAddOn[];
     }[],
     branch?: BranchInfo | null,
     orderType?: OrderType
@@ -84,16 +128,26 @@ interface CartContextType {
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 const CART_STORAGE_KEY = 'ox_customer_cart_v1';
+const ORDER_MODE_COOKIE = 'ox_order_mode';
+const BRANCH_SLUG_COOKIE = 'ox_branch_slug';
+
+function setBrowserCookie(name: string, value: string) {
+  if (typeof document === 'undefined') return;
+  document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=2592000; SameSite=Lax`;
+}
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [branch, setBranchState] = useState<BranchInfo | null>(null);
-  const [orderType, setOrderType] = useState<OrderType>('DELIVERY');
+  const [orderType, setOrderTypeState] = useState<OrderType>('TAKEAWAY');
   const [tableNumber, setTableNumber] = useState<string>('');
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+  const [pricingConfig, setPricingConfig] = useState<PricingSettingsConfig>(
+    DEFAULT_PRICING_CONFIG
+  );
   const [isLoaded, setIsLoaded] = useState(false);
 
-  // Load cart from localStorage on mount
+  // Load cart + persisted mode from localStorage on mount
   useEffect(() => {
     try {
       const saved = localStorage.getItem(CART_STORAGE_KEY);
@@ -101,9 +155,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed.items)) setItems(parsed.items);
         if (parsed.branch) setBranchState(parsed.branch);
-        if (parsed.orderType) setOrderType(parsed.orderType);
+        if (parsed.orderType) setOrderTypeState(parsed.orderType);
         if (parsed.tableNumber) setTableNumber(parsed.tableNumber);
         if (parsed.appliedCoupon) setAppliedCoupon(parsed.appliedCoupon);
+      } else {
+        // Hydrate mode from cookie if cart localStorage is fresh
+        const match = document.cookie.match(/(?:^|;\s*)ox_order_mode=([^;]+)/);
+        if (match && (match[1] === 'DELIVERY' || match[1] === 'TAKEAWAY')) {
+          setOrderTypeState(match[1]);
+        }
       }
     } catch (e) {
       console.warn('Failed to parse stored cart state:', e);
@@ -112,7 +172,55 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Save cart to localStorage on state changes
+  // Fetch authoritative branch & pricing config from server settings + branch overrides
+  useEffect(() => {
+    if (!isLoaded) return;
+    const slug = branch?.slug || DEFAULT_BRANCH_SLUG;
+    let cancelled = false;
+
+    fetch(`/api/storefront/config?branchSlug=${encodeURIComponent(slug)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (cancelled || !json?.success || !json.data) return;
+        const { branch: remoteBranch, pricing } = json.data;
+        if (pricing) {
+          setPricingConfig(pricing);
+          // Auto-switch away from disabled order mode cleanly
+          setOrderTypeState((prev) => {
+            if (prev === 'DELIVERY' && !pricing.deliveryEnabled && pricing.pickupEnabled) {
+              return 'TAKEAWAY';
+            }
+            if (prev === 'TAKEAWAY' && !pricing.pickupEnabled && pricing.deliveryEnabled) {
+              return 'DELIVERY';
+            }
+            return prev;
+          });
+        }
+        if (remoteBranch && (!branch || branch.slug === remoteBranch.slug)) {
+          setBranchState((prev) => ({
+            ...(prev || {}),
+            ...remoteBranch,
+            deliveryEnabled: pricing?.deliveryEnabled ?? prev?.deliveryEnabled ?? true,
+            pickupEnabled: pricing?.pickupEnabled ?? prev?.pickupEnabled ?? true,
+            deliveryFee: pricing?.deliveryFee ?? prev?.deliveryFee ?? 30,
+            freeDeliveryAbove: pricing?.freeDeliveryAbove ?? prev?.freeDeliveryAbove ?? 499,
+            minOrderValue: pricing?.minOrderValue ?? prev?.minOrderValue ?? 99,
+          }));
+          if (remoteBranch.slug) {
+            setBrowserCookie(BRANCH_SLUG_COOKIE, remoteBranch.slug);
+          }
+        }
+      })
+      .catch(() => {
+        // Non-blocking fallback to default pricing config
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded, branch?.slug]);
+
+  // Persist cart & order mode to localStorage + cookie
   useEffect(() => {
     if (!isLoaded) return;
     try {
@@ -126,21 +234,47 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           appliedCoupon,
         })
       );
+      setBrowserCookie(ORDER_MODE_COOKIE, orderType);
+      if (branch?.slug) {
+        setBrowserCookie(BRANCH_SLUG_COOKIE, branch.slug);
+      }
     } catch (e) {
       console.warn('Failed to save cart to localStorage:', e);
     }
   }, [items, branch, orderType, tableNumber, appliedCoupon, isLoaded]);
 
+  const setOrderType = (type: OrderType) => {
+    if (type === 'DELIVERY' && !pricingConfig.deliveryEnabled && pricingConfig.pickupEnabled) {
+      return;
+    }
+    if (type === 'TAKEAWAY' && !pricingConfig.pickupEnabled && pricingConfig.deliveryEnabled) {
+      return;
+    }
+    setOrderTypeState(type);
+    setBrowserCookie(ORDER_MODE_COOKIE, type);
+  };
+
   const addItem = (newItem: Omit<CartItem, 'quantity'> & { quantity?: number }) => {
+    const lineKey = newItem.id;
+    const menuItemId = newItem.menuItemId || newItem.id.split('::')[0];
     setItems((prev) => {
-      const existing = prev.find((i) => i.id === newItem.id);
-      const addQty = newItem.quantity || 1;
+      const existing = prev.find((i) => i.id === lineKey);
+      const addQty = Math.max(1, newItem.quantity || 1);
       if (existing) {
         return prev.map((i) =>
-          i.id === newItem.id ? { ...i, quantity: i.quantity + addQty } : i
+          i.id === lineKey ? { ...i, quantity: i.quantity + addQty } : i
         );
       }
-      return [...prev, { ...newItem, quantity: addQty }];
+      return [
+        ...prev,
+        {
+          ...newItem,
+          id: lineKey,
+          menuItemId,
+          price: Math.round(newItem.price),
+          quantity: addQty,
+        },
+      ];
     });
   };
 
@@ -166,9 +300,41 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   };
 
   const setBranch = (newBranch: BranchInfo) => {
-    // If switching branch and items exist, prompt or keep
     setBranchState(newBranch);
+    if (newBranch.slug) {
+      setBrowserCookie(BRANCH_SLUG_COOKIE, newBranch.slug);
+    }
   };
+
+  const itemCount = useMemo(() => items.reduce((acc, i) => acc + i.quantity, 0), [items]);
+  const subtotal = useMemo(
+    () => items.reduce((acc, i) => acc + Math.round(i.price) * i.quantity, 0),
+    [items]
+  );
+
+  // Coupon discount calculation
+  const rawDiscount = useMemo(() => {
+    if (!appliedCoupon || subtotal === 0) return 0;
+    if (appliedCoupon.discountType === 'free_item') {
+      return 0;
+    }
+    if (appliedCoupon.discountType === 'percentage') {
+      const pctDiscount = Math.round((subtotal * appliedCoupon.discount) / 100);
+      return Math.min(pctDiscount, 250);
+    }
+    return Math.min(Math.round(appliedCoupon.discount), subtotal);
+  }, [appliedCoupon, subtotal]);
+
+  const breakdown = useMemo(
+    () =>
+      calculateOrderPricingBreakdown({
+        subtotal,
+        discountAmount: rawDiscount,
+        orderType: orderType === 'DELIVERY' ? 'DELIVERY' : 'TAKEAWAY',
+        config: pricingConfig,
+      }),
+    [subtotal, rawDiscount, orderType, pricingConfig]
+  );
 
   const applyCoupon = async (
     rawCode: string,
@@ -199,7 +365,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setAppliedCoupon({
         code: res.code || code,
         title: res.title,
-        discount: res.discountAmount || 0,
+        discount: Math.round(res.discountAmount || 0),
         discountType: res.discountType || 'fixed',
         freeItemName: res.freeItemName,
         requiresInstruction: res.requiresInstruction,
@@ -234,6 +400,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       imageUrl?: string | null;
       quantity: number;
       description?: string;
+      variantName?: string;
+      addOns?: CartItemAddOn[];
     }[],
     newBranch?: BranchInfo | null,
     newOrderType?: OrderType
@@ -247,7 +415,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setItems((prev) => {
       const updated = [...prev];
       for (const item of newItems) {
-        const existingIdx = updated.findIndex((i) => i.id === item.id);
+        const key = buildCartLineKey(
+          item.id,
+          item.variantName,
+          item.addOns?.map((a) => a.id)
+        );
+        const existingIdx = updated.findIndex((i) => i.id === key);
         const addQty = Math.max(1, item.quantity || 1);
         if (existingIdx >= 0) {
           updated[existingIdx] = {
@@ -256,9 +429,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           };
         } else {
           updated.push({
-            id: item.id,
+            id: key,
+            menuItemId: item.id,
             name: item.name,
-            price: item.price,
+            price: Math.round(item.price),
+            variantName: item.variantName,
+            addOns: item.addOns,
             imageUrl: item.imageUrl,
             description: item.description,
             quantity: addQty,
@@ -269,36 +445,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const itemCount = useMemo(() => items.reduce((acc, i) => acc + i.quantity, 0), [items]);
-  const subtotal = useMemo(() => items.reduce((acc, i) => acc + i.price * i.quantity, 0), [items]);
-  
-  // 5% GST tax rate
-  const tax = useMemo(() => Math.round(subtotal * 0.05 * 100) / 100, [subtotal]);
-
-  // Delivery fee: Free for orders over ₹499 or takeaway/dine-in, otherwise ₹40
-  const deliveryFee = useMemo(() => {
-    if (orderType !== 'DELIVERY' || subtotal === 0) return 0;
-    return subtotal >= 499 ? 0 : 40;
-  }, [orderType, subtotal]);
-
-  // Coupon discount calculation
-  const discount = useMemo(() => {
-    if (!appliedCoupon || subtotal === 0) return 0;
-    if (appliedCoupon.discountType === 'free_item') {
-      return 0; // Free item gift (cake)
-    }
-    if (appliedCoupon.discountType === 'percentage') {
-      const pctDiscount = (subtotal * appliedCoupon.discount) / 100;
-      return Math.min(pctDiscount, 250);
-    }
-    return Math.min(appliedCoupon.discount, subtotal);
-  }, [appliedCoupon, subtotal]);
-
-  const total = useMemo(() => {
-    if (subtotal === 0) return 0;
-    return Math.max(0, Math.round((subtotal + tax + deliveryFee - discount) * 100) / 100);
-  }, [subtotal, tax, deliveryFee, discount]);
-
   return (
     <CartContext.Provider
       value={{
@@ -307,12 +453,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         orderType,
         tableNumber,
         appliedCoupon,
+        pricingConfig,
         itemCount,
-        subtotal,
-        tax,
-        deliveryFee,
-        discount,
-        total,
+        subtotal: breakdown.subtotal,
+        tax: breakdown.gstAmount,
+        gstPercent: breakdown.gstPercent,
+        packagingCharge: breakdown.packagingCharge,
+        deliveryFee: breakdown.deliveryFee,
+        amountForFreeDelivery: breakdown.amountForFreeDelivery,
+        minOrderValue: pricingConfig.minOrderValue,
+        meetsMinOrder: breakdown.meetsMinOrder,
+        minOrderShortfall: breakdown.minOrderShortfall,
+        discount: breakdown.discount,
+        total: breakdown.total,
         addItem,
         removeItem,
         updateQuantity,

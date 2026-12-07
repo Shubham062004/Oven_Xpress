@@ -32,6 +32,7 @@ import {
 import type { CouponDiscountType, CouponUserFilter } from '@/lib/coupons/coupon-types';
 import { toast } from 'sonner';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
+import { formatCurrency } from '@/lib/utils/currency';
 
 interface BranchOption {
   id: string;
@@ -941,7 +942,7 @@ export function OwnerCouponsClient({
                           </div>
 
                           <div className="font-bold text-emerald-600">
-                            -₹{u.discountAmount.toFixed(2)}
+                            -{formatCurrency(u.discountAmount)}
                           </div>
                         </div>
 

@@ -62,6 +62,20 @@ export interface RecipeIngredientItem {
   };
 }
 
+export interface MenuItemVariant {
+  id: string;
+  name: string;
+  price: number;
+  isDefault?: boolean;
+}
+
+export interface MenuItemAddOn {
+  id: string;
+  name: string;
+  price: number;
+  isVeg: boolean;
+}
+
 export interface MenuItemListItem {
   id: string;
   name: string;
@@ -70,6 +84,16 @@ export interface MenuItemListItem {
   price: number;
   preparationTimeMinutes: number;
   imageUrl: string | null;
+  isVeg: boolean;
+  isEgg: boolean;
+  isJain: boolean;
+  spiceLevel: number;
+  allergens: string[];
+  calories: number | null;
+  isBestseller: boolean;
+  isAvailable: boolean;
+  variants: MenuItemVariant[];
+  addOns: MenuItemAddOn[];
   status: MenuStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -91,6 +115,16 @@ export interface MenuItemDetailItem {
   price: number;
   preparationTimeMinutes: number;
   imageUrl: string | null;
+  isVeg: boolean;
+  isEgg: boolean;
+  isJain: boolean;
+  spiceLevel: number;
+  allergens: string[];
+  calories: number | null;
+  isBestseller: boolean;
+  isAvailable: boolean;
+  variants: MenuItemVariant[];
+  addOns: MenuItemAddOn[];
   status: MenuStatus;
   createdAt: Date;
   updatedAt: Date;

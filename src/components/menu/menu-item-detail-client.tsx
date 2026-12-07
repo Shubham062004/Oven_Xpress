@@ -22,6 +22,7 @@ import type {
   BranchMenuItemItem,
 } from '@/lib/menu/types';
 import { toggleMenuItemStatus } from '@/lib/menu/item-actions';
+import { formatCurrency } from '@/lib/utils/currency';
 import { useAuth } from '@/providers/auth-provider';
 import { hasPermission } from '@/lib/permissions/check';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
@@ -173,7 +174,7 @@ export function MenuItemDetailClient({
                 Base Price
               </span>
               <p className="font-mono text-2xl font-bold text-foreground">
-                ${item.price.toFixed(2)}
+                {formatCurrency(item.price)}
               </p>
             </div>
             <div>
@@ -343,12 +344,12 @@ export function MenuItemDetailClient({
                       <TableCell className="text-right font-mono">
                         {b.price !== null ? (
                           <span className="text-emerald-600 font-bold" title="Branch override price">
-                            ${b.price.toFixed(2)}{' '}
+                            {formatCurrency(b.price)}{' '}
                             <span className="text-[10px] font-normal text-muted-foreground">(custom)</span>
                           </span>
                         ) : (
                           <span className="text-muted-foreground" title="Standard base price">
-                            ${item.price.toFixed(2)}{' '}
+                            {formatCurrency(item.price)}{' '}
                             <span className="text-[10px] font-normal">(base)</span>
                           </span>
                         )}
@@ -388,7 +389,7 @@ export function MenuItemDetailClient({
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Base Price:</span>
                 <span className="font-mono font-medium text-foreground">
-                  ${item.price.toFixed(2)}
+                  {formatCurrency(item.price)}
                 </span>
               </div>
               <div className="flex justify-between">

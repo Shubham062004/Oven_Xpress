@@ -26,6 +26,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { formatCurrency } from '@/lib/utils/currency';
 import { OrderType, OrderStatus } from '@prisma/client';
 import {
   PAYMENT_METHODS,
@@ -385,13 +386,13 @@ export function OrderDetailClient({ initialOrder }: OrderDetailClientProps) {
                         {item.quantity}
                       </TableCell>
                       <TableCell className="text-right text-sm">
-                        ₹{item.unitPrice.toFixed(2)}
+                        {formatCurrency(item.unitPrice)}
                       </TableCell>
                       <TableCell className="text-right text-xs text-emerald-600 dark:text-emerald-400">
-                        {item.discountAmount > 0 ? `-₹${item.discountAmount.toFixed(2)}` : '—'}
+                        {item.discountAmount > 0 ? `-${formatCurrency(item.discountAmount)}` : '—'}
                       </TableCell>
                       <TableCell className="text-right font-bold text-sm">
-                        ₹{item.totalPrice.toFixed(2)}
+                        {formatCurrency(item.totalPrice)}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -404,49 +405,49 @@ export function OrderDetailClient({ initialOrder }: OrderDetailClientProps) {
               <div className="w-full space-y-2 text-sm">
                 <div className="flex justify-between text-muted-foreground">
                   <span>Subtotal</span>
-                  <span>₹{order.subtotal.toFixed(2)}</span>
+                  <span>{formatCurrency(order.subtotal)}</span>
                 </div>
 
                 {order.discountAmount > 0 && (
                   <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
                     <span>Order Discount</span>
-                    <span>-₹{order.discountAmount.toFixed(2)}</span>
+                    <span>-{formatCurrency(order.discountAmount)}</span>
                   </div>
                 )}
 
                 <div className="flex justify-between text-muted-foreground">
-                  <span>Tax (5% Standard Food Tax)</span>
-                  <span>₹{order.taxAmount.toFixed(2)}</span>
+                  <span>GST / Food Tax</span>
+                  <span>{formatCurrency(order.taxAmount)}</span>
                 </div>
 
                 {order.orderType === OrderType.DELIVERY && (
                   <div className="flex justify-between text-muted-foreground">
                     <span>Delivery Charge</span>
-                    <span>₹{order.deliveryCharge.toFixed(2)}</span>
+                    <span>{formatCurrency(order.deliveryCharge)}</span>
                   </div>
                 )}
 
                 <div className="flex justify-between text-base font-bold text-foreground pt-3 border-t">
                   <span>Grand Total</span>
-                  <span className="text-xl font-bold">₹{order.totalAmount.toFixed(2)}</span>
+                  <span className="text-xl font-bold">{formatCurrency(order.totalAmount)}</span>
                 </div>
 
                 <div className="flex justify-between text-sm text-emerald-600 dark:text-emerald-400 font-semibold pt-1">
                   <span>Total Paid</span>
-                  <span>₹{order.paymentSummary.totalPaid.toFixed(2)}</span>
+                  <span>{formatCurrency(order.paymentSummary.totalPaid)}</span>
                 </div>
 
                 {order.paymentSummary.refundedAmount > 0 && (
                   <div className="flex justify-between text-sm text-purple-600 dark:text-purple-400 font-medium">
                     <span>Refunded</span>
-                    <span>-₹{order.paymentSummary.refundedAmount.toFixed(2)}</span>
+                    <span>-{formatCurrency(order.paymentSummary.refundedAmount)}</span>
                   </div>
                 )}
 
                 <div className="flex justify-between text-base font-bold pt-2 border-t text-foreground">
                   <span>Remaining Payable</span>
                   <span className={order.paymentSummary.remainingAmount > 0 ? 'text-primary' : 'text-emerald-600 dark:text-emerald-400'}>
-                    ₹{order.paymentSummary.remainingAmount.toFixed(2)}
+                    {formatCurrency(order.paymentSummary.remainingAmount)}
                   </span>
                 </div>
               </div>
@@ -507,7 +508,7 @@ export function OrderDetailClient({ initialOrder }: OrderDetailClientProps) {
                     Order Total
                   </span>
                   <span className="text-sm font-bold text-foreground">
-                    ₹{order.totalAmount.toFixed(2)}
+                    {formatCurrency(order.totalAmount)}
                   </span>
                 </div>
                 <div>
@@ -515,7 +516,7 @@ export function OrderDetailClient({ initialOrder }: OrderDetailClientProps) {
                     Total Paid
                   </span>
                   <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
-                    ₹{order.paymentSummary.totalPaid.toFixed(2)}
+                    {formatCurrency(order.paymentSummary.totalPaid)}
                   </span>
                 </div>
                 <div>
@@ -523,7 +524,7 @@ export function OrderDetailClient({ initialOrder }: OrderDetailClientProps) {
                     Remaining
                   </span>
                   <span className={`text-sm font-bold ${order.paymentSummary.remainingAmount > 0 ? 'text-primary' : 'text-muted-foreground'}`}>
-                    ₹{order.paymentSummary.remainingAmount.toFixed(2)}
+                    {formatCurrency(order.paymentSummary.remainingAmount)}
                   </span>
                 </div>
                 <div>
@@ -531,7 +532,7 @@ export function OrderDetailClient({ initialOrder }: OrderDetailClientProps) {
                     Refunded
                   </span>
                   <span className={`text-sm font-bold ${order.paymentSummary.refundedAmount > 0 ? 'text-purple-600 dark:text-purple-400' : 'text-muted-foreground'}`}>
-                    {order.paymentSummary.refundedAmount > 0 ? `₹${order.paymentSummary.refundedAmount.toFixed(2)}` : '₹0.00'}
+                    {order.paymentSummary.refundedAmount > 0 ? formatCurrency(order.paymentSummary.refundedAmount) : formatCurrency(0)}
                   </span>
                 </div>
               </div>
@@ -600,11 +601,11 @@ export function OrderDetailClient({ initialOrder }: OrderDetailClientProps) {
                           <div className="flex items-center gap-3 self-end sm:self-center">
                             <div className="text-right">
                               <span className={`text-base font-bold block ${payment.status === 'FAILED' ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
-                                ₹{payment.amount.toFixed(2)}
+                                {formatCurrency(payment.amount)}
                               </span>
                               {payment.refundedAmount > 0 && (
                                 <span className="text-[11px] text-purple-600 dark:text-purple-400 font-medium">
-                                  Refunded: ₹{payment.refundedAmount.toFixed(2)}
+                                  Refunded: {formatCurrency(payment.refundedAmount)}
                                 </span>
                               )}
                             </div>
@@ -651,7 +652,7 @@ export function OrderDetailClient({ initialOrder }: OrderDetailClientProps) {
                               ) : (
                                 <ChevronDown className="h-3.5 w-3.5" />
                               )}
-                              {payment.refunds.length} Refund Record{payment.refunds.length > 1 ? 's' : ''} (₹{payment.refundedAmount.toFixed(2)})
+                              {payment.refunds.length} Refund Record{payment.refunds.length > 1 ? 's' : ''} ({formatCurrency(payment.refundedAmount)})
                             </button>
 
                             {isExpanded && (
@@ -666,7 +667,7 @@ export function OrderDetailClient({ initialOrder }: OrderDetailClientProps) {
                                         {ref.refundNumber}
                                       </span>
                                       <span className="font-bold text-destructive">
-                                        -₹{ref.amount.toFixed(2)}
+                                        -{formatCurrency(ref.amount)}
                                       </span>
                                     </div>
                                     <p className="text-foreground">

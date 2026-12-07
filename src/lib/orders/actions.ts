@@ -533,9 +533,8 @@ export async function getBranchMenuItems(
     const items: BranchMenuItemOption[] = (menuItems as MenuItemWithBranch[]).map((item) => {
       const branchOverride = item.branchAvailability[0];
       const isAvailable = branchOverride ? branchOverride.isAvailable : true;
-      const effectivePrice = branchOverride?.price
-        ? branchOverride.price.toNumber()
-        : item.price.toNumber();
+      const effectivePrice =
+        branchOverride?.price != null ? Number(branchOverride.price) : Number(item.price);
 
       return {
         id: item.id,
@@ -709,9 +708,8 @@ export async function createOrder(
         };
       }
 
-      const unitPriceNumber = branchOverride?.price
-        ? branchOverride.price.toNumber()
-        : dbItem.price.toNumber();
+      const unitPriceNumber =
+        branchOverride?.price != null ? Number(branchOverride.price) : Number(dbItem.price);
 
       const itemDiscount = Math.min(item.discountAmount, unitPriceNumber * item.quantity);
       const lineTotalNumber = Math.max(0, unitPriceNumber * item.quantity - itemDiscount);
@@ -976,9 +974,8 @@ export async function updateOrder(
           };
         }
 
-        const unitPriceNumber = branchOverride?.price
-          ? branchOverride.price.toNumber()
-          : dbItem.price.toNumber();
+        const unitPriceNumber =
+          branchOverride?.price != null ? Number(branchOverride.price) : Number(dbItem.price);
 
         const itemDiscount = Math.min(item.discountAmount, unitPriceNumber * item.quantity);
         const lineTotalNumber = Math.max(0, unitPriceNumber * item.quantity - itemDiscount);

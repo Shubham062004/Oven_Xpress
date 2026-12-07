@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { formatCurrency } from '@/lib/utils/currency';
 import {
   Search,
   ScrollText,
@@ -254,7 +255,7 @@ export function RecipeList({ items, categories }: RecipeListProps) {
 
                 <div className="mt-3 flex items-center justify-between border-t border-border/50 pt-2.5">
                   <span className="text-xs text-muted-foreground">
-                    Base: ${item.price.toFixed(2)}
+                    Base: {formatCurrency(item.price)}
                   </span>
                   <Link
                     href={`/menu/items/${item.id}`}

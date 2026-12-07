@@ -33,6 +33,32 @@ function isRedirectError(error: unknown): boolean {
 
 
 
+function parseJsonVariants(value: unknown): import('@/lib/menu/types').MenuItemVariant[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((v): v is Record<string, unknown> => Boolean(v && typeof v === 'object'))
+    .map((v, idx) => ({
+      id: typeof v.id === 'string' && v.id ? v.id : `var-${idx + 1}`,
+      name: typeof v.name === 'string' ? v.name : 'Regular',
+      price: Math.max(0, Math.round(Number(v.price ?? 0))),
+      isDefault: Boolean(v.isDefault),
+    }))
+    .filter((v) => v.name.length > 0 && v.price > 0);
+}
+
+function parseJsonAddOns(value: unknown): import('@/lib/menu/types').MenuItemAddOn[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === 'object'))
+    .map((a, idx) => ({
+      id: typeof a.id === 'string' && a.id ? a.id : `addon-${idx + 1}`,
+      name: typeof a.name === 'string' ? a.name : '',
+      price: Math.max(0, Math.round(Number(a.price ?? 0))),
+      isVeg: a.isVeg === undefined ? true : Boolean(a.isVeg),
+    }))
+    .filter((a) => a.name.length > 0);
+}
+
 /**
  * Fetches all menu items with category, branch availability count, and recipe indicator.
  */
@@ -90,6 +116,16 @@ export async function getMenuItems(
       price: Number(item.price),
       preparationTimeMinutes: item.preparationTimeMinutes,
       imageUrl: item.imageUrl,
+      isVeg: item.isVeg,
+      isEgg: item.isEgg,
+      isJain: item.isJain,
+      spiceLevel: item.spiceLevel,
+      allergens: item.allergens ?? [],
+      calories: item.calories ?? null,
+      isBestseller: item.isBestseller,
+      isAvailable: item.isAvailable,
+      variants: parseJsonVariants(item.variants),
+      addOns: parseJsonAddOns(item.addOns),
       status: item.status,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
@@ -154,6 +190,16 @@ export async function getMenuItemById(
       price: Number(item.price),
       preparationTimeMinutes: item.preparationTimeMinutes,
       imageUrl: item.imageUrl,
+      isVeg: item.isVeg,
+      isEgg: item.isEgg,
+      isJain: item.isJain,
+      spiceLevel: item.spiceLevel,
+      allergens: item.allergens ?? [],
+      calories: item.calories ?? null,
+      isBestseller: item.isBestseller,
+      isAvailable: item.isAvailable,
+      variants: parseJsonVariants(item.variants),
+      addOns: parseJsonAddOns(item.addOns),
       status: item.status,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
@@ -240,9 +286,19 @@ export async function createMenuItem(
           name: input.name,
           description: input.description || null,
           categoryId: input.categoryId,
-          price: new Prisma.Decimal(input.price),
-          preparationTimeMinutes: input.preparationTimeMinutes ?? 0,
+          price: Math.round(input.price),
+          preparationTimeMinutes: input.preparationTimeMinutes ?? 15,
           imageUrl: input.imageUrl || null,
+          isVeg: input.isVeg ?? true,
+          isEgg: input.isEgg ?? false,
+          isJain: input.isJain ?? false,
+          spiceLevel: input.spiceLevel ?? 0,
+          allergens: input.allergens ?? [],
+          calories: input.calories ?? null,
+          isBestseller: input.isBestseller ?? false,
+          isAvailable: input.isAvailable ?? true,
+          variants: input.variants && input.variants.length > 0 ? (input.variants as Prisma.InputJsonValue) : Prisma.JsonNull,
+          addOns: input.addOns && input.addOns.length > 0 ? (input.addOns as Prisma.InputJsonValue) : Prisma.JsonNull,
           status: input.status,
         },
       });
@@ -335,7 +391,7 @@ export async function updateMenuItem(
         categoryId: input.categoryId ?? existing.categoryId,
         price:
           input.price !== undefined
-            ? new Prisma.Decimal(input.price)
+            ? Math.round(input.price)
             : existing.price,
         preparationTimeMinutes:
           input.preparationTimeMinutes !== undefined
@@ -345,6 +401,22 @@ export async function updateMenuItem(
           input.imageUrl !== undefined
             ? input.imageUrl || null
             : existing.imageUrl,
+        isVeg: input.isVeg !== undefined ? input.isVeg : existing.isVeg,
+        isEgg: input.isEgg !== undefined ? input.isEgg : existing.isEgg,
+        isJain: input.isJain !== undefined ? input.isJain : existing.isJain,
+        spiceLevel: input.spiceLevel !== undefined ? input.spiceLevel : existing.spiceLevel,
+        allergens: input.allergens !== undefined ? input.allergens : existing.allergens,
+        calories: input.calories !== undefined ? input.calories : existing.calories,
+        isBestseller: input.isBestseller !== undefined ? input.isBestseller : existing.isBestseller,
+        isAvailable: input.isAvailable !== undefined ? input.isAvailable : existing.isAvailable,
+        variants:
+          input.variants !== undefined
+            ? (input.variants.length > 0 ? (input.variants as Prisma.InputJsonValue) : Prisma.JsonNull)
+            : (existing.variants ?? Prisma.JsonNull),
+        addOns:
+          input.addOns !== undefined
+            ? (input.addOns.length > 0 ? (input.addOns as Prisma.InputJsonValue) : Prisma.JsonNull)
+            : (existing.addOns ?? Prisma.JsonNull),
         status: input.status ?? existing.status,
       },
     });
@@ -452,7 +524,7 @@ export async function updateBranchAvailability(
 
     const branchPrice =
       input.price !== undefined && input.price !== null
-        ? new Prisma.Decimal(input.price)
+        ? Math.round(input.price)
         : null;
 
     const record = await prisma.branchMenuItem.upsert({

@@ -114,7 +114,7 @@ async function main() {
     for (let c = 0; c < itemCount; c++) {
       const dish = menuItems[Math.floor(Math.random() * menuItems.length)];
       selectedDishes.push(dish);
-      subtotal += dish.price.toNumber();
+      subtotal += Number(dish.price);
     }
 
     const taxAmount = Math.round(subtotal * 0.05 * 100) / 100;

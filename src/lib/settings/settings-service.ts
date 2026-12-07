@@ -400,6 +400,55 @@ export async function resetSetting(
 }
 
 /**
+ * Resolve customer-facing tax/packaging/delivery pricing settings with branch overrides.
+ */
+export async function getCustomerPricingConfig(branchId?: string | null) {
+  const [
+    gstPercent,
+    packagingCharge,
+    settingDeliveryFee,
+    settingFreeDeliveryAbove,
+    settingMinOrderValue,
+    allowPayAtCounter,
+    settingDeliveryEnabled,
+    settingPickupEnabled,
+    branch,
+  ] = await Promise.all([
+    getSetting<number>('ORDER_TAX_PERCENT', branchId),
+    getSetting<number>('ORDER_PACKAGING_CHARGE', branchId),
+    getSetting<number>('ORDER_DELIVERY_FEE', branchId),
+    getSetting<number>('ORDER_FREE_DELIVERY_THRESHOLD', branchId),
+    getSetting<number>('ORDER_MIN_VALUE', branchId),
+    getSetting<boolean>('ORDER_ALLOW_PAY_AT_COUNTER', branchId),
+    getSetting<boolean>('ORDER_ENABLE_DELIVERY', branchId),
+    getSetting<boolean>('ORDER_ENABLE_TAKEAWAY', branchId),
+    branchId
+      ? prisma.branch.findUnique({
+          where: { id: branchId },
+          select: {
+            deliveryEnabled: true,
+            pickupEnabled: true,
+            deliveryFee: true,
+            freeDeliveryAbove: true,
+            minOrderValue: true,
+          },
+        })
+      : Promise.resolve(null),
+  ]);
+
+  return {
+    gstPercent: Number.isFinite(Number(gstPercent)) ? Number(gstPercent) : 5,
+    packagingCharge: Number.isFinite(Number(packagingCharge)) ? Math.round(Number(packagingCharge)) : 15,
+    deliveryFee: branch ? branch.deliveryFee : Math.round(Number(settingDeliveryFee ?? 30)),
+    freeDeliveryAbove: branch ? branch.freeDeliveryAbove : Math.round(Number(settingFreeDeliveryAbove ?? 499)),
+    minOrderValue: branch ? branch.minOrderValue : Math.round(Number(settingMinOrderValue ?? 99)),
+    deliveryEnabled: branch ? (branch.deliveryEnabled && Boolean(settingDeliveryEnabled)) : Boolean(settingDeliveryEnabled),
+    pickupEnabled: branch ? (branch.pickupEnabled && Boolean(settingPickupEnabled)) : Boolean(settingPickupEnabled),
+    allowPayAtCounter: Boolean(allowPayAtCounter),
+  };
+}
+
+/**
  * Get preferences for a user, returning safe defaults if none exist.
  */
 export async function getUserPreferences(userId: string) {

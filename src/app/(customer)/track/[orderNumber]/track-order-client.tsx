@@ -27,6 +27,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useRealtime } from '@/lib/realtime/use-realtime';
+import { formatCurrency } from '@/lib/utils/currency';
 import { getCustomerOrderDetails } from '@/lib/customer/order-actions';
 import {
   initiatePendingOrderRazorpayAction,
@@ -493,12 +494,12 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
                     <div>
                       <div className="font-medium text-sm text-foreground">{item.name}</div>
                       <div className="text-xs text-muted-foreground">
-                        Qty: {item.quantity} × ₹{item.price.toFixed(2)}
+                        Qty: {item.quantity} × {formatCurrency(item.price)}
                       </div>
                     </div>
                   </div>
                   <div className="font-semibold text-sm text-foreground">
-                    ₹{item.totalPrice.toFixed(2)}
+                    {formatCurrency(item.totalPrice)}
                   </div>
                 </div>
               ))}
@@ -507,7 +508,7 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
               <div className="p-4 bg-muted/20 space-y-2 text-sm">
                 <div className="flex justify-between text-muted-foreground">
                   <span>Subtotal</span>
-                  <span>₹{order.subtotal.toFixed(2)}</span>
+                  <span>{formatCurrency(order.subtotal)}</span>
                 </div>
                 {order.discountAmount > 0 && (
                   <div className="flex justify-between text-emerald-600 font-medium">
@@ -515,7 +516,7 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
                       <Tag className="size-3.5" />
                       <span>Discount {order.couponCode ? `(${order.couponCode})` : ''}</span>
                     </span>
-                    <span>-₹{order.discountAmount.toFixed(2)}</span>
+                    <span>-{formatCurrency(order.discountAmount)}</span>
                   </div>
                 )}
                 {order.couponInstruction && (
@@ -528,18 +529,24 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
                   </div>
                 )}
                 <div className="flex justify-between text-muted-foreground">
-                  <span>Tax (5% GST)</span>
-                  <span>₹{order.taxAmount.toFixed(2)}</span>
+                  <span>GST</span>
+                  <span>{formatCurrency(order.taxAmount)}</span>
                 </div>
+                {(order.packagingCharge ?? 0) > 0 && (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>Packaging Charge</span>
+                    <span>{formatCurrency(order.packagingCharge ?? 0)}</span>
+                  </div>
+                )}
                 {order.deliveryCharge > 0 && (
                   <div className="flex justify-between text-muted-foreground">
                     <span>Delivery Charge</span>
-                    <span>₹{order.deliveryCharge.toFixed(2)}</span>
+                    <span>{formatCurrency(order.deliveryCharge)}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-base font-bold text-foreground pt-2 border-t">
                   <span>Total Amount</span>
-                  <span>₹{order.totalAmount.toFixed(2)}</span>
+                  <span>{formatCurrency(order.totalAmount)}</span>
                 </div>
               </div>
             </CardContent>
@@ -631,7 +638,7 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
                     ) : (
                       <>
                         <CreditCard className="size-3.5" />
-                        <span>Pay ₹{order.totalAmount.toFixed(2)} Online with Razorpay</span>
+                        <span>Pay {formatCurrency(order.totalAmount)} Online with Razorpay</span>
                       </>
                     )}
                   </Button>

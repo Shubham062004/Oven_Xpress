@@ -16,6 +16,7 @@ model User {
   addresses               Json?                    @default("[]")
   avatarUrl               String?
   passwordChangedAt       DateTime?
+  mustChangePassword      Boolean                  @default(false)
   roleId                  String
   role                    Role                     @relation(fields: [roleId], references: [id], onDelete: Restrict)
   isActive                Boolean                  @default(true)
@@ -125,11 +126,19 @@ model Branch {
   city        String
   state       String?
   postalCode  String?
-  phone       String?
-  email       String?
-  openingTime String?      // HH:mm format
-  closingTime String?      // HH:mm format
-  status      BranchStatus @default(ACTIVE)
+  phone                    String?
+  email                    String?
+  openingTime              String?      // HH:mm format
+  closingTime              String?      // HH:mm format
+  deliveryEnabled          Boolean      @default(true)
+  pickupEnabled            Boolean      @default(true)
+  deliveryFee              Int          @default(30)
+  freeDeliveryAbove        Int          @default(499)
+  minOrderValue            Int          @default(99)
+  serviceArea              String?
+  estimatedPickupMinutes   Int          @default(15)
+  estimatedDeliveryMinutes Int          @default(30)
+  status                   BranchStatus @default(ACTIVE)
   employees   Employee[]
   shifts      Shift[]
   attendances Attendance[]
@@ -320,9 +329,19 @@ model MenuItem {
   description            String?
   categoryId             String
   category               MenuCategory       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  price                  Decimal            @db.Decimal(10, 2)
-  preparationTimeMinutes Int                @default(0)
+  price                  Int
+  preparationTimeMinutes Int                @default(15)
   imageUrl               String?
+  isVeg                  Boolean            @default(true)
+  isEgg                  Boolean            @default(false)
+  isJain                 Boolean            @default(false)
+  spiceLevel             Int                @default(0) // 0=Mild/None, 1=Mild, 2=Medium, 3=Hot
+  allergens              String[]           @default([])
+  calories               Int?
+  isBestseller           Boolean            @default(false)
+  isAvailable            Boolean            @default(true)
+  variants               Json?
+  addOns                 Json?
   status                 MenuStatus         @default(ACTIVE)
   branchAvailability     BranchMenuItem[]
   recipeIngredients      RecipeIngredient[]
@@ -335,6 +354,9 @@ model MenuItem {
   @@index([categoryId])
   @@index([status])
   @@index([name])
+  @@index([isBestseller])
+  @@index([isVeg])
+  @@index([isAvailable])
 }
 
 model BranchMenuItem {
@@ -343,7 +365,7 @@ model BranchMenuItem {
   branch      Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
   menuItemId  String
   menuItem    MenuItem   @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
-  price       Decimal?   @db.Decimal(10, 2)
+  price       Int?
   isAvailable Boolean    @default(true)
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
@@ -655,8 +677,10 @@ model Order {
   subtotal           Decimal          @db.Decimal(10, 2)
   discountAmount     Decimal          @default(0) @db.Decimal(10, 2)
   taxAmount          Decimal          @default(0) @db.Decimal(10, 2)
+  packagingCharge    Decimal          @default(0) @db.Decimal(10, 2)
   deliveryCharge     Decimal          @default(0) @db.Decimal(10, 2)
   totalAmount        Decimal          @db.Decimal(10, 2)
+  scheduledFor       DateTime?
   notes              String?
   cancellationReason String?
   cancelledAt        DateTime?
@@ -704,6 +728,8 @@ model OrderItem {
   menuItemId     String
   menuItem       MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
   itemName       String
+  variantName    String?
+  addOns         Json?
   quantity       Int
   unitPrice      Decimal  @db.Decimal(10, 2)
   discountAmount Decimal  @default(0) @db.Decimal(10, 2)

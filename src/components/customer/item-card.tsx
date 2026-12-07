@@ -4,6 +4,7 @@ import React from 'react';
 import Image from 'next/image';
 import { Plus, Minus, Clock } from 'lucide-react';
 import { useCart } from '@/context/cart-context';
+import { formatCurrency } from '@/lib/utils/currency';
 import { WishlistButton } from './wishlist-button';
 import { isItemVeg, type PublicMenuItem } from '@/lib/customer/menu-utils';
 
@@ -99,11 +100,11 @@ export function ItemCard({ item }: ItemCardProps) {
         <div className="pt-2 flex items-center justify-between gap-2 border-t border-border/40">
           <div className="flex items-baseline gap-1.5">
             <span className="text-base sm:text-lg font-black text-foreground">
-              ₹{item.price.toFixed(2)}
+              {formatCurrency(item.price)}
             </span>
             {item.originalPrice && item.originalPrice > item.price && (
               <span className="text-xs text-muted-foreground line-through">
-                ₹{item.originalPrice.toFixed(2)}
+                {formatCurrency(item.originalPrice)}
               </span>
             )}
           </div>

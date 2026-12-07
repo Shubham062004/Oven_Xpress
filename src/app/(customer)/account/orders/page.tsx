@@ -2,6 +2,7 @@ import React from 'react';
 import { requireAuthentication } from '@/lib/auth/guards';
 import { getCustomerOrdersAction } from '@/lib/customer/order-actions';
 import Link from 'next/link';
+import { formatCurrency } from '@/lib/utils/currency';
 import {
   ArrowRight,
   ChevronRight,
@@ -169,7 +170,7 @@ export default async function CustomerOrdersPage() {
                   <div className="text-right">
                     <span className="text-muted-foreground mr-1.5">Total Paid:</span>
                     <span className="font-black text-sm text-foreground">
-                      ₹{order.totalAmount.toFixed(2)}
+                      {formatCurrency(order.totalAmount)}
                     </span>
                   </div>
                 </div>

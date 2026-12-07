@@ -1,5 +1,11 @@
 import 'server-only';
 import { prisma } from '@/lib/db/prisma';
+import {
+  DEFAULT_BRANCH_SLUG,
+  isBranchCurrentlyOpen,
+} from './branch-utils';
+
+export { isBranchCurrentlyOpen, formatTime12Hour, formatIndianPhone, toTelHref, DEFAULT_BRANCH_SLUG } from './branch-utils';
 
 export interface PublicBranch {
   id: string;
@@ -16,52 +22,42 @@ export interface PublicBranch {
   openingTime: string | null;
   closingTime: string | null;
   isOpenNow: boolean;
+  deliveryEnabled: boolean;
+  pickupEnabled: boolean;
+  deliveryFee: number;
+  freeDeliveryAbove: number;
+  minOrderValue: number;
+  serviceArea: string | null;
+  estimatedPickupMinutes: number;
+  estimatedDeliveryMinutes: number;
   status: string;
 }
 
-export function isBranchCurrentlyOpen(openingTime: string | null, closingTime: string | null): boolean {
-  if (!openingTime || !closingTime) return false;
-  try {
-    const now = new Date();
-    // Indian Standard Time (UTC+5:30) for accurate operational branch status
-    const utcMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
-    const istMinutes = (utcMinutes + 330) % 1440;
-
-    const [openH, openM] = openingTime.split(':').map(Number);
-    const [closeH, closeM] = closingTime.split(':').map(Number);
-
-    const openTotal = openH * 60 + (openM || 0);
-    const closeTotal = closeH * 60 + (closeM || 0);
-
-    if (closeTotal > openTotal) {
-      return istMinutes >= openTotal && istMinutes <= closeTotal;
-    } else {
-      // Overnight operations (e.g. 11:00 to 01:00)
-      return istMinutes >= openTotal || istMinutes <= closeTotal;
-    }
-  } catch {
-    return false;
-  }
-}
-
-export async function getPublicBranches(): Promise<PublicBranch[]> {
-  const branches = await prisma.branch.findMany({
-    where: {
-      status: 'ACTIVE',
-      NOT: [
-        { name: { contains: 'Test', mode: 'insensitive' } },
-        { name: { contains: 'E2E', mode: 'insensitive' } },
-        { code: { startsWith: 'E2E' } },
-        { code: { startsWith: 'CA' } },
-        { code: { startsWith: 'CB' } },
-      ],
-    },
-    orderBy: {
-      name: 'asc',
-    },
-  });
-
-  return branches.map((b) => ({
+function mapBranchToPublic(b: {
+  id: string;
+  name: string;
+  code: string;
+  slug: string | null;
+  description: string | null;
+  address: string;
+  city: string;
+  state: string | null;
+  postalCode: string | null;
+  phone: string | null;
+  email: string | null;
+  openingTime: string | null;
+  closingTime: string | null;
+  deliveryEnabled: boolean;
+  pickupEnabled: boolean;
+  deliveryFee: number;
+  freeDeliveryAbove: number;
+  minOrderValue: number;
+  serviceArea: string | null;
+  estimatedPickupMinutes: number;
+  estimatedDeliveryMinutes: number;
+  status: string;
+}): PublicBranch {
+  return {
     id: b.id,
     name: b.name,
     code: b.code,
@@ -76,8 +72,45 @@ export async function getPublicBranches(): Promise<PublicBranch[]> {
     openingTime: b.openingTime,
     closingTime: b.closingTime,
     isOpenNow: isBranchCurrentlyOpen(b.openingTime, b.closingTime),
+    deliveryEnabled: b.deliveryEnabled,
+    pickupEnabled: b.pickupEnabled,
+    deliveryFee: b.deliveryFee,
+    freeDeliveryAbove: b.freeDeliveryAbove,
+    minOrderValue: b.minOrderValue,
+    serviceArea: b.serviceArea,
+    estimatedPickupMinutes: b.estimatedPickupMinutes,
+    estimatedDeliveryMinutes: b.estimatedDeliveryMinutes,
     status: b.status,
-  }));
+  };
+}
+
+export async function getPublicBranches(): Promise<PublicBranch[]> {
+  const branches = await prisma.branch.findMany({
+    where: {
+      status: 'ACTIVE',
+      NOT: [
+        { name: { contains: 'Test', mode: 'insensitive' } },
+        { name: { contains: 'E2E', mode: 'insensitive' } },
+        { code: { startsWith: 'E2E' } },
+        { code: { startsWith: 'CA' } },
+        { code: { startsWith: 'CB' } },
+      ],
+    },
+    orderBy: [
+      { slug: 'asc' },
+      { name: 'asc' },
+    ],
+  });
+
+  // Ensure default Food Square LPU branch sorts first when present
+  const mapped = branches.map(mapBranchToPublic);
+  mapped.sort((a, b) => {
+    if (a.slug === DEFAULT_BRANCH_SLUG) return -1;
+    if (b.slug === DEFAULT_BRANCH_SLUG) return 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  return mapped;
 }
 
 export async function getPublicBranchBySlug(slug: string): Promise<PublicBranch | null> {
@@ -92,22 +125,5 @@ export async function getPublicBranchBySlug(slug: string): Promise<PublicBranch 
   });
 
   if (!branch) return null;
-
-  return {
-    id: branch.id,
-    name: branch.name,
-    code: branch.code,
-    slug: branch.slug || branch.code.toLowerCase(),
-    description: branch.description,
-    address: branch.address,
-    city: branch.city,
-    state: branch.state,
-    postalCode: branch.postalCode,
-    phone: branch.phone,
-    email: branch.email,
-    openingTime: branch.openingTime,
-    closingTime: branch.closingTime,
-    isOpenNow: isBranchCurrentlyOpen(branch.openingTime, branch.closingTime),
-    status: branch.status,
-  };
+  return mapBranchToPublic(branch);
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { formatCurrency } from '@/lib/utils/currency';
 import {
   UtensilsCrossed,
   Layers,
@@ -280,7 +281,7 @@ export function MenuOverview({
 
                 <div className="flex items-center gap-3">
                   <span className="font-mono text-sm font-semibold text-foreground">
-                    ${item.price.toFixed(2)}
+                    {formatCurrency(item.price)}
                   </span>
                   {item.recipeConfigured ? (
                     <Badge variant="secondary" className="text-[10px] bg-emerald-500/10 text-emerald-600">

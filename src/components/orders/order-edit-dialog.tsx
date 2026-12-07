@@ -17,6 +17,7 @@ import { OrderType, OrderStatus } from '@prisma/client';
 
 import { getOrderById, updateOrder } from '@/lib/orders/actions';
 import type { OrderDetail } from '@/lib/orders/types';
+import { formatCurrency } from '@/lib/utils/currency';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -350,7 +351,7 @@ export function OrderEditDialog({
                     <div className="min-w-0 flex-1">
                       <p className="font-medium truncate text-foreground">{item.itemName}</p>
                       <p className="text-[11px] text-muted-foreground">
-                        ₹{item.unitPrice.toFixed(2)} each
+                        {formatCurrency(item.unitPrice)} each
                       </p>
                     </div>
 
@@ -378,7 +379,7 @@ export function OrderEditDialog({
                       </div>
 
                       <span className="w-16 text-right font-semibold">
-                        ₹{(item.unitPrice * item.quantity).toFixed(2)}
+                        {formatCurrency(item.unitPrice * item.quantity)}
                       </span>
                     </div>
                   </div>
@@ -405,27 +406,27 @@ export function OrderEditDialog({
             <div className="p-3 rounded-lg bg-muted/40 border border-border/50 text-xs space-y-1.5">
               <div className="flex justify-between text-muted-foreground">
                 <span>Subtotal:</span>
-                <span>₹{subtotal.toFixed(2)}</span>
+                <span>{formatCurrency(subtotal)}</span>
               </div>
               <div className="flex justify-between text-muted-foreground">
-                <span>GST / Taxes (5%):</span>
-                <span>₹{tax.toFixed(2)}</span>
+                <span>GST / Taxes:</span>
+                <span>{formatCurrency(tax)}</span>
               </div>
               {appliedDiscount > 0 && (
                 <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
                   <span>Discount:</span>
-                  <span>-₹{appliedDiscount.toFixed(2)}</span>
+                  <span>-{formatCurrency(appliedDiscount)}</span>
                 </div>
               )}
               {appliedDelivery > 0 && (
                 <div className="flex justify-between text-muted-foreground">
                   <span>Delivery Charge:</span>
-                  <span>₹{appliedDelivery.toFixed(2)}</span>
+                  <span>{formatCurrency(appliedDelivery)}</span>
                 </div>
               )}
               <div className="flex justify-between font-bold text-sm text-foreground pt-1 border-t border-border/40">
                 <span>Estimated Total:</span>
-                <span>₹{grandTotal.toFixed(2)}</span>
+                <span>{formatCurrency(grandTotal)}</span>
               </div>
             </div>
 

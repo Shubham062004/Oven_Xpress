@@ -19,6 +19,7 @@ import {
   QrCode,
 } from 'lucide-react';
 import { useCart } from '@/context/cart-context';
+import { formatCurrency } from '@/lib/utils/currency';
 import { createCustomerOrderAction } from '@/lib/customer/order-actions';
 import {
   initiateRazorpayOrderAction,
@@ -70,10 +71,15 @@ export function CheckoutClient({
     orderType,
     tableNumber,
     appliedCoupon,
+    pricingConfig,
     itemCount,
     subtotal,
     tax,
+    gstPercent,
+    packagingCharge,
     deliveryFee,
+    meetsMinOrder,
+    minOrderShortfall,
     discount,
     total,
     clearCart,
@@ -256,7 +262,26 @@ export function CheckoutClient({
       return;
     }
 
+    if (orderType === 'DELIVERY' && !meetsMinOrder) {
+      setErrorMessage(
+        `Add ${formatCurrency(minOrderShortfall)} more to meet the minimum order of ${formatCurrency(pricingConfig.minOrderValue)} for Delivery, or switch to Pickup.`
+      );
+      return;
+    }
+
+    if (paymentMethod === 'CASH' && !pricingConfig.allowPayAtCounter) {
+      setErrorMessage('Pay at counter / Cash is currently disabled. Please choose UPI or Card.');
+      return;
+    }
+
     setIsSubmitting(true);
+
+    const checkoutItemsPayload = items.map((i) => ({
+      menuItemId: i.menuItemId || i.id,
+      quantity: i.quantity,
+      variantName: i.variantName,
+      addOnIds: i.addOns?.map((a) => a.id),
+    }));
 
     // ==========================================
     // 1. CASH ON DELIVERY FLOW
@@ -272,7 +297,7 @@ export function CheckoutClient({
           customerPhone,
           deliveryAddress: orderType === 'DELIVERY' ? finalAddress : undefined,
           deliveryNotes: deliveryNotes || undefined,
-          items: items.map((i) => ({ menuItemId: i.id, quantity: i.quantity })),
+          items: checkoutItemsPayload,
           couponCode: appliedCoupon?.code,
           couponInstruction: appliedCoupon?.instruction,
           paymentMethod: 'CASH',
@@ -313,7 +338,7 @@ export function CheckoutClient({
           customerPhone,
           deliveryAddress: orderType === 'DELIVERY' ? finalAddress : undefined,
           deliveryNotes: deliveryNotes || undefined,
-          items: items.map((i) => ({ menuItemId: i.id, quantity: i.quantity })),
+          items: checkoutItemsPayload,
           couponCode: appliedCoupon?.code,
           couponInstruction: appliedCoupon?.instruction,
           paymentMethod: 'UPI',
@@ -372,7 +397,7 @@ export function CheckoutClient({
         customerPhone,
         deliveryAddress: orderType === 'DELIVERY' ? finalAddress : undefined,
         deliveryNotes: deliveryNotes || undefined,
-        items: items.map((i) => ({ menuItemId: i.id, quantity: i.quantity })),
+        items: checkoutItemsPayload,
         couponCode: appliedCoupon?.code,
         couponInstruction: appliedCoupon?.instruction,
         paymentMethod: paymentMethod === 'ONLINE' ? 'ONLINE' : 'UPI',
@@ -726,23 +751,31 @@ export function CheckoutClient({
                 </div>
               </div>
 
-              {/* Cash on Delivery / Counter */}
-              <div
-                onClick={() => setPaymentMethod('CASH')}
-                className={`p-3.5 rounded-xl border text-xs cursor-pointer flex flex-col justify-between space-y-2 transition-all ${
-                  paymentMethod === 'CASH'
-                    ? 'bg-primary/5 border-primary shadow-xs ring-1 ring-primary/20'
-                    : 'hover:bg-muted/40 border-border/70'
-                }`}
-              >
-                <div className="size-8 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
-                  <Banknote className="size-4" />
+              {/* Cash on Delivery / Pay at Counter */}
+              {pricingConfig.allowPayAtCounter && (
+                <div
+                  onClick={() => setPaymentMethod('CASH')}
+                  className={`p-3.5 rounded-xl border text-xs cursor-pointer flex flex-col justify-between space-y-2 transition-all ${
+                    paymentMethod === 'CASH'
+                      ? 'bg-primary/5 border-primary shadow-xs ring-1 ring-primary/20'
+                      : 'hover:bg-muted/40 border-border/70'
+                  }`}
+                >
+                  <div className="size-8 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
+                    <Banknote className="size-4" />
+                  </div>
+                  <div>
+                    <span className="font-bold text-foreground block">
+                      {orderType === 'TAKEAWAY' ? 'Pay at Counter' : 'Cash on Delivery'}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {orderType === 'TAKEAWAY'
+                        ? 'Pay by Cash or UPI at the pickup counter'
+                        : 'Pay in cash when delivered'}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <span className="font-bold text-foreground block">Cash on Delivery</span>
-                  <span className="text-[11px] text-muted-foreground">Pay in cash when delivered</span>
-                </div>
-              </div>
+              )}
             </div>
           </div>
         </div>
@@ -757,12 +790,21 @@ export function CheckoutClient({
             {/* Quick list of items */}
             <div className="divide-y divide-border/40 max-h-56 overflow-y-auto pr-1">
               {items.map((i) => (
-                <div key={i.id} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-primary">{i.quantity}x</span>
-                    <span className="font-semibold text-foreground">{i.name}</span>
+                <div key={i.id} className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-2 text-xs">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-primary">{i.quantity}x</span>
+                      <span className="font-semibold text-foreground">{i.name}</span>
+                    </div>
+                    {(i.variantName || (i.addOns && i.addOns.length > 0)) && (
+                      <div className="text-[10px] text-muted-foreground pl-5 mt-0.5">
+                        {[i.variantName, ...(i.addOns?.map((a) => `+ ${a.name}`) ?? [])]
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </div>
+                    )}
                   </div>
-                  <span className="font-bold">₹{(i.price * i.quantity).toFixed(2)}</span>
+                  <span className="font-bold">{formatCurrency(i.price * i.quantity)}</span>
                 </div>
               ))}
             </div>
@@ -771,46 +813,57 @@ export function CheckoutClient({
             <div className="pt-3 border-t border-border/60 space-y-2 text-xs">
               <div className="flex items-center justify-between text-muted-foreground">
                 <span>Subtotal</span>
-                <span className="font-semibold text-foreground">₹{subtotal.toFixed(2)}</span>
+                <span className="font-semibold text-foreground">{formatCurrency(subtotal)}</span>
+              </div>
+
+              {discount > 0 && (
+                <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+                  <span>Discount ({appliedCoupon?.code})</span>
+                  <span>-{formatCurrency(discount)}</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between text-muted-foreground">
+                <span>Packaging Charge</span>
+                <span className="font-semibold text-foreground">
+                  {packagingCharge === 0 ? 'FREE' : formatCurrency(packagingCharge)}
+                </span>
               </div>
 
               {orderType === 'DELIVERY' && (
                 <div className="flex items-center justify-between text-muted-foreground">
                   <span>Delivery Charge</span>
                   <span className="font-semibold text-foreground">
-                    {deliveryFee === 0 ? <span className="text-emerald-600 font-bold">FREE</span> : `₹${deliveryFee.toFixed(2)}`}
+                    {deliveryFee === 0 ? (
+                      <span className="text-emerald-600 font-bold">FREE</span>
+                    ) : (
+                      formatCurrency(deliveryFee)
+                    )}
                   </span>
                 </div>
               )}
 
               <div className="flex items-center justify-between text-muted-foreground">
-                <span>GST (5%)</span>
-                <span className="font-semibold text-foreground">₹{tax.toFixed(2)}</span>
+                <span>GST ({gstPercent}%)</span>
+                <span className="font-semibold text-foreground">{formatCurrency(tax)}</span>
               </div>
-
-              {discount > 0 && (
-                <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
-                  <span>Discount ({appliedCoupon?.code})</span>
-                  <span>-₹{discount.toFixed(2)}</span>
-                </div>
-              )}
             </div>
 
             {/* Grand Total */}
             <div className="pt-3 border-t border-border/60 flex items-center justify-between">
               <div>
                 <span className="font-black text-base text-foreground block">Total Amount</span>
-                <span className="text-[10px] text-muted-foreground">All taxes included</span>
+                <span className="text-[10px] text-muted-foreground">All taxes &amp; packaging included</span>
               </div>
               <span className="text-2xl font-black text-foreground">
-                ₹{total.toFixed(2)}
+                {formatCurrency(total)}
               </span>
             </div>
 
             {/* Submit Button */}
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || (orderType === 'DELIVERY' && !meetsMinOrder)}
               className="w-full py-3.5 rounded-xl bg-linear-to-r from-[#E15227] via-[#EA632B] to-[#F17E34] hover:from-[#EB5C30] hover:to-[#F58642] text-white font-black text-sm shadow-xl shadow-[#E15227]/30 hover:shadow-2xl hover:shadow-[#E15227]/40 flex items-center justify-center gap-2 transition-all active:scale-98 disabled:opacity-60 cursor-pointer"
             >
               {isSubmitting ? (
@@ -822,12 +875,12 @@ export function CheckoutClient({
                 <>
                   <span>
                     {paymentMethod === 'CASH'
-                      ? `Place Cash Order • ₹${total.toFixed(2)}`
+                      ? `${orderType === 'TAKEAWAY' ? 'Place Pickup Order' : 'Place Cash Order'} • ${formatCurrency(total)}`
                       : paymentMethod === 'UPI_QR'
-                      ? `Pay via UPI QR Code • ₹${total.toFixed(2)}`
+                      ? `Pay via UPI QR Code • ${formatCurrency(total)}`
                       : paymentMethod === 'UPI'
-                      ? `Pay with UPI • ₹${total.toFixed(2)}`
-                      : `Pay with Card / NetBanking • ₹${total.toFixed(2)}`}
+                      ? `Pay with UPI • ${formatCurrency(total)}`
+                      : `Pay with Card / NetBanking • ${formatCurrency(total)}`}
                   </span>
                   <ArrowRight className="size-4" />
                 </>

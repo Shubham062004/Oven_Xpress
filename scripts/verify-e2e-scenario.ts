@@ -130,7 +130,7 @@ async function main() {
       status: 'ACTIVE',
     },
   });
-  step(7, 'Menu item created with category', menuItem.price.toNumber() === 150.0);
+  step(7, 'Menu item created with category', Number(menuItem.price) === 150);
 
   // 8. Creates recipe
   const recipe = await prisma.recipeIngredient.create({

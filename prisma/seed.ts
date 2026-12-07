@@ -26,6 +26,7 @@ import {
   ExpenseTemplateStatus,
 } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { SEED_CATEGORIES, SEED_MENU_ITEMS } from './menu-seed-data';
 
 const prisma = new PrismaClient();
 
@@ -404,6 +405,11 @@ async function main() {
         'expense.template.read',
       ],
     },
+    {
+      name: 'CUSTOMER',
+      description: 'Customer - Self-service ordering, cart, wishlist, and live tracking',
+      permissions: [],
+    },
   ];
 
   console.log('  → Seeding roles and role-permissions...');
@@ -435,40 +441,84 @@ async function main() {
     }
   }
 
-  // 3. Seed Users with environment variable credentials (or safe dev defaults)
-  if (process.env.NODE_ENV === 'production') {
-    if (!process.env.SEED_OWNER_PASSWORD) {
-      throw new Error(
-        'Database seeding in production requires explicit, high-entropy SEED_OWNER_PASSWORD environment variable. Default fallback passwords are not permitted in production.'
-      );
-    }
+  // 3. Seed Users securely: never use hardcoded credentials in production
+  const isProd = process.env.NODE_ENV === 'production';
+  if (isProd && !process.env.SEED_OWNER_PASSWORD) {
+    throw new Error(
+      'Database seeding in production requires explicit SEED_OWNER_PASSWORD env var. Hardcoded fallback credentials are forbidden in production.'
+    );
   }
 
-  const usersToSeed = [
-    {
-      name: 'Sarah Jenkins',
-      email: process.env.SEED_OWNER_EMAIL || 'owner@ovenxpress.com',
-      password: process.env.SEED_OWNER_PASSWORD || 'Owner123!',
-      roleName: 'OWNER',
-      isActive: true,
-    },
-    {
-      name: 'Elena Rostova (Manager)',
-      email: process.env.SEED_MANAGER_EMAIL || 'manager@ovenxpress.com',
-      password: process.env.SEED_MANAGER_PASSWORD || 'Manager123!',
-      roleName: 'MANAGER',
-      isActive: true,
-    },
-    {
-      name: 'David Chen (Staff)',
-      email: process.env.SEED_STAFF_EMAIL || 'staff@ovenxpress.com',
-      password: process.env.SEED_STAFF_PASSWORD || 'Staff123!',
-      roleName: 'STAFF',
-      isActive: true,
-    }
-  ];
+  const usersToSeed: {
+    name: string;
+    email: string;
+    password: string;
+    roleName: string;
+    isActive: boolean;
+    mustChangePassword: boolean;
+  }[] = [];
 
-  console.log('  → Seeding development users...');
+  if (isProd) {
+    if (process.env.SEED_OWNER_PASSWORD) {
+      usersToSeed.push({
+        name: 'Oven Xpress Owner',
+        email: process.env.SEED_OWNER_EMAIL || 'owner@ovenxpress.in',
+        password: process.env.SEED_OWNER_PASSWORD,
+        roleName: 'OWNER',
+        isActive: true,
+        mustChangePassword: true,
+      });
+    }
+    if (process.env.SEED_MANAGER_PASSWORD && process.env.SEED_MANAGER_EMAIL) {
+      usersToSeed.push({
+        name: 'Branch Manager',
+        email: process.env.SEED_MANAGER_EMAIL,
+        password: process.env.SEED_MANAGER_PASSWORD,
+        roleName: 'MANAGER',
+        isActive: true,
+        mustChangePassword: false,
+      });
+    }
+    if (process.env.SEED_STAFF_PASSWORD && process.env.SEED_STAFF_EMAIL) {
+      usersToSeed.push({
+        name: 'Kitchen Staff',
+        email: process.env.SEED_STAFF_EMAIL,
+        password: process.env.SEED_STAFF_PASSWORD,
+        roleName: 'STAFF',
+        isActive: true,
+        mustChangePassword: false,
+      });
+    }
+  } else {
+    usersToSeed.push(
+      {
+        name: 'Sarah Jenkins',
+        email: process.env.SEED_OWNER_EMAIL || 'owner@ovenxpress.com',
+        password: process.env.SEED_OWNER_PASSWORD || 'Owner123!',
+        roleName: 'OWNER',
+        isActive: true,
+        mustChangePassword: false,
+      },
+      {
+        name: 'Elena Rostova (Manager)',
+        email: process.env.SEED_MANAGER_EMAIL || 'manager@ovenxpress.com',
+        password: process.env.SEED_MANAGER_PASSWORD || 'Manager123!',
+        roleName: 'MANAGER',
+        isActive: true,
+        mustChangePassword: false,
+      },
+      {
+        name: 'David Chen (Staff)',
+        email: process.env.SEED_STAFF_EMAIL || 'staff@ovenxpress.com',
+        password: process.env.SEED_STAFF_PASSWORD || 'Staff123!',
+        roleName: 'STAFF',
+        isActive: true,
+        mustChangePassword: false,
+      }
+    );
+  }
+
+  console.log('  → Seeding users...');
   for (const u of usersToSeed) {
     const roleId = rolesMap.get(u.roleName);
     if (!roleId) continue;
@@ -490,68 +540,105 @@ async function main() {
         passwordHash,
         roleId,
         isActive: u.isActive,
+        mustChangePassword: u.mustChangePassword,
         emailVerified: new Date(),
       },
     });
     console.log(`    ✓ [${u.roleName}] ${u.email} (active: ${u.isActive})`);
   }
 
-  // 4. Seed Sample Branches
+  // 4. Seed Campus & Regional Branches
   const branchesData: Prisma.BranchCreateInput[] = [
     {
-      name: 'Downtown Central',
-      code: 'DT-CENTRAL',
-      description: 'Flagship location in the heart of downtown, serving since 2020.',
-      address: '42 MG Road, Fort Area',
-      city: 'Mumbai',
-      state: 'Maharashtra',
-      postalCode: '400001',
-      phone: '+91 22 2345 6789',
-      email: 'downtown@ovenxpress.com',
-      openingTime: '09:00',
+      name: 'Food Square',
+      code: 'FS-LPU',
+      slug: 'fs-lpu',
+      description: 'Flagship LPU campus kitchen inside Food Square serving hot stone-baked pizzas, burgers & combos between classes.',
+      address: 'Food Square, Block 14 Food Court, Lovely Professional University',
+      city: 'Phagwara',
+      state: 'Punjab',
+      postalCode: '144411',
+      phone: '+91 80054 97014',
+      email: 'foodsquare@ovenxpress.in',
+      openingTime: '11:00',
       closingTime: '23:00',
+      deliveryEnabled: true,
+      pickupEnabled: true,
+      deliveryFee: 25,
+      freeDeliveryAbove: 399,
+      minOrderValue: 99,
+      serviceArea: 'LPU Campus Hostels (BH1-BH8, GH1-GH6) & Academic Blocks',
+      estimatedPickupMinutes: 15,
+      estimatedDeliveryMinutes: 30,
       status: BranchStatus.ACTIVE,
     },
     {
-      name: 'Bandra West',
-      code: 'BW-001',
-      description: 'Popular suburban branch near Linking Road.',
-      address: '15 Hill Road, Bandra West',
-      city: 'Mumbai',
-      state: 'Maharashtra',
-      postalCode: '400050',
-      phone: '+91 22 2678 1234',
-      email: 'bandra@ovenxpress.com',
-      openingTime: '10:00',
+      name: 'UniMall Express',
+      code: 'LPU-UNIMALL',
+      slug: 'lpu-unimall',
+      description: 'Express pickup kiosk at UniMall Ground Floor for grab-and-go slices, wraps & cold coffee.',
+      address: 'UniMall Ground Floor, Lovely Professional University',
+      city: 'Phagwara',
+      state: 'Punjab',
+      postalCode: '144411',
+      phone: '+91 80054 97015',
+      email: 'unimall@ovenxpress.in',
+      openingTime: '10:30',
       closingTime: '22:30',
+      deliveryEnabled: false,
+      pickupEnabled: true,
+      deliveryFee: 0,
+      freeDeliveryAbove: 0,
+      minOrderValue: 0,
+      serviceArea: 'Counter Pickup Only — UniMall Atrium',
+      estimatedPickupMinutes: 12,
+      estimatedDeliveryMinutes: 25,
       status: BranchStatus.ACTIVE,
     },
     {
-      name: 'Andheri Hub',
-      code: 'AND-HUB',
-      description: 'High-traffic location near Andheri station, perfect for office crowd.',
-      address: '88 SV Road, Andheri West',
-      city: 'Mumbai',
-      state: 'Maharashtra',
-      postalCode: '400058',
-      phone: '+91 22 2634 5678',
-      email: 'andheri@ovenxpress.com',
-      openingTime: '08:00',
+      name: 'Phagwara Law Gate',
+      code: 'PGW-LAWGATE',
+      slug: 'phagwara-lawgate',
+      description: 'Off-campus kitchen serving student apartments & PGs across Law Gate and Green Valley.',
+      address: 'Shop 12, Main Market, Law Gate',
+      city: 'Phagwara',
+      state: 'Punjab',
+      postalCode: '144411',
+      phone: '+91 80054 97016',
+      email: 'lawgate@ovenxpress.in',
+      openingTime: '11:00',
       closingTime: '23:30',
+      deliveryEnabled: true,
+      pickupEnabled: true,
+      deliveryFee: 30,
+      freeDeliveryAbove: 499,
+      minOrderValue: 99,
+      serviceArea: 'Law Gate, Chaheru & Green Valley PGs',
+      estimatedPickupMinutes: 15,
+      estimatedDeliveryMinutes: 35,
       status: BranchStatus.ACTIVE,
     },
     {
-      name: 'Pune Camp',
-      code: 'PUNE-CAMP',
-      description: 'First expansion outside Mumbai. Currently undergoing renovation.',
-      address: '5 East Street, Camp',
-      city: 'Pune',
-      state: 'Maharashtra',
-      postalCode: '411001',
-      phone: '+91 20 2612 3456',
-      email: 'pune@ovenxpress.com',
-      openingTime: '10:00',
-      closingTime: '22:00',
+      name: 'Jalandhar Urban',
+      code: 'JLD-URBAN',
+      slug: 'jalandhar-urban',
+      description: 'Upcoming regional kitchen currently undergoing oven commissioning.',
+      address: '18 Model Town Market',
+      city: 'Jalandhar',
+      state: 'Punjab',
+      postalCode: '144003',
+      phone: '+91 80054 97017',
+      email: 'jalandhar@ovenxpress.in',
+      openingTime: '11:00',
+      closingTime: '22:30',
+      deliveryEnabled: true,
+      pickupEnabled: true,
+      deliveryFee: 35,
+      freeDeliveryAbove: 499,
+      minOrderValue: 149,
+      serviceArea: 'Model Town & Urban Estate',
+      estimatedPickupMinutes: 18,
+      estimatedDeliveryMinutes: 35,
       status: BranchStatus.INACTIVE,
     },
   ];
@@ -562,6 +649,7 @@ async function main() {
       where: { code: b.code },
       update: {
         name: b.name,
+        slug: b.slug,
         description: b.description,
         address: b.address,
         city: b.city,
@@ -571,19 +659,27 @@ async function main() {
         email: b.email,
         openingTime: b.openingTime,
         closingTime: b.closingTime,
+        deliveryEnabled: b.deliveryEnabled,
+        pickupEnabled: b.pickupEnabled,
+        deliveryFee: b.deliveryFee,
+        freeDeliveryAbove: b.freeDeliveryAbove,
+        minOrderValue: b.minOrderValue,
+        serviceArea: b.serviceArea,
+        estimatedPickupMinutes: b.estimatedPickupMinutes,
+        estimatedDeliveryMinutes: b.estimatedDeliveryMinutes,
         status: b.status,
       },
       create: b,
     });
-    console.log(`    ✓ [${b.status}] ${b.name} (${b.code})`);
+    console.log(`    ✓ [${b.status}] ${b.name} (${b.code} / ${b.slug})`);
   }
 
   // 5. Seed Sample Employees
   console.log('  → Seeding sample employees...');
-  const dtBranch = await prisma.branch.findUnique({ where: { code: 'DT-CENTRAL' } });
-  const bwBranch = await prisma.branch.findUnique({ where: { code: 'BW-001' } });
-  const andBranch = await prisma.branch.findUnique({ where: { code: 'AND-HUB' } });
-  const puneBranch = await prisma.branch.findUnique({ where: { code: 'PUNE-CAMP' } });
+  const dtBranch = await prisma.branch.findUnique({ where: { code: 'FS-LPU' } });
+  const bwBranch = await prisma.branch.findUnique({ where: { code: 'LPU-UNIMALL' } });
+  const andBranch = await prisma.branch.findUnique({ where: { code: 'PGW-LAWGATE' } });
+  const puneBranch = await prisma.branch.findUnique({ where: { code: 'JLD-URBAN' } });
 
   const managerEmail = process.env.SEED_MANAGER_EMAIL || 'manager@ovenxpress.com';
   const staffEmail = process.env.SEED_STAFF_EMAIL || 'staff@ovenxpress.com';
@@ -938,19 +1034,11 @@ async function main() {
 
   // 8. Seed Menu Categories, Ingredients, Menu Items, Branch Availability, and Recipe BOMs
   console.log('  → Seeding menu categories...');
-  const categoriesData = [
-    { name: 'Pizzas', description: 'Freshly baked artisanal stone-oven pizzas', sortOrder: 1 },
-    { name: 'Burgers', description: 'Gourmet handcrafted burgers with premium brioche buns', sortOrder: 2 },
-    { name: 'Sides & Appetizers', description: 'Crispy finger foods and accompaniment sides', sortOrder: 3 },
-    { name: 'Beverages', description: 'Specialty espresso, cold drinks, and refreshments', sortOrder: 4 },
-    { name: 'Desserts', description: 'Housemade sweet treats and ice creams', sortOrder: 5 },
-  ];
-
   const categoryMap = new Map<string, string>();
-  for (const cat of categoriesData) {
+  for (const cat of SEED_CATEGORIES) {
     const record = await prisma.menuCategory.upsert({
       where: { name: cat.name },
-      update: { description: cat.description, sortOrder: cat.sortOrder },
+      update: { description: cat.description, sortOrder: cat.sortOrder, status: MenuStatus.ACTIVE },
       create: {
         name: cat.name,
         description: cat.description,
@@ -965,22 +1053,24 @@ async function main() {
   console.log('  → Seeding raw ingredients with centralized units...');
   const ingredientsData: { name: string; description: string; unit: IngredientUnit }[] = [
     { name: 'Pizza Dough', description: 'Fermented artisanal pizza dough balls', unit: IngredientUnit.KG },
-    { name: 'Mozzarella Cheese', description: 'Fresh shredded full-cream mozzarella', unit: IngredientUnit.KG },
-    { name: 'Tomato Sauce', description: 'San Marzano seasoned pizza sauce', unit: IngredientUnit.LITRE },
-    { name: 'Pepperoni', description: 'Cured and sliced beef pepperoni', unit: IngredientUnit.KG },
+    { name: 'Mozzarella Cheese', description: 'Fresh shredded mozzarella cheese blend', unit: IngredientUnit.KG },
+    { name: 'Tomato Sauce', description: 'Seasoned herb tomato pizza sauce', unit: IngredientUnit.LITRE },
+    { name: 'Chicken Pepperoni', description: 'Smoked & sliced chicken pepperoni cold cuts', unit: IngredientUnit.KG },
     { name: 'Burger Bun', description: 'Toasted sesame brioche buns', unit: IngredientUnit.PIECE },
-    { name: 'Beef Patty', description: '150g prime Angus beef seasoned patty', unit: IngredientUnit.PIECE },
-    { name: 'Cheddar Cheese Slice', description: 'Aged sharp yellow cheddar slice', unit: IngredientUnit.PIECE },
-    { name: 'Special Burger Sauce', description: 'House tangy mayonnaise blend', unit: IngredientUnit.ML },
+    { name: 'Crispy Veg Patty', description: 'Seasoned herb & potato crisp veggie burger patty', unit: IngredientUnit.PIECE },
+    { name: 'Chicken Patty', description: 'Crisp buttermilk chicken burger fillet', unit: IngredientUnit.PIECE },
+    { name: 'Paneer Cubes', description: 'Fresh malai paneer cubes', unit: IngredientUnit.KG },
+    { name: 'Cheddar Cheese Slice', description: 'Aged sharp cheddar slice', unit: IngredientUnit.PIECE },
+    { name: 'Special Burger Sauce', description: 'House tangy chipotle & herb mayo', unit: IngredientUnit.ML },
     { name: 'Iceberg Lettuce', description: 'Crisp shredded iceberg lettuce', unit: IngredientUnit.GRAM },
     { name: 'Red Onion', description: 'Freshly thinly sliced red onions', unit: IngredientUnit.GRAM },
     { name: 'Potato Fries', description: 'Cut and blanched russet potatoes', unit: IngredientUnit.KG },
-    { name: 'Cooking Oil', description: 'High-smoke-point pure vegetable frying oil', unit: IngredientUnit.LITRE },
+    { name: 'Cooking Oil', description: 'High-smoke-point vegetable frying oil', unit: IngredientUnit.LITRE },
     { name: 'Table Salt', description: 'Fine sea salt seasoning', unit: IngredientUnit.GRAM },
     { name: 'Espresso Coffee Beans', description: 'Dark roasted Arabica blend beans', unit: IngredientUnit.KG },
-    { name: 'Whole Milk', description: 'Pasteurized whole milk 3.5% fat', unit: IngredientUnit.LITRE },
-    { name: 'Fudge Brownie', description: 'Rich Belgian chocolate baked brownie', unit: IngredientUnit.PIECE },
-    { name: 'Vanilla Ice Cream', description: 'Madagascar vanilla bean dairy ice cream', unit: IngredientUnit.ML },
+    { name: 'Whole Milk', description: 'Pasteurized toned milk', unit: IngredientUnit.LITRE },
+    { name: 'Fudge Brownie', description: 'Eggless rich dark chocolate brownie', unit: IngredientUnit.PIECE },
+    { name: 'Vanilla Ice Cream', description: 'Vanilla bean dairy ice cream', unit: IngredientUnit.ML },
   ];
 
   const ingredientMap = new Map<string, string>();
@@ -999,87 +1089,10 @@ async function main() {
     console.log(`    ✓ Ingredient: ${record.name} (${record.unit})`);
   }
 
-  console.log('  → Seeding menu items...');
-  const menuItemsData = [
-    {
-      name: 'Margherita Pizza',
-      description: 'Classic Italian pizza with tomato sauce, fresh mozzarella, and aromatic basil olive oil.',
-      categoryName: 'Pizzas',
-      price: new Prisma.Decimal('12.99'),
-      preparationTimeMinutes: 15,
-      recipe: [
-        { ingredient: 'Pizza Dough', quantity: new Prisma.Decimal('0.250'), unit: IngredientUnit.KG, notes: 'Stretched to 12 inches' },
-        { ingredient: 'Tomato Sauce', quantity: new Prisma.Decimal('0.100'), unit: IngredientUnit.LITRE, notes: 'Evenly spread' },
-        { ingredient: 'Mozzarella Cheese', quantity: new Prisma.Decimal('0.150'), unit: IngredientUnit.KG, notes: 'Topped generously' },
-      ],
-    },
-    {
-      name: 'Pepperoni Feast Pizza',
-      description: 'Spicy seasoned pepperoni layered over mozzarella cheese and rich tomato base.',
-      categoryName: 'Pizzas',
-      price: new Prisma.Decimal('15.99'),
-      preparationTimeMinutes: 18,
-      recipe: [
-        { ingredient: 'Pizza Dough', quantity: new Prisma.Decimal('0.250'), unit: IngredientUnit.KG, notes: 'Stretched to 12 inches' },
-        { ingredient: 'Tomato Sauce', quantity: new Prisma.Decimal('0.100'), unit: IngredientUnit.LITRE, notes: 'Evenly spread' },
-        { ingredient: 'Mozzarella Cheese', quantity: new Prisma.Decimal('0.150'), unit: IngredientUnit.KG, notes: 'Base cheese' },
-        { ingredient: 'Pepperoni', quantity: new Prisma.Decimal('0.080'), unit: IngredientUnit.KG, notes: '24 slices' },
-      ],
-    },
-    {
-      name: 'Classic Cheeseburger',
-      description: '150g grilled Angus beef patty, melted cheddar, lettuce, onions, and signature burger sauce in a brioche bun.',
-      categoryName: 'Burgers',
-      price: new Prisma.Decimal('9.99'),
-      preparationTimeMinutes: 12,
-      recipe: [
-        { ingredient: 'Burger Bun', quantity: new Prisma.Decimal('1.000'), unit: IngredientUnit.PIECE, notes: 'Lightly toasted' },
-        { ingredient: 'Beef Patty', quantity: new Prisma.Decimal('1.000'), unit: IngredientUnit.PIECE, notes: 'Flame grilled' },
-        { ingredient: 'Cheddar Cheese Slice', quantity: new Prisma.Decimal('1.000'), unit: IngredientUnit.PIECE, notes: 'Melted over patty' },
-        { ingredient: 'Special Burger Sauce', quantity: new Prisma.Decimal('20.000'), unit: IngredientUnit.ML, notes: 'Applied to both buns' },
-        { ingredient: 'Iceberg Lettuce', quantity: new Prisma.Decimal('15.000'), unit: IngredientUnit.GRAM, notes: 'Bottom bun layer' },
-        { ingredient: 'Red Onion', quantity: new Prisma.Decimal('15.000'), unit: IngredientUnit.GRAM, notes: 'Top layer' },
-      ],
-    },
-    {
-      name: 'Crispy French Fries',
-      description: 'Golden fried russet potato fingers lightly tossed in fine sea salt.',
-      categoryName: 'Sides & Appetizers',
-      price: new Prisma.Decimal('4.49'),
-      preparationTimeMinutes: 8,
-      recipe: [
-        { ingredient: 'Potato Fries', quantity: new Prisma.Decimal('0.200'), unit: IngredientUnit.KG, notes: 'Deep fried at 175°C' },
-        { ingredient: 'Cooking Oil', quantity: new Prisma.Decimal('0.050'), unit: IngredientUnit.LITRE, notes: 'Frying absorption estimate' },
-        { ingredient: 'Table Salt', quantity: new Prisma.Decimal('2.000'), unit: IngredientUnit.GRAM, notes: 'Tossed hot' },
-      ],
-    },
-    {
-      name: 'Caffe Latte',
-      description: 'Velvety steamed whole milk poured over a rich double shot of dark-roast espresso.',
-      categoryName: 'Beverages',
-      price: new Prisma.Decimal('3.99'),
-      preparationTimeMinutes: 5,
-      recipe: [
-        { ingredient: 'Espresso Coffee Beans', quantity: new Prisma.Decimal('0.020'), unit: IngredientUnit.KG, notes: 'Double shot extraction' },
-        { ingredient: 'Whole Milk', quantity: new Prisma.Decimal('0.250'), unit: IngredientUnit.LITRE, notes: 'Steamed with silky microfoam' },
-      ],
-    },
-    {
-      name: 'Warm Fudge Brownie with Ice Cream',
-      description: 'Gooey warm Belgian chocolate fudge brownie served with a scoop of vanilla bean ice cream.',
-      categoryName: 'Desserts',
-      price: new Prisma.Decimal('6.99'),
-      preparationTimeMinutes: 7,
-      recipe: [
-        { ingredient: 'Fudge Brownie', quantity: new Prisma.Decimal('1.000'), unit: IngredientUnit.PIECE, notes: 'Warmed in oven' },
-        { ingredient: 'Vanilla Ice Cream', quantity: new Prisma.Decimal('60.000'), unit: IngredientUnit.ML, notes: 'One scoop on top' },
-      ],
-    },
-  ];
-
+  console.log('  → Seeding 33 campus menu items across all 7 categories...');
   const allBranches = [dtBranch, bwBranch, andBranch, puneBranch];
 
-  for (const itemData of menuItemsData) {
+  for (const itemData of SEED_MENU_ITEMS) {
     const categoryId = categoryMap.get(itemData.categoryName);
     if (!categoryId) continue;
 
@@ -1087,37 +1100,51 @@ async function main() {
       where: { name: itemData.name },
     });
 
+    const payloadData = {
+      description: itemData.description,
+      categoryId,
+      price: itemData.price,
+      preparationTimeMinutes: itemData.preparationTimeMinutes,
+      imageUrl: itemData.imageUrl,
+      isVeg: itemData.isVeg,
+      isEgg: itemData.isEgg,
+      isJain: itemData.isJain,
+      spiceLevel: itemData.spiceLevel,
+      allergens: itemData.allergens,
+      calories: itemData.calories,
+      isBestseller: itemData.isBestseller,
+      isAvailable: itemData.isAvailable,
+      variants:
+        itemData.variants.length > 0
+          ? (itemData.variants as unknown as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
+      addOns:
+        itemData.addOns.length > 0
+          ? (itemData.addOns as unknown as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
+      status: MenuStatus.ACTIVE,
+    };
+
     if (menuItem) {
       menuItem = await prisma.menuItem.update({
         where: { id: menuItem.id },
-        data: {
-          description: itemData.description,
-          categoryId,
-          price: itemData.price,
-          preparationTimeMinutes: itemData.preparationTimeMinutes,
-          status: MenuStatus.ACTIVE,
-        },
+        data: payloadData,
       });
     } else {
       menuItem = await prisma.menuItem.create({
         data: {
           name: itemData.name,
-          description: itemData.description,
-          categoryId,
-          price: itemData.price,
-          preparationTimeMinutes: itemData.preparationTimeMinutes,
-          status: MenuStatus.ACTIVE,
+          ...payloadData,
         },
       });
     }
 
-    console.log(`    ✓ Menu Item: ${menuItem.name} ($${menuItem.price})`);
+    console.log(`    ✓ Menu Item: ${menuItem.name} (₹${menuItem.price})`);
 
     // Seed Branch Availability
     for (const b of allBranches) {
-      // In Downtown branch, offer special premium branch price for Classic Cheeseburger ($10.99)
-      const isDtCheeseburger = b.code === 'OX-DT-001' && itemData.name === 'Classic Cheeseburger';
-      const branchPrice = isDtCheeseburger ? new Prisma.Decimal('10.99') : null;
+      const isSpecialPrice = b.code === 'PGW-LAWGATE' && itemData.name === 'Classic Cheeseburger';
+      const branchPrice = isSpecialPrice ? 159 : null;
 
       await prisma.branchMenuItem.upsert({
         where: {
@@ -1372,7 +1399,7 @@ async function main() {
       city: 'Mumbai',
       state: 'Maharashtra',
       postalCode: '400043',
-      notes: 'Cold storage distributor for beef patties and beef pepperoni.',
+      notes: 'Cold storage distributor for fresh chicken fillets and chicken pepperoni.',
       status: SupplierStatus.ACTIVE,
     },
     {
@@ -1406,8 +1433,8 @@ async function main() {
   const primeMeatsId = seededSuppliers.get('Prime Choice Meats & Cold Cuts')!;
 
   const bunIng = allIngredientRecords.find((i) => i.name === 'Burger Bun');
-  const pepperoniIng = allIngredientRecords.find((i) => i.name === 'Pepperoni');
-  const pattyIng = allIngredientRecords.find((i) => i.name === 'Beef Patty');
+  const pepperoniIng = allIngredientRecords.find((i) => i.name === 'Chicken Pepperoni');
+  const pattyIng = allIngredientRecords.find((i) => i.name === 'Chicken Patty');
 
   // PO 1: Fully RECEIVED
   const existingPO1 = await prisma.purchaseOrder.findUnique({
@@ -1729,12 +1756,16 @@ async function main() {
   const dtT02Id = seededTables.get(`${dtBranch.id}_T-02`);
   const dtT01Id = seededTables.get(`${dtBranch.id}_T-01`);
 
-  // Order 1: DINE_IN, CONFIRMED (Downtown Central, Table T-02)
+  // Order 1: DINE_IN, CONFIRMED (Food Square, Table T-02)
   if (margheritaItem && burgerItem && dtT02Id) {
     const existingOrd1 = await prisma.order.findUnique({
       where: { orderNumber: 'ORD-2026-000001' },
     });
     if (!existingOrd1) {
+      const mPrice = Number(margheritaItem.price);
+      const bPrice = Number(burgerItem.price);
+      const sub1 = mPrice * 2 + bPrice;
+      const tax1 = Math.round(sub1 * 0.05);
       await prisma.order.create({
         data: {
           orderNumber: 'ORD-2026-000001',
@@ -1745,12 +1776,13 @@ async function main() {
           tableId: dtT02Id,
           customerName: 'Rahul Sharma',
           customerPhone: '+91 98201 12345',
-          subtotal: new Prisma.Decimal('35.97'),
-          discountAmount: new Prisma.Decimal('0.00'),
-          taxAmount: new Prisma.Decimal('1.80'),
-          deliveryCharge: new Prisma.Decimal('0.00'),
-          totalAmount: new Prisma.Decimal('37.77'),
-          notes: 'Customer requested extra napkins and crushed red peppers',
+          subtotal: new Prisma.Decimal(sub1),
+          discountAmount: new Prisma.Decimal(0),
+          taxAmount: new Prisma.Decimal(tax1),
+          packagingCharge: new Prisma.Decimal(0),
+          deliveryCharge: new Prisma.Decimal(0),
+          totalAmount: new Prisma.Decimal(sub1 + tax1),
+          notes: 'Customer requested extra napkins and oregano',
           createdBy: 'Sarah Jenkins',
           items: {
             create: [
@@ -1758,19 +1790,19 @@ async function main() {
                 menuItemId: margheritaItem.id,
                 itemName: margheritaItem.name,
                 quantity: 2,
-                unitPrice: margheritaItem.price,
-                discountAmount: new Prisma.Decimal('0.00'),
-                totalPrice: new Prisma.Decimal(margheritaItem.price.toNumber() * 2),
+                unitPrice: mPrice,
+                discountAmount: new Prisma.Decimal(0),
+                totalPrice: new Prisma.Decimal(mPrice * 2),
                 notes: 'Crispy crust',
               },
               {
                 menuItemId: burgerItem.id,
                 itemName: burgerItem.name,
                 quantity: 1,
-                unitPrice: burgerItem.price,
-                discountAmount: new Prisma.Decimal('0.00'),
-                totalPrice: burgerItem.price,
-                notes: 'Medium well, no onions',
+                unitPrice: bPrice,
+                discountAmount: new Prisma.Decimal(0),
+                totalPrice: new Prisma.Decimal(bPrice),
+                notes: 'Extra cheese',
               },
             ],
           },
@@ -1780,12 +1812,16 @@ async function main() {
     }
   }
 
-  // Order 2: DINE_IN, COMPLETED (Downtown Central, Table T-01)
+  // Order 2: DINE_IN, COMPLETED (Food Square, Table T-01)
   if (pepperoniItem && dtT01Id) {
     const existingOrd2 = await prisma.order.findUnique({
       where: { orderNumber: 'ORD-2026-000002' },
     });
     if (!existingOrd2) {
+      const pPrice = Number(pepperoniItem.price);
+      const sub2 = pPrice * 2;
+      const disc2 = 50;
+      const tax2 = Math.round((sub2 - disc2) * 0.05);
       await prisma.order.create({
         data: {
           orderNumber: 'ORD-2026-000002',
@@ -1796,11 +1832,12 @@ async function main() {
           tableId: dtT01Id,
           customerName: 'Guest Diner',
           customerPhone: null,
-          subtotal: new Prisma.Decimal('31.98'),
-          discountAmount: new Prisma.Decimal('3.00'),
-          taxAmount: new Prisma.Decimal('1.45'),
-          deliveryCharge: new Prisma.Decimal('0.00'),
-          totalAmount: new Prisma.Decimal('30.43'),
+          subtotal: new Prisma.Decimal(sub2),
+          discountAmount: new Prisma.Decimal(disc2),
+          taxAmount: new Prisma.Decimal(tax2),
+          packagingCharge: new Prisma.Decimal(0),
+          deliveryCharge: new Prisma.Decimal(0),
+          totalAmount: new Prisma.Decimal(sub2 - disc2 + tax2),
           notes: 'Dine-in guest bill completed',
           createdBy: 'Sarah Jenkins',
           items: {
@@ -1809,9 +1846,9 @@ async function main() {
                 menuItemId: pepperoniItem.id,
                 itemName: pepperoniItem.name,
                 quantity: 2,
-                unitPrice: pepperoniItem.price,
-                discountAmount: new Prisma.Decimal('3.00'),
-                totalPrice: new Prisma.Decimal(pepperoniItem.price.toNumber() * 2 - 3),
+                unitPrice: pPrice,
+                discountAmount: new Prisma.Decimal(disc2),
+                totalPrice: new Prisma.Decimal(sub2 - disc2),
                 notes: 'Standard prep',
               },
             ],
@@ -1822,12 +1859,17 @@ async function main() {
     }
   }
 
-  // Order 3: TAKEAWAY, READY (Bandra West)
+  // Order 3: TAKEAWAY, READY (UniMall Express)
   if (margheritaItem && pepperoniItem) {
     const existingOrd3 = await prisma.order.findUnique({
       where: { orderNumber: 'ORD-2026-000003' },
     });
     if (!existingOrd3) {
+      const mPrice = Number(margheritaItem.price);
+      const pPrice = Number(pepperoniItem.price);
+      const sub3 = mPrice + pPrice;
+      const tax3 = Math.round(sub3 * 0.05);
+      const pack3 = 15;
       await prisma.order.create({
         data: {
           orderNumber: 'ORD-2026-000003',
@@ -1838,12 +1880,13 @@ async function main() {
           tableId: null,
           customerName: 'Priya Patel',
           customerPhone: '+91 98202 23456',
-          subtotal: new Prisma.Decimal('28.98'),
-          discountAmount: new Prisma.Decimal('0.00'),
-          taxAmount: new Prisma.Decimal('1.45'),
-          deliveryCharge: new Prisma.Decimal('0.00'),
-          totalAmount: new Prisma.Decimal('30.43'),
-          notes: 'Customer will pick up at 7:30 PM. Box with green ribbon',
+          subtotal: new Prisma.Decimal(sub3),
+          discountAmount: new Prisma.Decimal(0),
+          taxAmount: new Prisma.Decimal(tax3),
+          packagingCharge: new Prisma.Decimal(pack3),
+          deliveryCharge: new Prisma.Decimal(0),
+          totalAmount: new Prisma.Decimal(sub3 + tax3 + pack3),
+          notes: 'Customer will pick up at 5:30 PM between classes',
           createdBy: 'Marcus Vance',
           items: {
             create: [
@@ -1851,17 +1894,17 @@ async function main() {
                 menuItemId: margheritaItem.id,
                 itemName: margheritaItem.name,
                 quantity: 1,
-                unitPrice: margheritaItem.price,
-                discountAmount: new Prisma.Decimal('0.00'),
-                totalPrice: margheritaItem.price,
+                unitPrice: mPrice,
+                discountAmount: new Prisma.Decimal(0),
+                totalPrice: new Prisma.Decimal(mPrice),
               },
               {
                 menuItemId: pepperoniItem.id,
                 itemName: pepperoniItem.name,
                 quantity: 1,
-                unitPrice: pepperoniItem.price,
-                discountAmount: new Prisma.Decimal('0.00'),
-                totalPrice: pepperoniItem.price,
+                unitPrice: pPrice,
+                discountAmount: new Prisma.Decimal(0),
+                totalPrice: new Prisma.Decimal(pPrice),
               },
             ],
           },
@@ -1871,12 +1914,18 @@ async function main() {
     }
   }
 
-  // Order 4: DELIVERY, PREPARING (Andheri Hub)
+  // Order 4: DELIVERY, PREPARING (Law Gate)
   if (burgerItem && margheritaItem) {
     const existingOrd4 = await prisma.order.findUnique({
       where: { orderNumber: 'ORD-2026-000004' },
     });
     if (!existingOrd4) {
+      const bPrice = Number(burgerItem.price);
+      const mPrice = Number(margheritaItem.price);
+      const sub4 = bPrice + mPrice;
+      const tax4 = Math.round(sub4 * 0.05);
+      const pack4 = 15;
+      const del4 = 30;
       await prisma.order.create({
         data: {
           orderNumber: 'ORD-2026-000004',
@@ -1887,14 +1936,15 @@ async function main() {
           tableId: null,
           customerName: 'Amit Verma',
           customerPhone: '+91 98203 34567',
-          deliveryAddress: 'Flat 801, Oberoi Splendor, JVLR, Andheri East, Mumbai',
-          deliveryNotes: 'Call upon arrival; leave at gate security if tenant is unreachable.',
-          subtotal: new Prisma.Decimal('22.98'),
-          discountAmount: new Prisma.Decimal('0.00'),
-          taxAmount: new Prisma.Decimal('1.15'),
-          deliveryCharge: new Prisma.Decimal('4.00'),
-          totalAmount: new Prisma.Decimal('28.13'),
-          notes: 'Deliver hot with thermal bag',
+          deliveryAddress: 'BH-4 Room 312, Lovely Professional University, Phagwara',
+          deliveryNotes: 'Call upon arrival at hostel gate.',
+          subtotal: new Prisma.Decimal(sub4),
+          discountAmount: new Prisma.Decimal(0),
+          taxAmount: new Prisma.Decimal(tax4),
+          packagingCharge: new Prisma.Decimal(pack4),
+          deliveryCharge: new Prisma.Decimal(del4),
+          totalAmount: new Prisma.Decimal(sub4 + tax4 + pack4 + del4),
+          notes: 'Deliver hot with insulated bag',
           createdBy: 'Elena Rostova',
           items: {
             create: [
@@ -1902,17 +1952,17 @@ async function main() {
                 menuItemId: burgerItem.id,
                 itemName: burgerItem.name,
                 quantity: 1,
-                unitPrice: burgerItem.price,
-                discountAmount: new Prisma.Decimal('0.00'),
-                totalPrice: burgerItem.price,
+                unitPrice: bPrice,
+                discountAmount: new Prisma.Decimal(0),
+                totalPrice: new Prisma.Decimal(bPrice),
               },
               {
                 menuItemId: margheritaItem.id,
                 itemName: margheritaItem.name,
                 quantity: 1,
-                unitPrice: margheritaItem.price,
-                discountAmount: new Prisma.Decimal('0.00'),
-                totalPrice: margheritaItem.price,
+                unitPrice: mPrice,
+                discountAmount: new Prisma.Decimal(0),
+                totalPrice: new Prisma.Decimal(mPrice),
               },
             ],
           },
@@ -1922,12 +1972,14 @@ async function main() {
     }
   }
 
-  // Order 5: DELIVERY, CANCELLED (Downtown Central)
+  // Order 5: DELIVERY, CANCELLED (Food Square)
   if (margheritaItem) {
     const existingOrd5 = await prisma.order.findUnique({
       where: { orderNumber: 'ORD-2026-000005' },
     });
     if (!existingOrd5) {
+      const mPrice = Number(margheritaItem.price);
+      const tax5 = Math.round(mPrice * 0.05);
       await prisma.order.create({
         data: {
           orderNumber: 'ORD-2026-000005',
@@ -1938,15 +1990,16 @@ async function main() {
           tableId: null,
           customerName: 'Ananya Desai',
           customerPhone: '+91 98204 45678',
-          deliveryAddress: '24 Marine Drive, Nariman Point, Mumbai',
-          deliveryNotes: 'Near Air India building',
-          subtotal: new Prisma.Decimal('12.99'),
-          discountAmount: new Prisma.Decimal('0.00'),
-          taxAmount: new Prisma.Decimal('0.65'),
-          deliveryCharge: new Prisma.Decimal('3.50'),
-          totalAmount: new Prisma.Decimal('17.14'),
+          deliveryAddress: 'GH-2 Room 104, Lovely Professional University',
+          deliveryNotes: 'Call near hostel reception',
+          subtotal: new Prisma.Decimal(mPrice),
+          discountAmount: new Prisma.Decimal(0),
+          taxAmount: new Prisma.Decimal(tax5),
+          packagingCharge: new Prisma.Decimal(15),
+          deliveryCharge: new Prisma.Decimal(25),
+          totalAmount: new Prisma.Decimal(mPrice + tax5 + 15 + 25),
           notes: 'Cancelled before kitchen dispatch',
-          cancellationReason: 'Customer called to cancel due to meeting reschedule',
+          cancellationReason: 'Customer called to cancel before prep started',
           cancelledAt: new Date(),
           cancelledBy: 'Sarah Jenkins',
           createdBy: 'Sarah Jenkins',
@@ -1956,9 +2009,9 @@ async function main() {
                 menuItemId: margheritaItem.id,
                 itemName: margheritaItem.name,
                 quantity: 1,
-                unitPrice: margheritaItem.price,
-                discountAmount: new Prisma.Decimal('0.00'),
-                totalPrice: margheritaItem.price,
+                unitPrice: mPrice,
+                discountAmount: new Prisma.Decimal(0),
+                totalPrice: new Prisma.Decimal(mPrice),
               },
             ],
           },
@@ -2039,7 +2092,7 @@ async function main() {
           data: {
             refundNumber: 'REF-2026-000001',
             paymentId: p3.id,
-            amount: new Prisma.Decimal('5.00'),
+            amount: new Prisma.Decimal('100.00'),
             reason: 'Customer reported cold beverage, manager approved goodwill courtesy refund',
             status: RefundStatus.SUCCESS,
             processedBy: 'David Kim',
@@ -2059,7 +2112,7 @@ async function main() {
           paymentNumber: 'PAY-2026-000004',
           orderId: order4.id,
           branchId: order4.branchId,
-          amount: new Prisma.Decimal('15.00'),
+          amount: new Prisma.Decimal('200.00'),
           method: PaymentMethod.CASH,
           status: PaymentStatus.SUCCESS,
           referenceNumber: null,

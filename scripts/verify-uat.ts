@@ -177,7 +177,7 @@ async function runUAT() {
     include: { recipeIngredients: true },
   });
   assertUAT(4, 'Menu + Recipe (BOM) — Burger created with explicit recipe (1 bun, 1 patty, 20 ml sauce)',
-    burgerItem.recipeIngredients.length === 3 && burgerItem.price.toNumber() === 180.0);
+    burgerItem.recipeIngredients.length === 3 && Number(burgerItem.price) === 180);
 
   // --------------------------------------------------------------------------
   // UAT 5: Procurement & Receiving

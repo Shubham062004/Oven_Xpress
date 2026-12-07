@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { formatCurrency } from '@/lib/utils/currency';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 import {
   Search,
@@ -253,7 +254,7 @@ export function MenuItemList({
                     </TableCell>
 
                     <TableCell className="text-right font-mono font-medium text-foreground">
-                      ${item.price.toFixed(2)}
+                      {formatCurrency(item.price)}
                     </TableCell>
 
                     <TableCell className="text-center text-xs text-muted-foreground">
@@ -366,7 +367,7 @@ export function MenuItemList({
                       </Badge>
                     </div>
                     <span className="font-mono text-base font-bold text-foreground">
-                      ₹{item.price.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      {formatCurrency(item.price)}
                     </span>
                   </div>
 

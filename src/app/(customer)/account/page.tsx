@@ -3,6 +3,7 @@ import Image from 'next/image';
 import { requireAuthentication } from '@/lib/auth/guards';
 import { prisma } from '@/lib/db/prisma';
 import Link from 'next/link';
+import { formatCurrency } from '@/lib/utils/currency';
 import {
   Mail,
   Phone,
@@ -238,7 +239,7 @@ export default async function CustomerAccountPage() {
                     <div className="flex items-center gap-2.5 shrink-0">
                       <div className="text-right">
                         <span className="font-black text-foreground block">
-                          ₹{Number(order.totalAmount).toFixed(2)}
+                          {formatCurrency(Number(order.totalAmount))}
                         </span>
                         <span className="text-[10px] font-bold text-emerald-600 uppercase">
                           {order.status}

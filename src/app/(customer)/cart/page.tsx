@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useCart } from '@/context/cart-context';
 import { isItemVeg } from '@/lib/customer/menu-utils';
+import { formatCurrency } from '@/lib/utils/currency';
 
 export default function CartPage() {
   const {
@@ -29,9 +30,18 @@ export default function CartPage() {
     tableNumber,
     setTableNumber,
     appliedCoupon,
+    pricingConfig,
     itemCount,
     subtotal,
+    tax,
+    gstPercent,
+    packagingCharge,
+    deliveryFee,
+    amountForFreeDelivery,
+    meetsMinOrder,
+    minOrderShortfall,
     discount,
+    total,
     updateQuantity,
     removeItem,
     clearCart,
@@ -62,8 +72,7 @@ export default function CartPage() {
     }
   };
 
-  const freeDeliveryThreshold = 499;
-  const amountForFreeDelivery = Math.max(0, freeDeliveryThreshold - subtotal);
+  const freeDeliveryThreshold = pricingConfig.freeDeliveryAbove || 499;
 
   if (items.length === 0) {
     return (
@@ -255,9 +264,19 @@ export default function CartPage() {
 
                       <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-border/40">
                         {/* Unit price */}
-                        <span className="text-xs text-muted-foreground font-medium">
-                          ₹{item.price.toFixed(2)} each
-                        </span>
+                        <div className="text-xs text-muted-foreground font-medium">
+                          <span>{formatCurrency(item.price)} each</span>
+                          {item.variantName && (
+                            <span className="ml-1.5 text-[11px] text-foreground/80">
+                              • {item.variantName}
+                            </span>
+                          )}
+                          {item.addOns && item.addOns.length > 0 && (
+                            <div className="text-[10px] text-muted-foreground mt-0.5">
+                              + {item.addOns.map((a) => a.name).join(', ')}
+                            </div>
+                          )}
+                        </div>
 
                         {/* Stepper + Item Total Price */}
                         <div className="flex items-center gap-3">
@@ -286,7 +305,7 @@ export default function CartPage() {
 
                           {/* Line Total */}
                           <span className="font-black text-sm text-foreground min-w-16 text-right">
-                            ₹{(item.price * item.quantity).toFixed(2)}
+                            {formatCurrency(item.price * item.quantity)}
                           </span>
                         </div>
                       </div>
@@ -318,11 +337,11 @@ export default function CartPage() {
                     <span className="font-bold text-foreground flex items-center gap-1.5">
                       <Bike className="size-4 text-amber-500 shrink-0" />
                       <span>
-                        Add <strong className="text-amber-600 dark:text-amber-400">₹{amountForFreeDelivery.toFixed(2)}</strong> more for FREE Delivery!
+                        Add <strong className="text-amber-600 dark:text-amber-400">{formatCurrency(amountForFreeDelivery)}</strong> more for FREE Delivery!
                       </span>
                     </span>
                     <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0">
-                      ₹{freeDeliveryThreshold} Goal
+                      {formatCurrency(freeDeliveryThreshold)} Goal
                     </span>
                   </div>
                   <div className="w-full bg-amber-500/15 h-2 rounded-full overflow-hidden p-0.5">
@@ -462,38 +481,55 @@ export default function CartPage() {
             <div className="space-y-2.5 text-xs">
               <div className="flex items-center justify-between text-muted-foreground">
                 <span>Item Subtotal ({itemCount} {itemCount === 1 ? 'item' : 'items'})</span>
-                <span className="font-semibold text-foreground">₹{subtotal.toFixed(2)}</span>
+                <span className="font-semibold text-foreground">{formatCurrency(subtotal)}</span>
               </div>
 
               {discount > 0 && (
                 <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-bold">
                   <span>Coupon Discount ({appliedCoupon?.code})</span>
-                  <span>-₹{discount.toFixed(2)}</span>
+                  <span>-{formatCurrency(discount)}</span>
                 </div>
               )}
 
-              <div className="flex items-center justify-between text-muted-foreground pt-1 border-t border-dashed border-border/60">
-                <span>Delivery Partner Fee</span>
-                <span className="text-[11px] font-semibold text-muted-foreground">
-                  Calculated at checkout
+              <div className="flex items-center justify-between text-muted-foreground">
+                <span>Packaging Charge</span>
+                <span className="font-semibold text-foreground">
+                  {packagingCharge === 0 ? 'FREE' : formatCurrency(packagingCharge)}
                 </span>
               </div>
 
               <div className="flex items-center justify-between text-muted-foreground">
-                <span>Government Taxes (GST 5%)</span>
-                <span className="text-[11px] font-semibold text-muted-foreground">
-                  Calculated at checkout
-                </span>
+                <span>GST ({gstPercent}%)</span>
+                <span className="font-semibold text-foreground">{formatCurrency(tax)}</span>
               </div>
+
+              {orderType === 'DELIVERY' && (
+                <div className="flex items-center justify-between text-muted-foreground pt-1 border-t border-dashed border-border/60">
+                  <span>Delivery Charge</span>
+                  <span className="font-semibold text-foreground">
+                    {deliveryFee === 0 ? (
+                      <span className="text-emerald-600 font-bold">FREE</span>
+                    ) : (
+                      formatCurrency(deliveryFee)
+                    )}
+                  </span>
+                </div>
+              )}
             </div>
+
+            {orderType === 'DELIVERY' && !meetsMinOrder && (
+              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                Add {formatCurrency(minOrderShortfall)} more to meet the {formatCurrency(pricingConfig.minOrderValue)} minimum for Delivery, or switch to Pickup.
+              </div>
+            )}
 
             <div className="pt-3 border-t border-border/60 flex items-center justify-between">
               <div>
-                <span className="block font-black text-base text-foreground">Item Total</span>
-                <span className="text-[10px] text-muted-foreground">Delivery & GST added at checkout</span>
+                <span className="block font-black text-base text-foreground">Grand Total</span>
+                <span className="text-[10px] text-muted-foreground">Includes packaging &amp; GST</span>
               </div>
               <span className="text-2xl font-black text-foreground">
-                ₹{Math.max(0, subtotal - discount).toFixed(2)}
+                {formatCurrency(total)}
               </span>
             </div>
 

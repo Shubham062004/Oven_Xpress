@@ -25,6 +25,7 @@ import { toast } from 'sonner';
 import { OrderType, TableStatus } from '@prisma/client';
 
 import { createOrder, getBranchMenuItems } from '@/lib/orders/actions';
+import { formatCurrency } from '@/lib/utils/currency';
 import { getBranchTables } from '@/lib/tables/actions';
 import { lookupCustomerByPhone, type CustomerSummary } from '@/lib/customers/actions';
 import type { BranchMenuItemOption } from '@/lib/orders/types';
@@ -765,7 +766,7 @@ export function OrderFormClient({
 
                         <div className="flex items-center justify-between pt-3 mt-2 border-t">
                           <span className="text-sm font-bold text-foreground">
-                            ₹{item.price.toFixed(2)}
+                            {formatCurrency(item.price)}
                           </span>
 
                           {item.isAvailable ? (
@@ -863,17 +864,17 @@ export function OrderFormClient({
                               {item.itemName}
                             </span>
                             <div className="text-xs text-muted-foreground">
-                              ₹{item.unitPrice.toFixed(2)} each
+                              {formatCurrency(item.unitPrice)} each
                             </div>
                           </div>
 
                           <div className="text-right">
                             <span className="text-sm font-bold text-foreground">
-                              ₹{Math.max(0, lineTotal).toFixed(2)}
+                              {formatCurrency(Math.max(0, lineTotal))}
                             </span>
                             {item.discountAmount > 0 && (
                               <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                                -₹{item.discountAmount.toFixed(2)} off
+                                -{formatCurrency(item.discountAmount)} off
                               </div>
                             )}
                           </div>
@@ -982,31 +983,31 @@ export function OrderFormClient({
               <div className="w-full space-y-1.5 pt-2 border-t text-xs">
                 <div className="flex justify-between text-muted-foreground">
                   <span>Subtotal</span>
-                  <span>₹{subtotal.toFixed(2)}</span>
+                  <span>{formatCurrency(subtotal)}</span>
                 </div>
 
                 {discountNum > 0 && (
                   <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
                     <span>Order Discount</span>
-                    <span>-₹{discountNum.toFixed(2)}</span>
+                    <span>-{formatCurrency(discountNum)}</span>
                   </div>
                 )}
 
                 <div className="flex justify-between text-muted-foreground">
-                  <span>Tax (5% GST/Food Tax)</span>
-                  <span>₹{taxNum.toFixed(2)}</span>
+                  <span>Tax (GST / Food Tax)</span>
+                  <span>{formatCurrency(taxNum)}</span>
                 </div>
 
                 {orderType === OrderType.DELIVERY && (
                   <div className="flex justify-between text-muted-foreground">
                     <span>Delivery Charge</span>
-                    <span>₹{deliveryNum.toFixed(2)}</span>
+                    <span>{formatCurrency(deliveryNum)}</span>
                   </div>
                 )}
 
                 <div className="flex justify-between text-base font-bold text-foreground pt-2 border-t">
                   <span>Total Amount</span>
-                  <span className="text-primary text-lg">₹{grandTotal.toFixed(2)}</span>
+                  <span className="text-primary text-lg">{formatCurrency(grandTotal)}</span>
                 </div>
               </div>
 
@@ -1025,7 +1026,7 @@ export function OrderFormClient({
                 ) : (
                   <>
                     <CheckCircle2 className="h-4 w-4" />
-                    Place Order (₹{grandTotal.toFixed(2)})
+                    Place Order ({formatCurrency(grandTotal)})
                   </>
                 )}
               </Button>

@@ -7,10 +7,14 @@ import type { OrderType, PaymentMethod } from '@prisma/client';
 import { publishOrderCreated, publishPaymentUpdated } from '@/lib/realtime/event-bus';
 import { generateTrackingToken, authorizeOrderAccess } from '@/lib/customer/tracking-token';
 import { validateCoupon, recordCouponUsage } from '@/lib/coupons/coupon-service';
+import { prepareValidatedCustomerOrder } from '@/lib/customer/order-pricing-server';
+import { getProductImage } from '@/lib/customer/menu-utils';
 
 export interface CheckoutOrderItem {
   menuItemId: string;
   quantity: number;
+  variantName?: string;
+  addOnIds?: string[];
 }
 
 export interface CheckoutPayload {
@@ -25,6 +29,7 @@ export interface CheckoutPayload {
   couponCode?: string;
   couponInstruction?: string;
   paymentMethod: 'CASH' | 'UPI' | 'ONLINE' | 'CARD';
+  scheduledFor?: string;
 }
 
 export interface CheckoutResult {
@@ -66,112 +71,43 @@ export async function createCustomerOrderAction(
       return { success: false, error: 'Delivery address is required for delivery orders.' };
     }
 
-    // 1. Validate branch
-    const branch = await prisma.branch.findUnique({
-      where: { id: branchId },
+    // 1–4. Validate branch, operating hours, item prices/variants/add-ons, coupons, and pricing breakdown
+    const currentUser = await getCurrentUser();
+    const prep = await prepareValidatedCustomerOrder({
+      branchId,
+      orderType,
+      items,
+      couponCode,
+      couponInstruction,
+      customerPhone,
+      currentUserId: currentUser?.id,
+      currentUserEmail: currentUser?.email,
+      scheduledFor: payload.scheduledFor,
     });
 
-    if (!branch || branch.status !== 'ACTIVE') {
-      return { success: false, error: 'Selected branch is currently unavailable.' };
+    if (!prep.success) {
+      return { success: false, error: prep.error };
     }
 
-    // 2. Fetch all menu items from database to verify prices securely
-    const itemIds = items.map((i) => i.menuItemId);
-    const dbMenuItems = await prisma.menuItem.findMany({
-      where: {
-        id: { in: itemIds },
-        status: 'ACTIVE',
-      },
-      include: {
-        branchAvailability: {
-          where: { branchId },
-        },
-      },
-    });
-
-    if (dbMenuItems.length !== itemIds.length) {
+    if (paymentMethod === 'CASH' && !prep.pricingConfig.allowPayAtCounter) {
       return {
         success: false,
-        error: 'Some items in your cart are no longer available. Please review your cart.',
+        error: 'Pay at counter / Cash is currently disabled at this branch. Please pay online via UPI or Card.',
       };
     }
 
-    // 3. Compute item totals & subtotal strictly from DB prices
-    let subtotal = 0;
-    const validatedOrderItems: {
-      menuItemId: string;
-      itemName: string;
-      quantity: number;
-      unitPrice: number;
-      totalPrice: number;
-    }[] = [];
-
-    for (const cartItem of items) {
-      const dbItem = dbMenuItems.find((i) => i.id === cartItem.menuItemId);
-      if (!dbItem) continue;
-
-      const branchOverride = dbItem.branchAvailability[0];
-      if (branchOverride && !branchOverride.isAvailable) {
-        return {
-          success: false,
-          error: `"${dbItem.name}" is currently sold out at this branch.`,
-        };
-      }
-
-      const unitPrice = branchOverride?.price
-        ? Number(branchOverride.price)
-        : Number(dbItem.price);
-
-      const qty = Math.max(1, Math.min(50, cartItem.quantity));
-      const lineTotal = Math.round(unitPrice * qty * 100) / 100;
-      subtotal += lineTotal;
-
-      validatedOrderItems.push({
-        menuItemId: dbItem.id,
-        itemName: dbItem.name,
-        quantity: qty,
-        unitPrice,
-        totalPrice: lineTotal,
-      });
-    }
-
-    // 4. Authenticated User Check (Needed for both coupon checks and customer account linking)
-    const currentUser = await getCurrentUser();
-
-    // 5. Calculate Tax, Delivery Charge, Discount
-    const taxAmount = Math.round(subtotal * 0.05 * 100) / 100; // 5% GST
-    const deliveryCharge = orderType === 'DELIVERY' ? (subtotal >= 499 ? 0 : 40) : 0;
-
-    let discountAmount = 0;
-    let validatedCouponData: { code: string; freeItemName?: string; instruction?: string } | null = null;
-
-    if (couponCode) {
-      const couponValidation = await validateCoupon({
-        code: couponCode,
-        subtotal,
-        branchId,
-        userId: currentUser?.id,
-        customerPhone,
-        customerEmail: currentUser?.email,
-        instruction: couponInstruction,
-      });
-
-      if (!couponValidation.valid) {
-        return { success: false, error: couponValidation.message };
-      }
-
-      discountAmount = couponValidation.discountAmount || 0;
-      validatedCouponData = {
-        code: couponValidation.code || couponCode.trim().toUpperCase(),
-        freeItemName: couponValidation.freeItemName,
-        instruction: couponInstruction || (couponValidation.freeItemName ? `Free Gift: ${couponValidation.freeItemName}` : undefined),
-      };
-    }
-
-    const totalAmount = Math.max(
-      0,
-      Math.round((subtotal + taxAmount + deliveryCharge - discountAmount) * 100) / 100
-    );
+    const {
+      validatedOrderItems,
+      validatedCouponData,
+      subtotal,
+      discountAmount,
+      taxAmount,
+      packagingCharge,
+      deliveryCharge,
+      totalAmount,
+      scheduledDate,
+      asJsonAddOns,
+    } = prep;
 
     let customerId: string | null = null;
 
@@ -262,8 +198,10 @@ export async function createCustomerOrderAction(
           subtotal,
           discountAmount,
           taxAmount,
+          packagingCharge,
           deliveryCharge,
           totalAmount,
+          scheduledFor: scheduledDate,
           notes: deliveryNotes || null,
           couponCode: validatedCouponData?.code || null,
           couponInstruction: validatedCouponData?.instruction || null,
@@ -273,6 +211,8 @@ export async function createCustomerOrderAction(
             create: validatedOrderItems.map((item) => ({
               menuItemId: item.menuItemId,
               itemName: item.itemName,
+              variantName: item.variantName,
+              addOns: asJsonAddOns(item.addOns),
               quantity: item.quantity,
               unitPrice: item.unitPrice,
               totalPrice: item.totalPrice,
@@ -412,6 +352,7 @@ export async function getCustomerOrdersAction() {
               id: true,
               imageUrl: true,
               description: true,
+              category: { select: { name: true } },
             },
           },
         },
@@ -452,7 +393,12 @@ export async function getCustomerOrdersAction() {
       quantity: i.quantity,
       price: Number(i.unitPrice),
       totalPrice: Number(i.totalPrice),
-      imageUrl: i.menuItem?.imageUrl || '/images/hero-pizza.jpg',
+      imageUrl: getProductImage(
+        i.itemName,
+        i.menuItem?.category?.name ?? 'Pizzas',
+        i.menuItem?.imageUrl
+      ),
+      variantName: i.variantName || undefined,
       description: i.menuItem?.description || undefined,
     })),
   }));
@@ -522,6 +468,7 @@ export async function getCustomerOrderDetails(orderNumber: string, token?: strin
               id: true,
               imageUrl: true,
               description: true,
+              category: { select: { name: true } },
             },
           },
         },
@@ -555,9 +502,11 @@ export async function getCustomerOrderDetails(orderNumber: string, token?: strin
     orderType: order.orderType,
     subtotal: Number(order.subtotal),
     taxAmount: Number(order.taxAmount),
+    packagingCharge: Number(order.packagingCharge ?? 0),
     deliveryCharge: Number(order.deliveryCharge),
     discountAmount: Number(order.discountAmount),
     totalAmount: Number(order.totalAmount),
+    scheduledFor: order.scheduledFor?.toISOString() || null,
     createdAt: order.createdAt.toISOString(),
     confirmedAt: order.confirmedAt?.toISOString() || null,
     preparingAt: order.preparingAt?.toISOString() || null,
@@ -589,7 +538,12 @@ export async function getCustomerOrderDetails(orderNumber: string, token?: strin
       quantity: i.quantity,
       price: Number(i.unitPrice),
       totalPrice: Number(i.totalPrice),
-      imageUrl: i.menuItem?.imageUrl || '/images/hero-pizza.jpg',
+      imageUrl: getProductImage(
+        i.itemName,
+        i.menuItem?.category?.name ?? 'Pizzas',
+        i.menuItem?.imageUrl
+      ),
+      variantName: i.variantName || undefined,
       description: i.menuItem?.description || undefined,
     })),
   };

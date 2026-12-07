@@ -13,6 +13,7 @@ import {
 } from '@/lib/payments/razorpay';
 import type { CheckoutPayload } from '@/lib/customer/order-actions';
 import { validateCoupon, recordCouponUsage } from '@/lib/coupons/coupon-service';
+import { prepareValidatedCustomerOrder } from '@/lib/customer/order-pricing-server';
 
 export interface InitiateRazorpayResult {
   success: boolean;
@@ -81,113 +82,37 @@ export async function initiateRazorpayOrderAction(
       return { success: false, error: 'Delivery address is required for delivery orders.' };
     }
 
-    // 1. Validate branch
-    const branch = await prisma.branch.findUnique({
-      where: { id: branchId },
-    });
-
-    if (!branch || branch.status !== 'ACTIVE') {
-      return { success: false, error: 'Selected branch is currently unavailable.' };
-    }
-
-    // 2. Fetch menu items to verify prices securely
-    const itemIds = items.map((i) => i.menuItemId);
-    const dbMenuItems = await prisma.menuItem.findMany({
-      where: {
-        id: { in: itemIds },
-        status: 'ACTIVE',
-      },
-      include: {
-        branchAvailability: {
-          where: { branchId },
-        },
-      },
-    });
-
-    if (dbMenuItems.length !== itemIds.length) {
-      return {
-        success: false,
-        error: 'Some items in your cart are no longer available. Please review your cart.',
-      };
-    }
-
-    // 3. Compute item totals & subtotal strictly from DB prices
-    let subtotal = 0;
-    const validatedOrderItems: {
-      menuItemId: string;
-      itemName: string;
-      quantity: number;
-      unitPrice: number;
-      totalPrice: number;
-    }[] = [];
-
-    for (const cartItem of items) {
-      const dbItem = dbMenuItems.find((m) => m.id === cartItem.menuItemId);
-      if (!dbItem) continue;
-
-      const branchOverride = dbItem.branchAvailability[0];
-      if (branchOverride && !branchOverride.isAvailable) {
-        return {
-          success: false,
-          error: `Item "${dbItem.name}" is sold out at this branch.`,
-        };
-      }
-
-      const unitPrice = branchOverride?.price
-        ? Number(branchOverride.price)
-        : Number(dbItem.price);
-
-      const totalPrice = Math.round(unitPrice * cartItem.quantity * 100) / 100;
-      subtotal += totalPrice;
-
-      validatedOrderItems.push({
-        menuItemId: dbItem.id,
-        itemName: dbItem.name,
-        quantity: cartItem.quantity,
-        unitPrice,
-        totalPrice,
-      });
-    }
-
-    subtotal = Math.round(subtotal * 100) / 100;
-
-    // 4. Authenticated User Check (Needed for coupon checks & customer account linking)
+    // 1–5. Validate branch, hours, items/variants/add-ons, coupons, and pricing breakdown
     const currentUser = await getCurrentUser();
+    const prep = await prepareValidatedCustomerOrder({
+      branchId,
+      orderType,
+      items,
+      couponCode,
+      couponInstruction,
+      customerPhone,
+      currentUserId: currentUser?.id,
+      currentUserEmail: currentUser?.email,
+      scheduledFor: payload.scheduledFor,
+      requireOnlineMinimum: true,
+    });
 
-    // 5. Financial Calculations: GST (5%), Delivery charge
-    const taxAmount = Math.round(subtotal * 0.05 * 100) / 100;
-    const deliveryCharge = orderType === 'DELIVERY' ? (subtotal >= 499 ? 0 : 40) : 0;
-
-    let discountAmount = 0;
-    let validatedCouponData: { code: string; freeItemName?: string; instruction?: string } | null = null;
-
-    if (couponCode) {
-      const couponValidation = await validateCoupon({
-        code: couponCode,
-        subtotal,
-        branchId,
-        userId: currentUser?.id,
-        customerPhone,
-        customerEmail: currentUser?.email,
-        instruction: couponInstruction,
-      });
-
-      if (!couponValidation.valid) {
-        return { success: false, error: couponValidation.message };
-      }
-
-      discountAmount = couponValidation.discountAmount || 0;
-      validatedCouponData = {
-        code: couponValidation.code || couponCode.trim().toUpperCase(),
-        freeItemName: couponValidation.freeItemName,
-        instruction: couponInstruction || (couponValidation.freeItemName ? `Free Gift: ${couponValidation.freeItemName}` : undefined),
-      };
+    if (!prep.success) {
+      return { success: false, error: prep.error };
     }
 
-    const totalAmount = Math.max(
-      1, // Razorpay minimum charge is ₹1.00
-      Math.round((subtotal + taxAmount + deliveryCharge - discountAmount) * 100) / 100
-    );
+    const {
+      validatedOrderItems,
+      validatedCouponData,
+      subtotal,
+      discountAmount,
+      taxAmount,
+      packagingCharge,
+      deliveryCharge,
+      totalAmount,
+      scheduledDate,
+      asJsonAddOns,
+    } = prep;
 
     let customerId: string | null = null;
 
@@ -280,8 +205,10 @@ export async function initiateRazorpayOrderAction(
           subtotal,
           discountAmount,
           taxAmount,
+          packagingCharge,
           deliveryCharge,
           totalAmount,
+          scheduledFor: scheduledDate,
           notes: deliveryNotes || null,
           couponCode: validatedCouponData?.code || null,
           couponInstruction: validatedCouponData?.instruction || null,
@@ -290,6 +217,8 @@ export async function initiateRazorpayOrderAction(
             create: validatedOrderItems.map((item) => ({
               menuItemId: item.menuItemId,
               itemName: item.itemName,
+              variantName: item.variantName,
+              addOns: asJsonAddOns(item.addOns),
               quantity: item.quantity,
               unitPrice: item.unitPrice,
               totalPrice: item.totalPrice,

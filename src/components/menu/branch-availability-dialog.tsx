@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import { Loader2, Building2, DollarSign } from 'lucide-react';
+import { Loader2, Building2, IndianRupee } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { formatCurrency } from '@/lib/utils/currency';
 import { updateBranchAvailability } from '@/lib/menu/item-actions';
 import type { BranchMenuItemItem } from '@/lib/menu/types';
 
@@ -58,11 +59,12 @@ export function BranchAvailabilityDialog({
 
     let priceValue: number | null = null;
     if (customPrice.trim() !== '') {
-      priceValue = parseFloat(customPrice);
-      if (isNaN(priceValue) || priceValue <= 0) {
-        setFormError('Custom branch price must be a valid positive number.');
+      const parsed = Number(customPrice);
+      if (!Number.isFinite(parsed) || parsed <= 0 || !Number.isInteger(parsed)) {
+        setFormError('Custom branch price must be a positive whole-rupee integer.');
         return;
       }
+      priceValue = parsed;
     }
 
     startTransition(async () => {
@@ -110,7 +112,7 @@ export function BranchAvailabilityDialog({
           <div className="rounded-md border border-border bg-muted/40 p-3 flex items-center justify-between text-xs">
             <span className="text-muted-foreground">Global Base Price:</span>
             <span className="font-mono text-sm font-bold text-foreground">
-              ${basePrice.toFixed(2)}
+              {formatCurrency(basePrice)}
             </span>
           </div>
 
@@ -142,19 +144,19 @@ export function BranchAvailabilityDialog({
           {/* Custom Branch Price */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <Label htmlFor="branch-price">Branch-Specific Price ($)</Label>
+              <Label htmlFor="branch-price">Branch-Specific Price (₹)</Label>
               <span className="text-[11px] text-muted-foreground">
                 Leave blank to use base price
               </span>
             </div>
             <div className="relative">
-              <DollarSign className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <IndianRupee className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 id="branch-price"
                 type="number"
-                step="0.01"
-                min="0.01"
-                placeholder={basePrice.toFixed(2)}
+                step="1"
+                min="1"
+                placeholder={String(Math.round(basePrice))}
                 value={customPrice}
                 onChange={(e) => setCustomPrice(e.target.value)}
                 className="pl-8 text-sm font-mono"
@@ -163,8 +165,8 @@ export function BranchAvailabilityDialog({
             </div>
             <p className="text-[11px] text-muted-foreground">
               {customPrice.trim() !== ''
-                ? `Custom branch price override of $${parseFloat(customPrice || '0').toFixed(2)} will be applied.`
-                : `No override: standard base price of $${basePrice.toFixed(2)} will be charged.`}
+                ? `Custom branch price override of ${formatCurrency(Number(customPrice || 0))} will be applied.`
+                : `No override: standard base price of ${formatCurrency(basePrice)} will be charged.`}
             </p>
           </div>
         </div>

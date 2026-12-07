@@ -613,7 +613,7 @@ async function main() {
     { id: 'DEMO-ING-045', name: 'Boneless Fresh Chicken Breast', unit: IngredientUnit.KG, desc: 'Clean trimmed poultry fillets' },
     { id: 'DEMO-ING-046', name: 'Chicken Thigh Meat Minced', unit: IngredientUnit.KG, desc: 'Juicy dark poultry mince for patties' },
     { id: 'DEMO-ING-047', name: 'Smoked Chicken Sausage Franks', unit: IngredientUnit.KG, desc: 'Hickory smoked poultry hot dogs' },
-    { id: 'DEMO-ING-048', name: 'Spicy Pepperoni Slices', unit: IngredientUnit.KG, desc: 'Cured seasoned pork/beef salami' },
+    { id: 'DEMO-ING-048', name: 'Spicy Chicken Pepperoni Slices', unit: IngredientUnit.KG, desc: 'Smoked & seasoned chicken pepperoni salami' },
     { id: 'DEMO-ING-049', name: 'Crispy Bacon Strips', unit: IngredientUnit.KG, desc: 'Smoked cured pork rashers' },
     { id: 'DEMO-ING-050', name: 'Minced Tender Lamb Mutton', unit: IngredientUnit.KG, desc: 'Spiced minced lamb keema' },
     { id: 'DEMO-ING-051', name: 'Prawns (Medium Deveined)', unit: IngredientUnit.KG, desc: 'Clean frozen tiger prawns' },
@@ -1099,7 +1099,7 @@ async function main() {
       for (let it = 0; it < itemCount; it++) {
         const dish = pick(allMenuItems);
         const qty = randInt(1, 2);
-        const itemTotal = dish.price.toNumber() * qty;
+        const itemTotal = Number(dish.price) * qty;
         subtotal += itemTotal;
 
         orderItemsToInsert.push({

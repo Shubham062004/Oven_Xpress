@@ -241,7 +241,7 @@ async function runClientUAT() {
     include: { recipeIngredients: true },
   });
   assertClientUAT('CUAT-06', 'Menu & BOM UAT — Burger dish configured with explicit 3-ingredient Bill of Materials',
-    burgerItem.recipeIngredients.length === 3 && burgerItem.price.toNumber() === 220.0);
+    burgerItem.recipeIngredients.length === 3 && Number(burgerItem.price) === 220);
 
   // --------------------------------------------------------------------------
   // 5. Procurement UAT: PO (100) -> Receive 60 -> Receive 40 -> Reject Over-Receipt

@@ -1,12 +1,17 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { createMenuItem, updateMenuItem } from '@/lib/menu/item-actions';
-import { createMenuItemSchema } from '@/lib/validations/menu';
-import type { CategoryItem, MenuItemDetailItem } from '@/lib/menu/types';
+import { createMenuItemSchema, MENU_ALLERGENS } from '@/lib/validations/menu';
+import type {
+  CategoryItem,
+  MenuItemDetailItem,
+  MenuItemVariant,
+  MenuItemAddOn,
+} from '@/lib/menu/types';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,6 +40,26 @@ interface MenuItemDialogProps {
   onSuccess: () => void;
 }
 
+interface MenuItemFormState {
+  name: string;
+  description: string;
+  categoryId: string;
+  price: number;
+  preparationTimeMinutes: number;
+  imageUrl: string;
+  isVeg: boolean;
+  isEgg: boolean;
+  isJain: boolean;
+  spiceLevel: number;
+  allergens: string[];
+  calories: number | null;
+  isBestseller: boolean;
+  isAvailable: boolean;
+  variants: MenuItemVariant[];
+  addOns: MenuItemAddOn[];
+  status: 'ACTIVE' | 'INACTIVE';
+}
+
 export function MenuItemDialog({
   open,
   onOpenChange,
@@ -47,48 +72,66 @@ export function MenuItemDialog({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
-  const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    categoryId: '',
-    price: 0,
-    preparationTimeMinutes: 10,
-    imageUrl: '',
-    status: 'ACTIVE' as 'ACTIVE' | 'INACTIVE',
-  });
+  const buildInitialState = (source?: MenuItemDetailItem | null): MenuItemFormState => {
+    if (source) {
+      return {
+        name: source.name,
+        description: source.description ?? '',
+        categoryId: source.categoryId,
+        price: Math.round(source.price),
+        preparationTimeMinutes: source.preparationTimeMinutes,
+        imageUrl: source.imageUrl ?? '',
+        isVeg: source.isVeg ?? true,
+        isEgg: source.isEgg ?? false,
+        isJain: source.isJain ?? false,
+        spiceLevel: source.spiceLevel ?? 0,
+        allergens: source.allergens ?? [],
+        calories: source.calories ?? null,
+        isBestseller: source.isBestseller ?? false,
+        isAvailable: source.isAvailable ?? true,
+        variants: source.variants ?? [],
+        addOns: source.addOns ?? [],
+        status: source.status,
+      };
+    }
 
+    return {
+      name: '',
+      description: '',
+      categoryId: categories.length > 0 ? categories[0].id : '',
+      price: 199,
+      preparationTimeMinutes: 15,
+      imageUrl: '',
+      isVeg: true,
+      isEgg: false,
+      isJain: false,
+      spiceLevel: 1,
+      allergens: [],
+      calories: null,
+      isBestseller: false,
+      isAvailable: true,
+      variants: [],
+      addOns: [],
+      status: 'ACTIVE',
+    };
+  };
+
+  const [formData, setFormData] = useState<MenuItemFormState>(() => buildInitialState(item));
   const [prevItem, setPrevItem] = useState<MenuItemDetailItem | null | undefined>(item);
   const [prevOpen, setPrevOpen] = useState(open);
 
   if (item !== prevItem || open !== prevOpen) {
     setPrevItem(item);
     setPrevOpen(open);
-    if (item) {
-      setFormData({
-        name: item.name,
-        description: item.description ?? '',
-        categoryId: item.categoryId,
-        price: item.price,
-        preparationTimeMinutes: item.preparationTimeMinutes,
-        imageUrl: item.imageUrl ?? '',
-        status: item.status,
-      });
-    } else {
-      setFormData({
-        name: '',
-        description: '',
-        categoryId: categories.length > 0 ? categories[0].id : '',
-        price: 9.99,
-        preparationTimeMinutes: 10,
-        imageUrl: '',
-        status: 'ACTIVE',
-      });
-    }
+    setFormData(buildInitialState(item));
     setFieldErrors({});
     setFormError(null);
   }
 
-  const updateField = (field: string, value: string | number) => {
+  const updateField = <K extends keyof MenuItemFormState>(
+    field: K,
+    value: MenuItemFormState[K]
+  ) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (fieldErrors[field]) {
       setFieldErrors((prev) => {
@@ -99,11 +142,60 @@ export function MenuItemDialog({
     }
   };
 
+  const toggleAllergen = (allergen: string) => {
+    setFormData((prev) => {
+      const exists = prev.allergens.includes(allergen);
+      return {
+        ...prev,
+        allergens: exists
+          ? prev.allergens.filter((a) => a !== allergen)
+          : [...prev.allergens, allergen],
+      };
+    });
+  };
+
+  const addVariantRow = () => {
+    setFormData((prev) => ({
+      ...prev,
+      variants: [
+        ...prev.variants,
+        {
+          id: `var-${Date.now()}-${prev.variants.length + 1}`,
+          name: prev.variants.length === 0 ? 'Small' : prev.variants.length === 1 ? 'Medium' : 'Large',
+          price: prev.price || 199,
+          isDefault: prev.variants.length === 0,
+        },
+      ],
+    }));
+  };
+
+  const addAddOnRow = () => {
+    setFormData((prev) => ({
+      ...prev,
+      addOns: [
+        ...prev.addOns,
+        {
+          id: `addon-${Date.now()}-${prev.addOns.length + 1}`,
+          name: '',
+          price: 30,
+          isVeg: true,
+        },
+      ],
+    }));
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
-    const parsed = createMenuItemSchema.safeParse(formData);
+    const payload = {
+      ...formData,
+      price: Math.round(formData.price),
+      variants: formData.variants.filter((v) => v.name.trim().length > 0),
+      addOns: formData.addOns.filter((a) => a.name.trim().length > 0),
+    };
+
+    const parsed = createMenuItemSchema.safeParse(payload);
     if (!parsed.success) {
       const errors: Record<string, string[]> = {};
       for (const issue of parsed.error.issues) {
@@ -117,8 +209,8 @@ export function MenuItemDialog({
 
     startTransition(async () => {
       const result = isEditing
-        ? await updateMenuItem(item.id, formData)
-        : await createMenuItem(formData);
+        ? await updateMenuItem(item.id, parsed.data)
+        : await createMenuItem(parsed.data);
 
       if (result.success) {
         toast.success(
@@ -139,7 +231,7 @@ export function MenuItemDialog({
 
   return (
     <Dialog open={open} onOpenChange={(val) => !isPending && onOpenChange(val)}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>
@@ -147,7 +239,7 @@ export function MenuItemDialog({
             </DialogTitle>
             <DialogDescription>
               {isEditing
-                ? 'Update menu item specifications and baseline pricing.'
+                ? 'Update dish metadata, whole-rupee pricing, dietary indicators, variants, and add-ons.'
                 : 'Create a new dish or beverage. Branch availability will be initialized automatically.'}
             </DialogDescription>
           </DialogHeader>
@@ -159,62 +251,64 @@ export function MenuItemDialog({
           )}
 
           <div className="space-y-4 py-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="item-name">
-                Item Name <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                id="item-name"
-                placeholder="e.g. Margherita Stone Pizza"
-                value={formData.name}
-                onChange={(e) => updateField('name', e.target.value)}
-                disabled={isPending}
-              />
-              {fieldErrors.name && (
-                <p className="text-xs text-destructive">{fieldErrors.name[0]}</p>
-              )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="item-name">
+                  Item Name <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="item-name"
+                  placeholder="e.g. Classic Margherita"
+                  value={formData.name}
+                  onChange={(e) => updateField('name', e.target.value)}
+                  disabled={isPending}
+                />
+                {fieldErrors.name && (
+                  <p className="text-xs text-destructive">{fieldErrors.name[0]}</p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="item-category">
+                  Category <span className="text-destructive">*</span>
+                </Label>
+                <Select
+                  value={formData.categoryId}
+                  onValueChange={(val) => {
+                    if (val) updateField('categoryId', val);
+                  }}
+                  disabled={isPending || categories.length === 0}
+                >
+                  <SelectTrigger id="item-category">
+                    <SelectValue placeholder="Select Category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories.map((cat) => (
+                      <SelectItem key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {fieldErrors.categoryId && (
+                  <p className="text-xs text-destructive">{fieldErrors.categoryId[0]}</p>
+                )}
+              </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="item-category">
-                Category <span className="text-destructive">*</span>
-              </Label>
-              <Select
-                value={formData.categoryId}
-                onValueChange={(val) => {
-                  if (val) updateField('categoryId', val);
-                }}
-                disabled={isPending || categories.length === 0}
-              >
-                <SelectTrigger id="item-category">
-                  <SelectValue placeholder="Select Category" />
-                </SelectTrigger>
-                <SelectContent>
-                  {categories.map((cat) => (
-                    <SelectItem key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {fieldErrors.categoryId && (
-                <p className="text-xs text-destructive">{fieldErrors.categoryId[0]}</p>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="item-price">
-                  Base Price ($) <span className="text-destructive">*</span>
+                  Base Price (₹) <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="item-price"
                   type="number"
-                  step="0.01"
-                  min="0.01"
-                  placeholder="9.99"
+                  step="1"
+                  min="1"
+                  placeholder="199"
                   value={formData.price || ''}
-                  onChange={(e) => updateField('price', parseFloat(e.target.value) || 0)}
+                  onChange={(e) => updateField('price', parseInt(e.target.value, 10) || 0)}
                   disabled={isPending}
                 />
                 {fieldErrors.price && (
@@ -223,7 +317,7 @@ export function MenuItemDialog({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="item-prep">Preparation Time (mins)</Label>
+                <Label htmlFor="item-prep">Prep Time (mins)</Label>
                 <Input
                   id="item-prep"
                   type="number"
@@ -231,31 +325,266 @@ export function MenuItemDialog({
                   max="720"
                   value={formData.preparationTimeMinutes}
                   onChange={(e) =>
-                    updateField('preparationTimeMinutes', parseInt(e.target.value) || 0)
+                    updateField('preparationTimeMinutes', parseInt(e.target.value, 10) || 0)
                   }
                   disabled={isPending}
                 />
-                {fieldErrors.preparationTimeMinutes && (
-                  <p className="text-xs text-destructive">
-                    {fieldErrors.preparationTimeMinutes[0]}
-                  </p>
-                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="item-calories">Calories (kcal)</Label>
+                <Input
+                  id="item-calories"
+                  type="number"
+                  min="0"
+                  placeholder="e.g. 420"
+                  value={formData.calories ?? ''}
+                  onChange={(e) =>
+                    updateField(
+                      'calories',
+                      e.target.value === '' ? null : parseInt(e.target.value, 10) || 0
+                    )
+                  }
+                  disabled={isPending}
+                />
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="item-desc">Description</Label>
+                <Input
+                  id="item-desc"
+                  placeholder="Fresh crust, toppings, and flavor highlights"
+                  value={formData.description}
+                  onChange={(e) => updateField('description', e.target.value)}
+                  disabled={isPending}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="item-image">Image URL / Path</Label>
+                <Input
+                  id="item-image"
+                  placeholder="/images/menu/margherita-pizza.png"
+                  value={formData.imageUrl}
+                  onChange={(e) => updateField('imageUrl', e.target.value)}
+                  disabled={isPending}
+                />
+              </div>
+            </div>
+
+            {/* Dietary, Spice & Status */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-lg border border-border p-3 bg-muted/20">
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.isVeg}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    updateField('isVeg', checked);
+                    if (!checked) updateField('isJain', false);
+                  }}
+                />
+                Vegetarian (Veg)
+              </label>
+
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.isEgg}
+                  onChange={(e) => updateField('isEgg', e.target.checked)}
+                />
+                Contains Egg
+              </label>
+
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.isJain}
+                  disabled={!formData.isVeg}
+                  onChange={(e) => updateField('isJain', e.target.checked)}
+                />
+                Jain Option Available
+              </label>
+
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.isBestseller}
+                  onChange={(e) => updateField('isBestseller', e.target.checked)}
+                />
+                Bestseller (Homepage)
+              </label>
+
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.isAvailable}
+                  onChange={(e) => updateField('isAvailable', e.target.checked)}
+                />
+                In Stock Globally
+              </label>
+
+              <div className="space-y-1">
+                <Label htmlFor="item-spice" className="text-[11px]">
+                  Spice Level (0–3)
+                </Label>
+                <Select
+                  value={String(formData.spiceLevel)}
+                  onValueChange={(val) => updateField('spiceLevel', Number(val ?? 0))}
+                  disabled={isPending}
+                >
+                  <SelectTrigger id="item-spice" className="h-8 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="0">0 - None / Mildest</SelectItem>
+                    <SelectItem value="1">1 - Mild</SelectItem>
+                    <SelectItem value="2">2 - Medium</SelectItem>
+                    <SelectItem value="3">3 - Spicy Hot</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Allergens */}
             <div className="space-y-1.5">
-              <Label htmlFor="item-desc">Description</Label>
-              <Input
-                id="item-desc"
-                placeholder="Delicious description of ingredients, flavor, and texture"
-                value={formData.description}
-                onChange={(e) => updateField('description', e.target.value)}
-                disabled={isPending}
-              />
-              {fieldErrors.description && (
-                <p className="text-xs text-destructive">
-                  {fieldErrors.description[0]}
-                </p>
+              <Label className="text-xs font-semibold">Allergens</Label>
+              <div className="flex flex-wrap gap-2">
+                {MENU_ALLERGENS.map((allergen) => {
+                  const selected = formData.allergens.includes(allergen);
+                  return (
+                    <button
+                      key={allergen}
+                      type="button"
+                      onClick={() => toggleAllergen(allergen)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
+                        selected
+                          ? 'bg-primary text-primary-foreground border-primary'
+                          : 'bg-background text-muted-foreground border-border hover:bg-muted'
+                      }`}
+                    >
+                      {allergen}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Variants (Sizes) */}
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold">Variants (Sizes & Prices)</Label>
+                <Button type="button" variant="outline" size="sm" onClick={addVariantRow} className="h-7 text-xs gap-1">
+                  <Plus className="h-3 w-3" /> Add Variant
+                </Button>
+              </div>
+              {formData.variants.length === 0 ? (
+                <p className="text-[11px] text-muted-foreground">No variants configured; base price applies.</p>
+              ) : (
+                <div className="space-y-2">
+                  {formData.variants.map((v, idx) => (
+                    <div key={v.id} className="flex items-center gap-2">
+                      <Input
+                        placeholder="e.g. Medium"
+                        value={v.name}
+                        onChange={(e) => {
+                          const next = [...formData.variants];
+                          next[idx] = { ...next[idx], name: e.target.value };
+                          updateField('variants', next);
+                        }}
+                        className="h-8 text-xs"
+                      />
+                      <Input
+                        type="number"
+                        step="1"
+                        min="1"
+                        placeholder="₹ Price"
+                        value={v.price || ''}
+                        onChange={(e) => {
+                          const next = [...formData.variants];
+                          next[idx] = { ...next[idx], price: parseInt(e.target.value, 10) || 0 };
+                          updateField('variants', next);
+                        }}
+                        className="h-8 w-28 text-xs font-mono"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() =>
+                          updateField(
+                            'variants',
+                            formData.variants.filter((_, i) => i !== idx)
+                          )
+                        }
+                        className="h-8 w-8 text-destructive"
+                        aria-label="Remove variant"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Add-ons */}
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold">Optional Add-ons (Toppings / Dips)</Label>
+                <Button type="button" variant="outline" size="sm" onClick={addAddOnRow} className="h-7 text-xs gap-1">
+                  <Plus className="h-3 w-3" /> Add Add-on
+                </Button>
+              </div>
+              {formData.addOns.length === 0 ? (
+                <p className="text-[11px] text-muted-foreground">No add-ons configured.</p>
+              ) : (
+                <div className="space-y-2">
+                  {formData.addOns.map((addon, idx) => (
+                    <div key={addon.id} className="flex items-center gap-2">
+                      <Input
+                        placeholder="e.g. Extra Mozzarella"
+                        value={addon.name}
+                        onChange={(e) => {
+                          const next = [...formData.addOns];
+                          next[idx] = { ...next[idx], name: e.target.value };
+                          updateField('addOns', next);
+                        }}
+                        className="h-8 text-xs"
+                      />
+                      <Input
+                        type="number"
+                        step="1"
+                        min="0"
+                        placeholder="₹"
+                        value={addon.price}
+                        onChange={(e) => {
+                          const next = [...formData.addOns];
+                          next[idx] = { ...next[idx], price: parseInt(e.target.value, 10) || 0 };
+                          updateField('addOns', next);
+                        }}
+                        className="h-8 w-24 text-xs font-mono"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() =>
+                          updateField(
+                            'addOns',
+                            formData.addOns.filter((_, i) => i !== idx)
+                          )
+                        }
+                        className="h-8 w-8 text-destructive"
+                        aria-label="Remove add-on"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
 

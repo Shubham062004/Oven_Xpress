@@ -1,5 +1,6 @@
 import 'server-only';
 import { prisma } from '@/lib/db/prisma';
+import type { MenuItemVariant, MenuItemAddOn } from '@/lib/menu/types';
 import { getPublicBranchBySlug } from './branch-service';
 import {
   type PublicMenuItem,
@@ -12,6 +13,57 @@ import {
 
 export type { PublicMenuItem, PublicMenuCategory, BranchMenuData };
 export { NON_VEG_KEYWORDS, isItemVeg, getProductImage };
+
+function parseVariants(value: unknown): MenuItemVariant[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((v): v is Record<string, unknown> => Boolean(v && typeof v === 'object'))
+    .map((v, idx) => ({
+      id: typeof v.id === 'string' && v.id ? v.id : `var-${idx + 1}`,
+      name: typeof v.name === 'string' ? v.name : 'Regular',
+      price: Math.max(0, Math.round(Number(v.price ?? 0))),
+      isDefault: Boolean(v.isDefault),
+    }))
+    .filter((v) => v.name.length > 0 && v.price > 0);
+}
+
+function parseAddOns(value: unknown): MenuItemAddOn[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === 'object'))
+    .map((a, idx) => ({
+      id: typeof a.id === 'string' && a.id ? a.id : `addon-${idx + 1}`,
+      name: typeof a.name === 'string' ? a.name : '',
+      price: Math.max(0, Math.round(Number(a.price ?? 0))),
+      isVeg: a.isVeg === undefined ? true : Boolean(a.isVeg),
+    }))
+    .filter((a) => a.name.length > 0);
+}
+
+async function getPublishedItemRatings(menuItemIds: string[]) {
+  if (menuItemIds.length === 0) return new Map<string, { avg: number; count: number }>();
+
+  const aggs = await prisma.review.groupBy({
+    by: ['menuItemId'],
+    where: {
+      menuItemId: { in: menuItemIds },
+      status: 'PUBLISHED',
+    },
+    _avg: { rating: true },
+    _count: { id: true },
+  });
+
+  const map = new Map<string, { avg: number; count: number }>();
+  for (const row of aggs) {
+    if (row.menuItemId && row._avg.rating !== null) {
+      map.set(row.menuItemId, {
+        avg: Math.round(row._avg.rating * 10) / 10,
+        count: row._count.id,
+      });
+    }
+  }
+  return map;
+}
 
 export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMenuData | null> {
   const branch = await getPublicBranchBySlug(branchSlug);
@@ -31,6 +83,7 @@ export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMen
             { name: { contains: 'CB', mode: 'insensitive' } },
           ],
         },
+        orderBy: [{ isBestseller: 'desc' }, { name: 'asc' }],
         include: {
           branchAvailability: {
             where: { branchId: branch.id },
@@ -40,17 +93,22 @@ export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMen
     },
   });
 
+  const allItemIds = categories.flatMap((c) => c.items.map((i) => i.id));
+  const ratingMap = await getPublishedItemRatings(allItemIds);
+
   const formattedCategories: PublicMenuCategory[] = categories
     .map((category) => {
       const items: PublicMenuItem[] = category.items.map((item) => {
         const branchConfig = item.branchAvailability[0];
-        const isAvailable = branchConfig ? branchConfig.isAvailable : true;
-        const basePrice = Number(item.price);
-        const finalPrice = branchConfig?.price
-          ? Number(branchConfig.price)
-          : basePrice;
+        const branchAvailable = branchConfig ? branchConfig.isAvailable : true;
+        const isAvailable = Boolean(item.isAvailable && branchAvailable);
+        const basePrice = Math.round(Number(item.price));
+        const finalPrice =
+          branchConfig?.price !== null && branchConfig?.price !== undefined
+            ? Math.round(Number(branchConfig.price))
+            : basePrice;
 
-        const imageUrl = getProductImage(item.name, category.name, item.imageUrl);
+        const ratingInfo = ratingMap.get(item.id);
 
         return {
           id: item.id,
@@ -58,11 +116,22 @@ export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMen
           description: item.description,
           price: finalPrice,
           originalPrice: finalPrice !== basePrice ? basePrice : undefined,
-          imageUrl,
+          imageUrl: getProductImage(item.name, category.name, item.imageUrl),
           categoryId: category.id,
           categoryName: category.name,
           isAvailable,
           prepTimeMinutes: item.preparationTimeMinutes,
+          isVeg: item.isVeg,
+          isEgg: item.isEgg,
+          isJain: item.isJain,
+          spiceLevel: item.spiceLevel,
+          allergens: item.allergens ?? [],
+          calories: item.calories ?? null,
+          isBestseller: item.isBestseller,
+          variants: parseVariants(item.variants),
+          addOns: parseAddOns(item.addOns),
+          averageRating: ratingInfo ? ratingInfo.avg : null,
+          reviewCount: ratingInfo ? ratingInfo.count : 0,
         };
       });
 
@@ -87,15 +156,28 @@ export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMen
       openingTime: branch.openingTime,
       closingTime: branch.closingTime,
       phone: branch.phone,
+      deliveryEnabled: branch.deliveryEnabled,
+      pickupEnabled: branch.pickupEnabled,
+      deliveryFee: branch.deliveryFee,
+      freeDeliveryAbove: branch.freeDeliveryAbove,
+      minOrderValue: branch.minOrderValue,
+      serviceArea: branch.serviceArea,
+      estimatedPickupMinutes: branch.estimatedPickupMinutes,
+      estimatedDeliveryMinutes: branch.estimatedDeliveryMinutes,
     },
     categories: formattedCategories,
   };
 }
 
+/**
+ * Returns Popular Dishes for the homepage: strictly items where isBestseller = true (limit 6).
+ */
 export async function getFeaturedMenuHighlights(): Promise<PublicMenuItem[]> {
   const items = await prisma.menuItem.findMany({
     where: {
       status: 'ACTIVE',
+      isAvailable: true,
+      isBestseller: true,
       NOT: [
         { name: { contains: 'E2E', mode: 'insensitive' } },
         { name: { contains: 'Test', mode: 'insensitive' } },
@@ -108,23 +190,35 @@ export async function getFeaturedMenuHighlights(): Promise<PublicMenuItem[]> {
         select: { name: true },
       },
     },
-    orderBy: { createdAt: 'asc' },
+    orderBy: [{ price: 'asc' }, { name: 'asc' }],
     take: 6,
   });
 
-  return items.map((item) => {
-    const imageUrl = getProductImage(item.name, item.category.name, item.imageUrl);
+  const ratingMap = await getPublishedItemRatings(items.map((i) => i.id));
 
+  return items.map((item) => {
+    const ratingInfo = ratingMap.get(item.id);
     return {
       id: item.id,
       name: item.name,
       description: item.description,
-      price: Number(item.price),
-      imageUrl,
+      price: Math.round(Number(item.price)),
+      imageUrl: getProductImage(item.name, item.category.name, item.imageUrl),
       categoryId: item.categoryId,
       categoryName: item.category.name,
-      isAvailable: true,
+      isAvailable: item.isAvailable,
       prepTimeMinutes: item.preparationTimeMinutes,
+      isVeg: item.isVeg,
+      isEgg: item.isEgg,
+      isJain: item.isJain,
+      spiceLevel: item.spiceLevel,
+      allergens: item.allergens ?? [],
+      calories: item.calories ?? null,
+      isBestseller: item.isBestseller,
+      variants: parseVariants(item.variants),
+      addOns: parseAddOns(item.addOns),
+      averageRating: ratingInfo ? ratingInfo.avg : null,
+      reviewCount: ratingInfo ? ratingInfo.count : 0,
     };
   });
 }

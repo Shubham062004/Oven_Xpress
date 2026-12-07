@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ShoppingBag, ArrowRight } from 'lucide-react';
 import { useCart } from '@/context/cart-context';
+import { formatCurrency } from '@/lib/utils/currency';
 
 export function FloatingCartBar() {
   const { itemCount, subtotal, branch } = useCart();
@@ -39,7 +40,7 @@ export function FloatingCartBar() {
                 {itemCount} {itemCount === 1 ? 'item' : 'items'} in cart
               </div>
               <div className="text-sm font-extrabold flex items-center gap-1.5">
-                <span>₹{subtotal.toFixed(2)}</span>
+                <span>{formatCurrency(subtotal)}</span>
                 {branch && (
                   <span className="text-[11px] font-normal opacity-80 border-l border-white/30 pl-1.5">
                     {branch.name}

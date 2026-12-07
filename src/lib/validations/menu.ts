@@ -103,6 +103,38 @@ export type UpdateIngredientInput = z.infer<typeof updateIngredientSchema>;
 
 // ─── Menu Item Validation ───────────────────────────────────────────────────
 
+export const MENU_ALLERGENS = [
+  'Gluten',
+  'Dairy',
+  'Eggs',
+  'Nuts',
+  'Soy',
+  'Sesame',
+  'Mustard',
+] as const;
+
+export const menuItemVariantSchema = z.object({
+  id: z.string().trim().min(1).max(40),
+  name: z.string().trim().min(1, 'Variant name required').max(50),
+  price: z.coerce
+    .number({ message: 'Variant price must be a whole rupee integer' })
+    .int({ message: 'Variant price must be whole rupees' })
+    .positive({ message: 'Variant price must be greater than zero' })
+    .max(99999),
+  isDefault: z.boolean().optional().default(false),
+});
+
+export const menuItemAddOnSchema = z.object({
+  id: z.string().trim().min(1).max(40),
+  name: z.string().trim().min(1, 'Add-on name required').max(60),
+  price: z.coerce
+    .number({ message: 'Add-on price must be a whole rupee integer' })
+    .int({ message: 'Add-on price must be whole rupees' })
+    .min(0, { message: 'Add-on price cannot be negative' })
+    .max(9999),
+  isVeg: z.boolean().default(true),
+});
+
 export const createMenuItemSchema = z.object({
   name: z
     .string()
@@ -120,21 +152,43 @@ export const createMenuItemSchema = z.object({
     .trim()
     .min(1, { message: 'Please select a category' }),
   price: z.coerce
-    .number({ message: 'Price must be a valid number' })
+    .number({ message: 'Price must be a valid whole-rupee integer' })
+    .int({ message: 'Price must be stored in whole rupees' })
     .positive({ message: 'Price must be greater than zero' })
-    .max(99999.99, { message: 'Price must not exceed 99,999.99' }),
+    .max(99999, { message: 'Price must not exceed ₹99,999' }),
   preparationTimeMinutes: z.coerce
     .number({ message: 'Preparation time must be a number' })
     .int({ message: 'Preparation time must be whole minutes' })
     .min(0, { message: 'Preparation time cannot be negative' })
     .max(720, { message: 'Preparation time cannot exceed 12 hours (720 mins)' })
-    .default(0),
+    .default(15),
   imageUrl: z
     .string()
     .trim()
     .max(500, { message: 'Image URL must not exceed 500 characters' })
     .optional()
     .or(z.literal('')),
+  isVeg: z.boolean().default(true),
+  isEgg: z.boolean().default(false),
+  isJain: z.boolean().default(false),
+  spiceLevel: z.coerce
+    .number()
+    .int()
+    .min(0, { message: 'Spice level must be between 0 and 3' })
+    .max(3, { message: 'Spice level must be between 0 and 3' })
+    .default(0),
+  allergens: z.array(z.string().trim().min(1).max(40)).default([]),
+  calories: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(5000)
+    .nullable()
+    .optional(),
+  isBestseller: z.boolean().default(false),
+  isAvailable: z.boolean().default(true),
+  variants: z.array(menuItemVariantSchema).optional().default([]),
+  addOns: z.array(menuItemAddOnSchema).optional().default([]),
   status: z.enum(['ACTIVE', 'INACTIVE'], {
     message: 'Status must be ACTIVE or INACTIVE',
   }).default('ACTIVE'),
@@ -151,9 +205,10 @@ export const updateBranchMenuItemSchema = z.object({
   branchId: z.string().trim().min(1, { message: 'Branch ID is required' }),
   menuItemId: z.string().trim().min(1, { message: 'Menu Item ID is required' }),
   price: z.coerce
-    .number({ message: 'Price must be a valid number' })
+    .number({ message: 'Price must be a valid whole-rupee integer' })
+    .int({ message: 'Branch price must be whole rupees' })
     .positive({ message: 'Branch price must be greater than zero' })
-    .max(99999.99, { message: 'Branch price must not exceed 99,999.99' })
+    .max(99999, { message: 'Branch price must not exceed ₹99,999' })
     .nullable()
     .optional(),
   isAvailable: z.boolean(),
@@ -165,9 +220,10 @@ export const bulkBranchAvailabilitySchema = z.object({
     z.object({
       branchId: z.string().trim().min(1, { message: 'Branch ID is required' }),
       price: z.coerce
-        .number({ message: 'Price must be a valid number' })
+        .number({ message: 'Price must be a valid whole-rupee integer' })
+        .int({ message: 'Branch price must be whole rupees' })
         .positive({ message: 'Branch price must be greater than zero' })
-        .max(99999.99, { message: 'Branch price must not exceed 99,999.99' })
+        .max(99999, { message: 'Branch price must not exceed ₹99,999' })
         .nullable()
         .optional(),
       isAvailable: z.boolean(),
