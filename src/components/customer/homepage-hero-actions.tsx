@@ -26,11 +26,18 @@ export function HomepageHeroActions({ defaultBranchSlug }: HomepageHeroActionsPr
   };
 
   const handleExploreMenu = () => {
+    const categoriesEl = document.getElementById('categories');
+    if (categoriesEl) {
+      categoriesEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    const branchesEl = document.getElementById('branches');
+    if (branchesEl) {
+      branchesEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     if (targetSlug) {
       router.push(`/b/${targetSlug}/menu`);
-    } else {
-      const el = document.getElementById('branches');
-      el?.scrollIntoView({ behavior: 'smooth' });
     }
   };
 

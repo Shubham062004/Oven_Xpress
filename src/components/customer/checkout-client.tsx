@@ -17,9 +17,15 @@ import {
   Briefcase,
   PackageCheck,
   QrCode,
+  Clock,
 } from 'lucide-react';
 import { useCart } from '@/context/cart-context';
 import { formatCurrency } from '@/lib/utils/currency';
+import {
+  formatTime12Hour,
+  getNextOpeningIsoIST,
+  isBranchCurrentlyOpen,
+} from '@/lib/customer/branch-utils';
 import { createCustomerOrderAction } from '@/lib/customer/order-actions';
 import {
   initiateRazorpayOrderAction,
@@ -99,6 +105,30 @@ export function CheckoutClient({
   );
   const [customAddress, setCustomAddress] = useState(initialAddress);
   const [deliveryNotes, setDeliveryNotes] = useState('');
+  const isBranchOpenNow = branch
+    ? branch.isOpenNow ?? isBranchCurrentlyOpen(branch.openingTime ?? '11:00', branch.closingTime ?? '23:00')
+    : true;
+  const [scheduleEnabled, setScheduleEnabled] = useState(!isBranchOpenNow);
+  const [scheduleSlotOptions] = useState(() => [
+    {
+      key: 'next_open',
+      label: `Next Opening (${formatTime12Hour(branch?.openingTime)} IST)`,
+      value: getNextOpeningIsoIST(branch?.openingTime),
+    },
+    {
+      key: 'in_45',
+      label: 'In 45 mins',
+      value: new Date(Date.now() + 45 * 60_000).toISOString(),
+    },
+    {
+      key: 'in_90',
+      label: 'In 90 mins',
+      value: new Date(Date.now() + 90 * 60_000).toISOString(),
+    },
+  ]);
+  const [scheduledSlot, setScheduledSlot] = useState<string>(
+    () => scheduleSlotOptions[0].value
+  );
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'UPI_QR' | 'UPI' | 'ONLINE' | 'CARD'>('UPI_QR');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittingLabel, setSubmittingLabel] = useState<string>('Placing Your Order...');
@@ -282,6 +312,7 @@ export function CheckoutClient({
       variantName: i.variantName,
       addOnIds: i.addOns?.map((a) => a.id),
     }));
+    const scheduledForIso = scheduleEnabled || !isBranchOpenNow ? scheduledSlot : undefined;
 
     // ==========================================
     // 1. CASH ON DELIVERY FLOW
@@ -301,6 +332,7 @@ export function CheckoutClient({
           couponCode: appliedCoupon?.code,
           couponInstruction: appliedCoupon?.instruction,
           paymentMethod: 'CASH',
+          scheduledFor: scheduledForIso,
         });
 
         if (result.success && result.orderNumber) {
@@ -342,6 +374,7 @@ export function CheckoutClient({
           couponCode: appliedCoupon?.code,
           couponInstruction: appliedCoupon?.instruction,
           paymentMethod: 'UPI',
+          scheduledFor: scheduledForIso,
         });
 
         if (!initResult.success || !initResult.razorpayOrderId || !initResult.orderId) {
@@ -401,6 +434,7 @@ export function CheckoutClient({
         couponCode: appliedCoupon?.code,
         couponInstruction: appliedCoupon?.instruction,
         paymentMethod: paymentMethod === 'ONLINE' ? 'ONLINE' : 'UPI',
+        scheduledFor: scheduledForIso,
       });
 
       if (!initResult.success || !initResult.razorpayOrderId || !initResult.orderId) {
@@ -695,6 +729,62 @@ export function CheckoutClient({
               </div>
             </div>
           )}
+
+          {/* Kitchen Hours / Scheduled Order Slot */}
+          <div className="bg-card rounded-2xl border border-border/70 p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-bold text-sm text-foreground">
+                <Clock className="size-4 text-primary" />
+                <span>Preparation Timing</span>
+              </div>
+              {!isBranchOpenNow ? (
+                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400">
+                  CLOSED • SCHEDULED ONLY
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setScheduleEnabled((v) => !v)}
+                  className="text-xs font-bold text-primary hover:underline cursor-pointer"
+                >
+                  {scheduleEnabled ? 'Switch to ASAP' : 'Schedule for later?'}
+                </button>
+              )}
+            </div>
+
+            {!isBranchOpenNow || scheduleEnabled ? (
+              <div className="space-y-2 text-xs">
+                <p className="text-muted-foreground">
+                  {!isBranchOpenNow
+                    ? `${branch?.name || 'This kitchen'} is currently closed (opens at ${formatTime12Hour(branch?.openingTime)} IST). Choose your scheduled preparation slot:`
+                    : 'Choose when you would like our kitchen to start preparing your order:'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {(isBranchOpenNow
+                    ? scheduleSlotOptions
+                    : scheduleSlotOptions.slice(0, 1)
+                  ).map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setScheduledSlot(opt.value)}
+                      className={`px-3 py-1.5 rounded-xl border font-semibold transition-all cursor-pointer ${
+                        scheduledSlot === opt.value
+                          ? 'bg-primary text-primary-foreground border-primary'
+                          : 'bg-muted/40 border-border text-foreground hover:bg-muted'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Prepared immediately upon confirmation (~{orderType === 'DELIVERY' ? branch?.estimatedDeliveryMinutes ?? 30 : branch?.estimatedPickupMinutes ?? 15} mins).
+              </p>
+            )}
+          </div>
 
           {/* Payment Method Selector */}
           <div className="bg-card rounded-2xl border border-border/70 p-4 sm:p-5 space-y-4">

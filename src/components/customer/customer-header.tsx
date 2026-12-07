@@ -56,6 +56,9 @@ export function CustomerHeader({ branches, user }: CustomerHeaderProps) {
         serviceArea: branches[0].serviceArea,
         estimatedPickupMinutes: branches[0].estimatedPickupMinutes,
         estimatedDeliveryMinutes: branches[0].estimatedDeliveryMinutes,
+        openingTime: branches[0].openingTime,
+        closingTime: branches[0].closingTime,
+        isOpenNow: branches[0].isOpenNow,
       }
     : null;
   const activeBranch = branch || fallbackBranch;

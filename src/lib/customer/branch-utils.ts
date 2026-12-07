@@ -80,3 +80,27 @@ export function toTelHref(rawPhone: string | null | undefined): string {
   const formatted = formatIndianPhone(rawPhone);
   return `tel:${formatted.replace(/[^+\d]/g, '')}`;
 }
+
+/**
+ * Returns an ISO timestamp string representing the next branch opening time in IST (+05:30).
+ */
+export function getNextOpeningIsoIST(
+  openingTime: string | null | undefined,
+  referenceDate: Date = new Date()
+): string {
+  const [openH = 11, openM = 0] = (openingTime || '11:00').split(':').map(Number);
+  const istNow = new Date(
+    referenceDate.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })
+  );
+  const year = istNow.getFullYear();
+  const month = String(istNow.getMonth() + 1).padStart(2, '0');
+  const day = String(istNow.getDate()).padStart(2, '0');
+
+  const candidate = new Date(
+    `${year}-${month}-${day}T${String(openH).padStart(2, '0')}:${String(openM).padStart(2, '0')}:00+05:30`
+  );
+  if (candidate.getTime() <= referenceDate.getTime()) {
+    candidate.setDate(candidate.getDate() + 1);
+  }
+  return candidate.toISOString();
+}

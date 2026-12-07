@@ -16,6 +16,7 @@ const SESSION_COOKIE_NAME = 'ox_session';
 // Paths that unauthenticated users can access (auth forms and OAuth endpoints)
 const PUBLIC_PATHS = [
   '/login',
+  '/staff/login',
   '/unauthorized',
   '/forgot-password',
   '/reset-password',
@@ -31,6 +32,16 @@ const CUSTOMER_PUBLIC_PATHS = [
   '/track',
   '/report-bug',
   '/account/wishlist',
+  '/privacy',
+  '/terms',
+  '/food-safety',
+  '/refund-policy',
+  '/about',
+  '/contact',
+  '/faq',
+  '/sitemap.xml',
+  '/robots.txt',
+  '/api/storefront',
   '/api/bug-reports',
   '/api/realtime',
   '/api/auth',
@@ -350,7 +361,7 @@ export function middleware(request: NextRequest) {
     }
 
     // 8. Prevent redirect loops: if visiting login page with reason or reset, clear stale cookie and render login
-    if (pathname === '/login') {
+    if (pathname === '/login' || pathname === '/staff/login') {
       const reason = request.nextUrl.searchParams.get('reason');
       const isReset = request.nextUrl.searchParams.has('reset');
 
@@ -423,8 +434,8 @@ export function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL(target, request.nextUrl.origin));
     }
 
-    // D. Block CUSTOMER role from accessing ERP routes
-    if (sessionCookie && isCustomerRole) {
+    // D. Block CUSTOMER role from accessing ERP routes (except /staff/login)
+    if (sessionCookie && isCustomerRole && pathname !== '/staff/login') {
       const rolePageMatch = pathname.match(/^\/(owner|manager|staff)(?:\/(.*))?$/);
       if (rolePageMatch) {
         // Customer trying to access an ERP dashboard — send to homepage
