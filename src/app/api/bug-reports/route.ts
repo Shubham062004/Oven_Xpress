@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth/guards';
 import { ROLES } from '@/lib/permissions/definitions';
 import { createBugReport, getBugReportsForOwner } from '@/lib/bug-reports/service';
+import { HONEYPOT_FIELD_NAME } from '@/lib/security/constants';
 import type { BugReportCategory } from '@prisma/client';
 
 export async function POST(request: NextRequest) {
@@ -28,6 +29,10 @@ export async function POST(request: NextRequest) {
 
     if (contentType.includes('multipart/form-data')) {
       const formData = await request.formData();
+      const honeypotVal = formData.get(HONEYPOT_FIELD_NAME) || formData.get('website');
+      if (typeof honeypotVal === 'string' && honeypotVal.trim().length > 0) {
+        return NextResponse.json({ success: false, error: 'Invalid submission.' }, { status: 400 });
+      }
       title = (formData.get('title') as string) || '';
       description = (formData.get('description') as string) || '';
       category = (formData.get('category') as BugReportCategory) || 'OTHER';
@@ -48,6 +53,10 @@ export async function POST(request: NextRequest) {
       screenshotFile = formData.get('screenshot') as File | null;
     } else {
       const body = await request.json();
+      const honeypotVal = body[HONEYPOT_FIELD_NAME] || body.website;
+      if (typeof honeypotVal === 'string' && honeypotVal.trim().length > 0) {
+        return NextResponse.json({ success: false, error: 'Invalid submission.' }, { status: 400 });
+      }
       title = body.title || '';
       description = body.description || '';
       category = body.category || 'OTHER';
@@ -87,10 +96,10 @@ export async function POST(request: NextRequest) {
       },
       { status: 201 }
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error('API /api/bug-reports POST error:', error);
     return NextResponse.json(
-      { success: false, error: error?.message || 'Internal Server Error' },
+      { success: false, error: 'Unable to submit bug report right now. Please try again later.' },
       { status: 500 }
     );
   }
@@ -130,10 +139,10 @@ export async function GET(request: NextRequest) {
     });
 
     return NextResponse.json({ success: true, data }, { status: 200 });
-  } catch (error: any) {
+  } catch (error) {
     console.error('API /api/bug-reports GET error:', error);
     return NextResponse.json(
-      { success: false, error: error?.message || 'Internal Server Error' },
+      { success: false, error: 'Failed to retrieve bug reports.' },
       { status: 500 }
     );
   }

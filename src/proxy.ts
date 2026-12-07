@@ -106,6 +106,7 @@ const ROLE_ALLOWED_SUBPATHS: Record<string, string[]> = {
     'sales',
     'bug-reports',
     'reports',
+    'settings',
     'notifications',
     'profile',
     'coupons',
@@ -393,9 +394,8 @@ export async function proxy(request: NextRequest) {
       const targetApiRole = roleApiMatch[1];
       const isRoleAllowed =
         userRole === 'owner' ||
-        userRole === targetApiRole ||
-        (targetApiRole === 'staff' && (userRole === 'manager' || userRole === 'owner')) ||
-        (targetApiRole === 'manager' && userRole === 'owner');
+        (userRole === 'manager' && (targetApiRole === 'manager' || targetApiRole === 'staff')) ||
+        (userRole === 'staff' && targetApiRole === 'staff');
 
       if (!isRoleAllowed) {
         return NextResponse.json(

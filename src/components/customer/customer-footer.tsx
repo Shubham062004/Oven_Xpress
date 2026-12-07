@@ -3,9 +3,13 @@
 import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Heart, MapPin } from 'lucide-react';
+import { Heart, MapPin, Phone, Mail, ShieldCheck } from 'lucide-react';
 import { useCart } from '@/context/cart-context';
-import { DEFAULT_BRANCH_SLUG } from '@/lib/customer/branch-utils';
+import {
+  DEFAULT_BRANCH_SLUG,
+  formatIndianPhone,
+  toTelHref,
+} from '@/lib/customer/branch-utils';
 import type { PublicBranch } from '@/lib/customer/branch-service';
 
 export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] }) {
@@ -32,6 +36,25 @@ export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] })
           <p className="text-muted-foreground leading-relaxed">
             Artisanal pizzas, stuffed garlic breads, crispy burgers, and campus combos fresh from Food Square, LPU Phagwara.
           </p>
+          <div className="space-y-1 text-[11px] text-muted-foreground">
+            <div className="flex items-start gap-1.5">
+              <MapPin className="size-3.5 text-primary shrink-0 mt-0.5" />
+              <span>Food Square, Block 14 Food Court, LPU Phagwara, Punjab 144411</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Phone className="size-3.5 text-primary shrink-0" />
+              <a
+                href={toTelHref('+91 80054 97014')}
+                className="font-semibold text-foreground hover:text-primary hover:underline"
+              >
+                {formatIndianPhone('+91 80054 97014')}
+              </a>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Mail className="size-3.5 text-primary shrink-0" />
+              <span>[SUPPORT_EMAIL]</span>
+            </div>
+          </div>
           <p className="text-muted-foreground/80 flex items-center gap-1.5 text-[11px]">
             <span>Made with</span>
             <Heart className="size-3.5 text-rose-500 fill-rose-500 shrink-0" aria-hidden="true" />
@@ -136,8 +159,14 @@ export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] })
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto border-t border-border/40 mt-8 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-muted-foreground">
-        <span>&copy; {new Date().getFullYear()} [LEGAL BUSINESS NAME] • Oven Xpress. All rights reserved.</span>
+      <div className="max-w-7xl mx-auto border-t border-border/40 mt-8 pt-6 flex flex-col lg:flex-row items-center justify-between gap-4 text-[11px] text-muted-foreground">
+        <div className="flex flex-col sm:flex-row items-center gap-2 text-center sm:text-left">
+          <span>&copy; {new Date().getFullYear()} [LEGAL BUSINESS NAME] • Oven Xpress.</span>
+          <span className="inline-flex items-center gap-1 font-medium text-foreground/80">
+            <ShieldCheck className="size-3.5 text-emerald-600" />
+            FSSAI Lic. No.: [FSSAI_NO] • GSTIN: [GSTIN]
+          </span>
+        </div>
         <div className="flex flex-wrap items-center justify-center gap-3">
           <Link href="/privacy" className="hover:text-foreground transition-colors">
             Privacy Policy
@@ -145,6 +174,10 @@ export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] })
           <span aria-hidden="true">•</span>
           <Link href="/terms" className="hover:text-foreground transition-colors">
             Terms of Service
+          </Link>
+          <span aria-hidden="true">•</span>
+          <Link href="/refund-policy" className="hover:text-foreground transition-colors">
+            Refund Policy
           </Link>
           <span aria-hidden="true">•</span>
           <Link href="/food-safety" className="hover:text-foreground transition-colors">

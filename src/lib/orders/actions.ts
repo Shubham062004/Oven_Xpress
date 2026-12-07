@@ -6,6 +6,7 @@ import { invalidateDashboardCaches } from '@/lib/cache/cache-service';
 import { requirePermission, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { publishOrderCreated, publishOrderStatusChanged } from '@/lib/realtime/event-bus';
+import { isValidOrderStatusTransition } from '@/lib/orders/transitions';
 import type { ActionResult } from '@/lib/auth/types';
 import {
   createOrderSchema,
@@ -98,25 +99,6 @@ async function generateOrderNumber(
   }
 
   return `${prefix}${nextSequence.toString().padStart(6, '0')}`;
-}
-
-/**
- * Centralized state transition validation.
- */
-const VALID_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  [OrderStatus.PENDING]: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
-  [OrderStatus.CONFIRMED]: [OrderStatus.PREPARING, OrderStatus.CANCELLED],
-  [OrderStatus.PREPARING]: [OrderStatus.READY, OrderStatus.CANCELLED],
-  [OrderStatus.READY]: [OrderStatus.COMPLETED, OrderStatus.CANCELLED],
-  [OrderStatus.COMPLETED]: [OrderStatus.REFUNDED],
-  [OrderStatus.CANCELLED]: [],
-  [OrderStatus.REFUNDED]: [],
-};
-
-function isValidStatusTransition(current: OrderStatus, next: OrderStatus): boolean {
-  if (current === next) return true;
-  const allowed = VALID_TRANSITIONS[current];
-  return !!allowed && allowed.includes(next);
 }
 
 /**
@@ -1106,7 +1088,7 @@ export async function updateOrderStatus(
     }
 
     // Validate state machine transition
-    if (!isValidStatusTransition(order.status, newStatus)) {
+    if (!isValidOrderStatusTransition(order.status, newStatus)) {
       return {
         success: false,
         error: `Invalid status transition from ${order.status} to ${newStatus}.`,

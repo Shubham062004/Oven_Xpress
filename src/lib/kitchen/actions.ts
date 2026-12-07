@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db/prisma';
 import { requirePermission, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { publishKitchenStatusChanged, publishOrderStatusChanged } from '@/lib/realtime/event-bus';
+import { createNotification } from '@/lib/notifications/notification-service';
 import type { ActionResult } from '@/lib/auth/types';
 import type {
   KitchenBoardData,
@@ -19,6 +20,8 @@ import {
   TableStatus,
   StockTransactionType,
   IngredientUnit,
+  NotificationSeverity,
+  NotificationType,
   Prisma,
 } from '@prisma/client';
 import {
@@ -558,6 +561,12 @@ export async function markOrderReady(
         branchId: true,
         status: true,
         orderNumber: true,
+        orderType: true,
+        customer: {
+          select: {
+            userId: true,
+          },
+        },
       },
     });
 
@@ -620,8 +629,27 @@ export async function markOrderReady(
         branchId: order.branchId,
         fromStatus: OrderStatus.PREPARING,
         toStatus: OrderStatus.READY,
+        orderType: order.orderType,
         updatedAt: new Date().toISOString(),
       });
+
+      if (order.customer?.userId) {
+        await createNotification({
+          recipientUserId: order.customer.userId,
+          branchId: order.branchId,
+          type: NotificationType.ORDER_READY,
+          severity: NotificationSeverity.INFO,
+          title: `Order ${order.orderNumber} is Ready!`,
+          message:
+            order.orderType === OrderType.DELIVERY
+              ? 'Your meal is packed and out for hostel/campus delivery.'
+              : 'Your meal is packed and ready at the Xpress Pickup counter.',
+          entityType: 'ORDER',
+          entityId: order.id,
+          actionUrl: `/track/${order.orderNumber}`,
+          dedupeKey: `order-ready:${order.id}`,
+        });
+      }
     } catch (realtimeErr) {
       console.error('[Realtime] Failed to emit kitchen ready event:', realtimeErr);
     }
@@ -740,5 +768,97 @@ export async function completeKitchenOrder(
     if (isRedirectError(error)) throw error;
     console.error('Failed to complete kitchen order:', error);
     return { success: false, error: 'Failed to complete kitchen order' };
+  }
+}
+
+export interface KitchenStockItem {
+  id: string;
+  name: string;
+  categoryName: string;
+  isAvailable: boolean;
+}
+
+/**
+ * Fetches menu items and their branch availability for quick 86/out-of-stock toggles in KDS.
+ */
+export async function getKitchenBranchStock(
+  branchId: string
+): Promise<ActionResult<KitchenStockItem[]>> {
+  try {
+    const user = await requirePermission(PERMISSIONS.KITCHEN_READ);
+    const scope = await getAuthorizedBranchScope(user);
+
+    if (!isBranchAuthorized(scope, branchId)) {
+      return { success: false, error: 'Unauthorized branch access' };
+    }
+
+    const items = await prisma.menuItem.findMany({
+      where: { status: 'ACTIVE' },
+      orderBy: [{ category: { sortOrder: 'asc' } }, { name: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        isAvailable: true,
+        category: { select: { name: true } },
+        branchAvailability: {
+          where: { branchId },
+          select: { isAvailable: true },
+        },
+      },
+    });
+
+    return {
+      success: true,
+      data: items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        categoryName: item.category.name,
+        isAvailable:
+          item.branchAvailability[0]?.isAvailable ?? item.isAvailable ?? true,
+      })),
+    };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    return { success: false, error: 'Failed to load branch stock list' };
+  }
+}
+
+/**
+ * Toggles a menu item in/out of stock at a branch directly from the Kitchen Display.
+ */
+export async function toggleKitchenMenuItemStock(
+  branchId: string,
+  menuItemId: string,
+  isAvailable: boolean
+): Promise<ActionResult> {
+  try {
+    const user = await requirePermission(PERMISSIONS.KITCHEN_START);
+    const scope = await getAuthorizedBranchScope(user);
+
+    if (!isBranchAuthorized(scope, branchId)) {
+      return { success: false, error: 'Unauthorized branch access' };
+    }
+
+    await prisma.branchMenuItem.upsert({
+      where: { branchId_menuItemId: { branchId, menuItemId } },
+      create: { branchId, menuItemId, isAvailable },
+      update: { isAvailable },
+    });
+
+    const branch = await prisma.branch.findUnique({
+      where: { id: branchId },
+      select: { slug: true },
+    });
+
+    revalidatePath('/kitchen');
+    if (branch?.slug) {
+      revalidatePath(`/b/${branch.slug}/menu`);
+    }
+    revalidatePath('/');
+
+    return { success: true };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    return { success: false, error: 'Failed to update stock status' };
   }
 }

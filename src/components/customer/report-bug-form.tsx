@@ -29,6 +29,7 @@ import {
   type BugReportCategory,
 } from '@/lib/validations/bug-reports';
 import { submitBugReportAction } from '@/lib/bug-reports/actions';
+import { HONEYPOT_FIELD_NAME } from '@/lib/security/constants';
 
 interface ReportBugFormProps {
   initialUser?: {
@@ -45,7 +46,9 @@ export function ReportBugForm({ initialUser }: ReportBugFormProps) {
   const [reporterName, setReporterName] = useState(initialUser?.name || '');
   const [reporterEmail, setReporterEmail] = useState(initialUser?.email || '');
   const [reporterPhone, setReporterPhone] = useState(initialUser?.phone || '');
+  const [honeypotWebsite, setHoneypotWebsite] = useState('');
   const [pageUrl, setPageUrl] = useState('');
+  const [honeypot, setHoneypot] = useState('');
   const [deviceInfo, setDeviceInfo] = useState<Record<string, unknown>>({});
 
   // File upload state
@@ -141,6 +144,7 @@ export function ReportBugForm({ initialUser }: ReportBugFormProps) {
 
     try {
       const formData = new FormData();
+      formData.set(HONEYPOT_FIELD_NAME, honeypot);
       formData.set('title', title.trim());
       formData.set('category', category);
       formData.set('description', description.trim());
@@ -148,6 +152,7 @@ export function ReportBugForm({ initialUser }: ReportBugFormProps) {
       if (reporterName.trim()) formData.set('reporterName', reporterName.trim());
       if (reporterEmail.trim()) formData.set('reporterEmail', reporterEmail.trim());
       if (reporterPhone.trim()) formData.set('reporterPhone', reporterPhone.trim());
+      if (honeypotWebsite) formData.set('website', honeypotWebsite);
       if (pageUrl.trim()) formData.set('pageUrl', pageUrl.trim());
 
       if (deviceInfo && Object.keys(deviceInfo).length > 0) {
@@ -269,6 +274,17 @@ export function ReportBugForm({ initialUser }: ReportBugFormProps) {
       onSubmit={handleSubmit}
       className="bg-card border border-border/70 rounded-3xl p-5 sm:p-8 shadow-lg max-w-2xl mx-auto space-y-6"
     >
+      {/* Hidden anti-spam honeypot trap */}
+      <input
+        type="text"
+        name="website"
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+        value={honeypotWebsite}
+        onChange={(e) => setHoneypotWebsite(e.target.value)}
+        className="sr-only"
+      />
       {/* Header */}
       <div className="space-y-1.5 pb-2 border-b border-border/40">
         <div className="flex items-center gap-2 text-primary font-semibold text-xs tracking-wider uppercase">
@@ -489,6 +505,18 @@ export function ReportBugForm({ initialUser }: ReportBugFormProps) {
           </div>
         </div>
       </div>
+
+      {/* Anti-bot honeypot field */}
+      <input
+        type="text"
+        name={HONEYPOT_FIELD_NAME}
+        value={honeypot}
+        onChange={(e) => setHoneypot(e.target.value)}
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+        className="sr-only"
+      />
 
       {/* Submit Button */}
       <div className="pt-2">

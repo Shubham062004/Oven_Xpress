@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { useState, useTransition, useRef } from 'react';
+import { Loader2, Plus, Trash2, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { createMenuItem, updateMenuItem } from '@/lib/menu/item-actions';
@@ -69,6 +69,8 @@ export function MenuItemDialog({
 }: MenuItemDialogProps) {
   const isEditing = !!item;
   const [isPending, startTransition] = useTransition();
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -363,14 +365,61 @@ export function MenuItemDialog({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="item-image">Image URL / Path</Label>
-                <Input
-                  id="item-image"
-                  placeholder="/images/menu/margherita-pizza.png"
-                  value={formData.imageUrl}
-                  onChange={(e) => updateField('imageUrl', e.target.value)}
-                  disabled={isPending}
-                />
+                <Label htmlFor="item-image">Dish Image URL or Upload</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="item-image"
+                    placeholder="/images/menu/margherita-pizza.png"
+                    value={formData.imageUrl}
+                    onChange={(e) => updateField('imageUrl', e.target.value)}
+                    disabled={isPending || isUploadingImage}
+                  />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setIsUploadingImage(true);
+                      try {
+                        const fd = new FormData();
+                        fd.append('file', file);
+                        const res = await fetch('/api/uploads/menu', {
+                          method: 'POST',
+                          body: fd,
+                        });
+                        const payload = await res.json();
+                        if (payload.success && payload.url) {
+                          updateField('imageUrl', payload.url);
+                          toast.success('Dish image uploaded.');
+                        } else {
+                          toast.error(payload.error || 'Image upload failed');
+                        }
+                      } catch {
+                        toast.error('Network error during upload.');
+                      } finally {
+                        setIsUploadingImage(false);
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isPending || isUploadingImage}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="shrink-0 gap-1.5"
+                  >
+                    {isUploadingImage ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <UploadCloud className="size-3.5" />
+                    )}
+                    <span>Upload</span>
+                  </Button>
+                </div>
               </div>
             </div>
 

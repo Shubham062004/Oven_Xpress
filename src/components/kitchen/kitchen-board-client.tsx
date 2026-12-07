@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useTransition } from 'react';
+import { useState, useEffect, useCallback, useTransition, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -22,6 +22,10 @@ import {
   Loader2,
   ShieldAlert,
   Info,
+  Volume2,
+  VolumeX,
+  SlidersHorizontal,
+  BellRing,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { OrderType } from '@prisma/client';
@@ -33,9 +37,12 @@ import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { logoutAction } from '@/lib/auth/actions';
 import {
   getKitchenOrders,
+  getKitchenBranchStock,
+  toggleKitchenMenuItemStock,
   startOrderPreparation,
   markOrderReady,
   completeKitchenOrder,
+  type KitchenStockItem,
 } from '@/lib/kitchen/actions';
 import type {
   KitchenBoardData,
@@ -110,6 +117,85 @@ export function KitchenBoardClient({
     shortages: InsufficientStockDetail[];
   } | null>(null);
 
+  // New Order Audio/Visual Alert, Detail Drawer & Out-of-Stock Quick Toggle
+  const [isSoundMuted, setIsSoundMuted] = useState<boolean>(false);
+  const [newOrderFlash, setNewOrderFlash] = useState<string | null>(null);
+  const [detailOrder, setDetailOrder] = useState<KitchenOrderCardData | null>(null);
+  const [stockModalOpen, setStockModalOpen] = useState<boolean>(false);
+  const [stockItems, setStockItems] = useState<KitchenStockItem[]>([]);
+  const [isLoadingStock, setIsLoadingStock] = useState<boolean>(false);
+  const prevNewCountRef = useRef<number>(initialData.stats.newOrdersCount);
+
+  const playNewOrderChime = useCallback(() => {
+    if (isSoundMuted || typeof window === 'undefined') return;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.12);
+      gain.gain.setValueAtTime(0.16, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.46);
+    } catch {
+      // Audio autoplay policy ignored safely
+    }
+  }, [isSoundMuted]);
+
+  const effectiveBranchId =
+    selectedBranch !== 'ALL' ? selectedBranch : userBranchId || branches[0]?.id || '';
+
+  const openStockDrawer = async () => {
+    if (!effectiveBranchId) {
+      toast.info('Select a specific branch to manage Sold Out items.');
+      return;
+    }
+    setStockModalOpen(true);
+    setIsLoadingStock(true);
+    try {
+      const res = await getKitchenBranchStock(effectiveBranchId);
+      if (res.success && res.data) {
+        setStockItems(res.data);
+      } else {
+        toast.error(res.error || 'Unable to load menu items');
+      }
+    } finally {
+      setIsLoadingStock(false);
+    }
+  };
+
+  const handleToggleStockItem = async (item: KitchenStockItem) => {
+    if (!effectiveBranchId) return;
+    const nextAvailable = !item.isAvailable;
+    setStockItems((prev) =>
+      prev.map((i) => (i.id === item.id ? { ...i, isAvailable: nextAvailable } : i))
+    );
+    const res = await toggleKitchenMenuItemStock(
+      effectiveBranchId,
+      item.id,
+      nextAvailable
+    );
+    if (res.success) {
+      toast.success(
+        `${item.name} marked ${nextAvailable ? 'In Stock' : 'Sold Out'}`
+      );
+    } else {
+      setStockItems((prev) =>
+        prev.map((i) => (i.id === item.id ? { ...i, isAvailable: item.isAvailable } : i))
+      );
+      toast.error(res.error || 'Failed to update stock');
+    }
+  };
+
   // Fullscreen state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
@@ -135,6 +221,12 @@ export function KitchenBoardClient({
       try {
         const res = await getKitchenOrders(branch, type);
         if (res.success && res.data) {
+          if (res.data.stats.newOrdersCount > prevNewCountRef.current) {
+            playNewOrderChime();
+            const latestOrder = res.data.newOrders[res.data.newOrders.length - 1];
+            setNewOrderFlash(latestOrder?.orderNumber || 'New Order');
+          }
+          prevNewCountRef.current = res.data.stats.newOrdersCount;
           setBoardData(res.data);
         } else {
           toast.error(res.error || 'Failed to update kitchen board');
@@ -146,14 +238,18 @@ export function KitchenBoardClient({
         setCountdown(15);
       }
     },
-    [selectedBranch, orderTypeFilter]
+    [selectedBranch, orderTypeFilter, playNewOrderChime]
   );
 
   // Subscribe to live kitchen events
   useRealtime({
     branchId: selectedBranch !== 'ALL' ? selectedBranch : userBranchId || undefined,
     eventTypes: ['order:created', 'order:status_changed', 'kitchen:status_changed'],
-    onEvent: () => {
+    onEvent: (evt) => {
+      if (evt.type === 'order:created') {
+        playNewOrderChime();
+        setNewOrderFlash('New order incoming!');
+      }
       fetchBoard();
     },
   });
@@ -496,6 +592,33 @@ export function KitchenBoardClient({
             )}
           </Button>
 
+          {/* Out-of-Stock Quick Toggle & Sound Alert Mute */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={openStockDrawer}
+            className="h-8 px-2.5 text-xs gap-1.5 shrink-0"
+            title="Mark items Sold Out for this branch"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
+            <span className="hidden md:inline">Out of Stock</span>
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setIsSoundMuted((m) => !m)}
+            className="h-8 w-8 p-0 shrink-0"
+            title={isSoundMuted ? 'Unmute order chime' : 'Mute order chime'}
+            aria-label={isSoundMuted ? 'Unmute order chime' : 'Mute order chime'}
+          >
+            {isSoundMuted ? (
+              <VolumeX className="h-4 w-4 text-muted-foreground" />
+            ) : (
+              <Volume2 className="h-4 w-4 text-emerald-500" />
+            )}
+          </Button>
+
           {/* Instant Manual Refresh */}
           <Button
             variant="ghost"
@@ -555,6 +678,26 @@ export function KitchenBoardClient({
         </div>
       </header>
 
+      {/* Visual Alert Flash on New Order */}
+      {newOrderFlash && (
+        <div
+          role="status"
+          className="bg-amber-500 text-stone-950 px-4 py-2 text-xs font-extrabold flex items-center justify-between animate-pulse"
+        >
+          <div className="flex items-center gap-2">
+            <BellRing className="size-4 shrink-0" />
+            <span>Incoming Kitchen Order: {newOrderFlash}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setNewOrderFlash(null)}
+            className="underline font-bold cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* ── Main KDS Board Grid ──────────────────────────────────────────────── */}
       <main className="flex-1 p-3 sm:p-4 overflow-x-auto">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full h-full items-start">
@@ -590,9 +733,14 @@ export function KitchenBoardClient({
                       >
                         <CardHeader className="p-3 pb-2 space-y-1">
                           <div className="flex items-center justify-between gap-1">
-                            <span className="text-base font-black tracking-tight text-foreground">
+                            <button
+                              type="button"
+                              onClick={() => setDetailOrder(order)}
+                              className="text-base font-black tracking-tight text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+                              title="View full order ticket details"
+                            >
                               {order.orderNumber}
-                            </span>
+                            </button>
                             <span
                               className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${getElapsedUrgencyStyle(
                                 order.elapsedMinutes,
@@ -731,9 +879,14 @@ export function KitchenBoardClient({
                       >
                         <CardHeader className="p-3 pb-2 space-y-1">
                           <div className="flex items-center justify-between gap-1">
-                            <span className="text-base font-black tracking-tight text-foreground">
+                            <button
+                              type="button"
+                              onClick={() => setDetailOrder(order)}
+                              className="text-base font-black tracking-tight text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+                              title="View full order ticket details"
+                            >
                               {order.orderNumber}
-                            </span>
+                            </button>
                             <div className="flex items-center gap-1.5">
                               <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-purple-500/15 text-purple-700 dark:text-purple-400 border border-purple-500/30">
                                 Prep: {prepElapsed}
@@ -843,9 +996,14 @@ export function KitchenBoardClient({
                       >
                         <CardHeader className="p-3 pb-2 space-y-1">
                           <div className="flex items-center justify-between gap-1">
-                            <span className="text-base font-black tracking-tight text-foreground">
+                            <button
+                              type="button"
+                              onClick={() => setDetailOrder(order)}
+                              className="text-base font-black tracking-tight text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+                              title="View full order ticket details"
+                            >
                               {order.orderNumber}
-                            </span>
+                            </button>
                             <Badge className="bg-emerald-500 text-white font-bold text-[10px] px-2">
                               READY
                             </Badge>
@@ -974,6 +1132,126 @@ export function KitchenBoardClient({
               Acknowledge & Close
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Order Detail Drawer / Modal ──────────────────────────────────────── */}
+      <Dialog
+        open={!!detailOrder}
+        onOpenChange={(open) => {
+          if (!open) setDetailOrder(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md max-h-[85vh] overflow-y-auto">
+          {detailOrder && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center justify-between gap-2">
+                  <span>Order {detailOrder.orderNumber}</span>
+                  <Badge variant="outline" className="text-xs font-mono">
+                    {detailOrder.orderType}
+                  </Badge>
+                </DialogTitle>
+                <DialogDescription className="text-xs">
+                  {detailOrder.branchName} • Placed {getElapsedString(detailOrder.createdAt)} ago
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-3 text-xs">
+                {detailOrder.customerName && (
+                  <div className="rounded-lg bg-muted/40 p-2.5">
+                    <span className="font-semibold text-muted-foreground">Customer: </span>
+                    <span className="font-bold text-foreground">{detailOrder.customerName}</span>
+                  </div>
+                )}
+
+                {detailOrder.deliveryNotes && (
+                  <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/20 p-2.5 text-emerald-700 dark:text-emerald-300 font-medium">
+                    Delivery Note: {detailOrder.deliveryNotes}
+                  </div>
+                )}
+
+                {detailOrder.notes && (
+                  <div className="rounded-lg bg-amber-500/10 border border-amber-500/20 p-2.5 text-amber-800 dark:text-amber-300 font-medium">
+                    Kitchen Note: {detailOrder.notes}
+                  </div>
+                )}
+
+                <div className="divide-y rounded-lg border">
+                  {detailOrder.items.map((item) => (
+                    <div key={item.id} className="p-2.5 flex items-start justify-between gap-2">
+                      <div>
+                        <span className="font-black text-primary mr-1.5">
+                          {item.quantity}×
+                        </span>
+                        <span className="font-bold text-foreground">{item.itemName}</span>
+                        {item.notes && (
+                          <div className="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5">
+                            Note: {item.notes}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setDetailOrder(null)}
+                  className="w-full text-xs"
+                >
+                  Close Ticket
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Branch Out-of-Stock Quick Toggle Dialog ──────────────────────────── */}
+      <Dialog open={stockModalOpen} onOpenChange={setStockModalOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold">
+              86 / Out-of-Stock Menu Toggle
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Instantly mark dishes Sold Out or Back in Stock for the selected kitchen branch.
+            </DialogDescription>
+          </DialogHeader>
+
+          {isLoadingStock ? (
+            <div className="py-10 flex items-center justify-center text-xs text-muted-foreground gap-2">
+              <Loader2 className="size-4 animate-spin" />
+              <span>Loading branch dishes...</span>
+            </div>
+          ) : (
+            <div className="divide-y max-h-[55vh] overflow-y-auto border rounded-xl">
+              {stockItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between p-3 text-xs gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-foreground truncate">{item.name}</div>
+                    <div className="text-[11px] text-muted-foreground">{item.categoryName}</div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={item.isAvailable ? 'outline' : 'destructive'}
+                    onClick={() => handleToggleStockItem(item)}
+                    className="h-7 px-3 text-[11px] font-bold shrink-0"
+                  >
+                    {item.isAvailable ? 'In Stock' : 'Sold Out'}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

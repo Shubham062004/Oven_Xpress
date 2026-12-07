@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth/guards';
-import { ROLES } from '@/lib/permissions/definitions';
+import { ROLES, isOperationalRole } from '@/lib/permissions/definitions';
 import { getBugReports } from '@/lib/bug-reports/service';
 import { OwnerBugReportsClient } from '@/components/dashboard/owner-bug-reports-client';
 import type { BugReportCategory, BugReportStatus } from '@prisma/client';
@@ -20,7 +20,10 @@ export default async function BugReportsPage({
 }: BugReportsPageProps) {
   const user = await getCurrentUser();
   if (!user) {
-    redirect('/login?callbackUrl=/bug-reports');
+    redirect('/staff/login?callbackUrl=/bug-reports');
+  }
+  if (!isOperationalRole(user.role)) {
+    redirect('/unauthorized');
   }
 
   const isOwner = user.role === ROLES.OWNER;

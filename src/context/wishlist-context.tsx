@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { toast } from 'sonner';
 import {
   getWishlistIdsAction,
   mergeGuestWishlistAction,
@@ -97,6 +98,32 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
 
   const toggleWishlist = useCallback(
     async (id: string): Promise<boolean> => {
+      if (!isAuthenticated) {
+        try {
+          const guestSaved = localStorage.getItem(GUEST_WISHLIST_KEY);
+          let guestList: string[] = [];
+          if (guestSaved) {
+            const parsed = JSON.parse(guestSaved);
+            if (Array.isArray(parsed)) guestList = parsed;
+          }
+          if (!guestList.includes(id)) {
+            guestList.push(id);
+            localStorage.setItem(GUEST_WISHLIST_KEY, JSON.stringify(guestList));
+          }
+        } catch (e) {
+          console.warn('Failed to stage pending wishlist item:', e);
+        }
+
+        if (typeof window !== 'undefined') {
+          toast.info('Please sign in to save dishes to your wishlist.');
+          const currentPath = `${window.location.pathname}${window.location.search}`;
+          window.location.assign(
+            `/login?callbackUrl=${encodeURIComponent(currentPath || '/')}`
+          );
+        }
+        return false;
+      }
+
       // Prevent rapid repeated clicks on the exact same item
       if (pendingTogglesRef.current.has(id)) {
         return wishlistIds.has(id);
@@ -123,7 +150,6 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
           // Authenticated: mutate server DB
           const result = await toggleWishlistAction(id);
           if (!result.success) {
-            // Revert on server error
             setWishlistIds((prev) => {
               const reverted = new Set(prev);
               if (currentlyIn) {
@@ -137,7 +163,7 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
           }
           return result.inWishlist;
         } else {
-          // Guest: mutate localStorage
+          // Guest user: stash selection in localStorage, prompt sign-in, and return cleanly to current page
           try {
             const guestSaved = localStorage.getItem(GUEST_WISHLIST_KEY);
             let guestList: string[] = [];
@@ -145,18 +171,20 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
               const parsed = JSON.parse(guestSaved);
               if (Array.isArray(parsed)) guestList = parsed;
             }
-
-            if (nextIn) {
-              if (!guestList.includes(id)) guestList.push(id);
-            } else {
-              guestList = guestList.filter((item) => item !== id);
+            if (!guestList.includes(id)) {
+              guestList.push(id);
             }
-
             localStorage.setItem(GUEST_WISHLIST_KEY, JSON.stringify(guestList));
           } catch (e) {
-            console.warn('Failed to save to localStorage:', e);
+            console.warn('Failed to stash guest wishlist item:', e);
           }
-          return nextIn;
+
+          toast.info('Please sign in to save favorites to your wishlist.');
+          if (typeof window !== 'undefined') {
+            const returnPath = `${window.location.pathname}${window.location.search}`;
+            window.location.assign(`/login?callbackUrl=${encodeURIComponent(returnPath)}`);
+          }
+          return false;
         }
       } catch (err) {
         console.error('Error toggling wishlist:', err);

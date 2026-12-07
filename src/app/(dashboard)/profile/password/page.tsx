@@ -7,9 +7,14 @@ export const metadata: Metadata = {
   description: 'Update your account login password with enterprise-grade complexity standards.',
 };
 
-export default async function ChangePasswordPage() {
-  // Server-side guard: Enforce active authenticated session
+export default async function ChangePasswordPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ force?: string }>;
+}) {
   const user = await requireAuthentication('/profile/password');
+  const resolved = await searchParams;
+  const forceChange = resolved?.force === '1' || Boolean(user.mustChangePassword);
 
-  return <ChangePasswordClient userName={user.name} />;
+  return <ChangePasswordClient userName={user.name} forceChange={forceChange} />;
 }

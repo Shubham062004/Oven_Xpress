@@ -21,6 +21,9 @@ import {
   Loader2,
   Tag,
   Cake,
+  Printer,
+  Download,
+  XCircle,
 } from 'lucide-react';
 import type { OrderStatus, PaymentStatus } from '@prisma/client';
 import { Badge } from '@/components/ui/badge';
@@ -28,7 +31,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useRealtime } from '@/lib/realtime/use-realtime';
 import { formatCurrency } from '@/lib/utils/currency';
-import { getCustomerOrderDetails } from '@/lib/customer/order-actions';
+import {
+  cancelCustomerOrderAction,
+  getCustomerOrderDetails,
+} from '@/lib/customer/order-actions';
 import {
   initiatePendingOrderRazorpayAction,
   verifyAndCompleteRazorpayPaymentAction,
@@ -84,6 +90,7 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
 
   // Razorpay & UPI QR payment state for unpaid / pending orders
   const [isPaying, setIsPaying] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
   const [mockModalOpen, setMockModalOpen] = useState(false);
   const [mockOrderDetails, setMockOrderDetails] = useState<{
     orderId: string;
@@ -247,6 +254,58 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
     toast.error('Test payment failed.');
   };
 
+  const handleDownloadReceipt = () => {
+    const lines = [
+      'OVEN XPRESS — ORDER RECEIPT',
+      `Branch: ${order.branch.name} (${order.branch.address}, ${order.branch.city})`,
+      `Order #: ${order.orderNumber}`,
+      `Mode: ${order.orderType} | Status: ${order.status}`,
+      `Date: ${new Date(order.createdAt).toLocaleString('en-IN')}`,
+      `Customer: ${order.customerName} (${order.customerPhone})`,
+      ...(order.deliveryAddress ? [`Address: ${order.deliveryAddress}`] : []),
+      '----------------------------------------',
+      ...order.items.map(
+        (item) => `${item.quantity}x ${item.name} — ${formatCurrency(item.totalPrice)}`
+      ),
+      '----------------------------------------',
+      `Subtotal: ${formatCurrency(order.subtotal)}`,
+      ...(order.discountAmount > 0 ? [`Discount: -${formatCurrency(order.discountAmount)}`] : []),
+      ...(order.packagingCharge > 0 ? [`Packaging: ${formatCurrency(order.packagingCharge)}`] : []),
+      ...(order.deliveryCharge > 0 ? [`Delivery Fee: ${formatCurrency(order.deliveryCharge)}`] : []),
+      `GST: ${formatCurrency(order.taxAmount)}`,
+      `Total Paid/Payable: ${formatCurrency(order.totalAmount)}`,
+      `Payment: ${order.payment.method} (${order.payment.status})`,
+    ];
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `OvenXpress-Receipt-${order.orderNumber}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCancelOrder = async () => {
+    if (!window.confirm('Cancel this order before the kitchen starts preparing it?')) return;
+    setIsCancelling(true);
+    try {
+      const res = await cancelCustomerOrderAction(order.orderNumber, token);
+      if (res.success) {
+        setOrder((prev) => ({ ...prev, status: 'CANCELLED' as OrderStatus }));
+        toast.success('Your order has been cancelled.');
+      } else {
+        toast.error(res.error || 'Could not cancel order.');
+      }
+    } catch {
+      toast.error('Failed to cancel order.');
+    } finally {
+      setIsCancelling(false);
+    }
+  };
+
   // Manual & Polling resync function
   const refreshStatus = useCallback(async () => {
     setIsRefreshing(true);
@@ -336,13 +395,33 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
             )}
           </div>
 
+          {/* Print / Download Receipt */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => window.print()}
+            className="h-8 gap-1.5 text-xs print:hidden"
+          >
+            <Printer className="size-3.5" />
+            <span className="hidden sm:inline">Print Receipt</span>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadReceipt}
+            className="h-8 gap-1.5 text-xs print:hidden"
+          >
+            <Download className="size-3.5" />
+            <span className="hidden sm:inline">Receipt</span>
+          </Button>
+
           {/* Manual refresh button */}
           <Button
             variant="outline"
             size="sm"
             onClick={refreshStatus}
             disabled={isRefreshing}
-            className="h-8 gap-1.5 text-xs"
+            className="h-8 gap-1.5 text-xs print:hidden"
           >
             <RefreshCw className={`size-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
             Refresh
@@ -617,6 +696,27 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
                 <div className="pt-2 border-t">
                   <div className="text-xs font-semibold text-muted-foreground">Notes</div>
                   <div className="text-xs text-muted-foreground mt-1">{order.deliveryNotes}</div>
+                </div>
+              )}
+
+              {/* Cancel Before Preparing Option */}
+              {(order.status === 'CONFIRMED' || order.status === 'PENDING') && (
+                <div className="pt-3 border-t print:hidden">
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    disabled={isCancelling}
+                    onClick={handleCancelOrder}
+                    className="w-full font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {isCancelling ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <XCircle className="size-3.5" />
+                    )}
+                    <span>Cancel Order (Before Preparing)</span>
+                  </Button>
                 </div>
               )}
 

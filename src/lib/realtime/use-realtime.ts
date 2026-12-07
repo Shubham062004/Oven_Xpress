@@ -110,17 +110,6 @@ export function useRealtime({
         return;
       }
 
-      // If in browser without order tracking token and without session cookie, don't attempt
-      if (
-        !orderNumber &&
-        !token &&
-        typeof document !== 'undefined' &&
-        !document.cookie.includes('ox_session')
-      ) {
-        stopAndHalt();
-        return;
-      }
-
       const params = new URLSearchParams();
       if (orderNumber) params.set('orderNumber', orderNumber);
       if (token) params.set('token', token);
@@ -164,18 +153,8 @@ export function useRealtime({
             return;
           }
 
-          // If authenticated stream (not guest order tracking), check cookie immediately
+          // If authenticated stream (not guest order tracking), verify session via server action
           if (!token && !orderNumber) {
-            if (typeof document !== 'undefined' && !document.cookie.includes('ox_session')) {
-              if (typeof window !== 'undefined') {
-                window.__ox_session_expired = true;
-                window.dispatchEvent(new CustomEvent('ox:session-expired'));
-              }
-              stopAndHalt();
-              return;
-            }
-
-            // Check session validity after 2 errors or cap at 5 retries max
             if (consecutiveErrors >= 2) {
               try {
                 const status = await checkSessionStatusAction();

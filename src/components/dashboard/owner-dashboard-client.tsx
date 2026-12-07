@@ -24,6 +24,11 @@ const SalesTrendSection = dynamic(
     ),
   }
 );
+
+const OwnerAnalyticsCharts = dynamic(
+  () => import('./owner-analytics-charts').then((mod) => mod.OwnerAnalyticsCharts),
+  { ssr: false }
+);
 import type {
   ExecutiveDashboardData,
   DashboardDatePreset,
@@ -260,6 +265,14 @@ export function OwnerDashboardClient({ initialData }: OwnerDashboardClientProps)
           isPending={isPending}
         />
       )}
+
+      {/* ─── Section 3b: Visual Top Items & Peak Hours Charts ──────────────── */}
+      <OwnerAnalyticsCharts
+        salesTrend={data.salesTrend}
+        topProducts={data.topProducts}
+        grouping={data.salesTrendGrouping}
+        canViewFinancials={data.canViewFinancials}
+      />
 
       {/* ─── Section 4: Operational Summaries ──────────────────────────────── */}
       <div className="space-y-3 pt-2">

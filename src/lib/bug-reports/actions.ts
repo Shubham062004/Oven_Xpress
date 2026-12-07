@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { getCurrentUser } from '@/lib/auth/guards';
 import { ROLES } from '@/lib/permissions/definitions';
+import { validateHoneypot } from '@/lib/security/abuse-protection';
 import {
   createBugReport,
   getBugReports,
@@ -35,6 +36,16 @@ export async function submitBugReportAction(
   formData: FormData
 ): Promise<ActionResponse<BugReportItem>> {
   try {
+    if (
+      !validateHoneypot(formData) ||
+      ((formData.get('website') as string | null) || '').trim().length > 0
+    ) {
+      return {
+        success: false,
+        error: 'Unable to process submission. Please try again.',
+      };
+    }
+
     const headerList = await headers();
     const forwardedFor = headerList.get('x-forwarded-for');
     const clientIp = forwardedFor
@@ -96,11 +107,11 @@ export async function submitBugReportAction(
       data: res.report,
       reportNumber: res.report?.reportNumber,
     };
-  } catch (error: any) {
+  } catch (error) {
     console.error('[BugReportAction] submit error:', error);
     return {
       success: false,
-      error: error?.message || 'Failed to submit bug report. Please try again.',
+      error: 'Failed to submit bug report. Please try again.',
     };
   }
 }

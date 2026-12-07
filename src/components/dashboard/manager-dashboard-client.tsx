@@ -14,6 +14,9 @@ import {
   FileSpreadsheet,
   Clock,
   CheckCircle2,
+  ChefHat,
+  UtensilsCrossed,
+  Tag,
 } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -152,13 +155,34 @@ export function ManagerDashboardClient({ data }: ManagerDashboardClientProps) {
         <h2 className="text-sm sm:text-base font-semibold text-foreground">
           Branch Management Shortcuts
         </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 sm:gap-3">
           <Link
             href="/manager/orders"
             className="group flex flex-col items-center justify-center rounded-xl border bg-card p-3 sm:p-3.5 text-center transition-all hover:border-primary/50 hover:bg-primary/5 min-h-18 sm:min-h-20 min-w-0"
           >
             <ShoppingCart className="size-5 text-primary group-hover:scale-110 transition-transform" />
             <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Orders</span>
+          </Link>
+          <Link
+            href="/manager/kitchen"
+            className="group flex flex-col items-center justify-center rounded-xl border bg-card p-3 sm:p-3.5 text-center transition-all hover:border-orange-500/50 hover:bg-orange-500/5 min-h-18 sm:min-h-20 min-w-0"
+          >
+            <ChefHat className="size-5 text-orange-500 group-hover:scale-110 transition-transform" />
+            <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Kitchen</span>
+          </Link>
+          <Link
+            href="/manager/menu"
+            className="group flex flex-col items-center justify-center rounded-xl border bg-card p-3 sm:p-3.5 text-center transition-all hover:border-violet-500/50 hover:bg-violet-500/5 min-h-18 sm:min-h-20 min-w-0"
+          >
+            <UtensilsCrossed className="size-5 text-violet-500 group-hover:scale-110 transition-transform" />
+            <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Menu</span>
+          </Link>
+          <Link
+            href="/manager/coupons"
+            className="group flex flex-col items-center justify-center rounded-xl border bg-card p-3 sm:p-3.5 text-center transition-all hover:border-pink-500/50 hover:bg-pink-500/5 min-h-18 sm:min-h-20 min-w-0"
+          >
+            <Tag className="size-5 text-pink-500 group-hover:scale-110 transition-transform" />
+            <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Coupons</span>
           </Link>
           <Link
             href="/manager/inventory"

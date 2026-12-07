@@ -374,6 +374,11 @@ async function main() {
         'bonus.update',
         'increment.read',
         'increment.create',
+        'menu.item.create',
+        'menu.item.update',
+        'coupon.read',
+        'coupon.manage',
+        'settings.update',
       ],
     },
     {
@@ -441,13 +446,8 @@ async function main() {
     }
   }
 
-  // 3. Seed Users securely: never use hardcoded credentials in production
+  // 3. Seed Users securely: ONLY in non-production environments using explicit env variables (no hardcoded secrets)
   const isProd = process.env.NODE_ENV === 'production';
-  if (isProd && !process.env.SEED_OWNER_PASSWORD) {
-    throw new Error(
-      'Database seeding in production requires explicit SEED_OWNER_PASSWORD env var. Hardcoded fallback credentials are forbidden in production.'
-    );
-  }
 
   const usersToSeed: {
     name: string;
@@ -458,7 +458,7 @@ async function main() {
     mustChangePassword: boolean;
   }[] = [];
 
-  if (isProd) {
+  if (!isProd) {
     if (process.env.SEED_OWNER_PASSWORD) {
       usersToSeed.push({
         name: 'Oven Xpress Owner',
@@ -468,7 +468,10 @@ async function main() {
         isActive: true,
         mustChangePassword: true,
       });
+    } else {
+      console.log('  ℹ Skipping initial Owner seed user: set SEED_OWNER_PASSWORD in .env to provision one.');
     }
+
     if (process.env.SEED_MANAGER_PASSWORD && process.env.SEED_MANAGER_EMAIL) {
       usersToSeed.push({
         name: 'Branch Manager',
@@ -479,6 +482,7 @@ async function main() {
         mustChangePassword: false,
       });
     }
+
     if (process.env.SEED_STAFF_PASSWORD && process.env.SEED_STAFF_EMAIL) {
       usersToSeed.push({
         name: 'Kitchen Staff',
@@ -490,32 +494,7 @@ async function main() {
       });
     }
   } else {
-    usersToSeed.push(
-      {
-        name: 'Sarah Jenkins',
-        email: process.env.SEED_OWNER_EMAIL || 'owner@ovenxpress.com',
-        password: process.env.SEED_OWNER_PASSWORD || 'Owner123!',
-        roleName: 'OWNER',
-        isActive: true,
-        mustChangePassword: false,
-      },
-      {
-        name: 'Elena Rostova (Manager)',
-        email: process.env.SEED_MANAGER_EMAIL || 'manager@ovenxpress.com',
-        password: process.env.SEED_MANAGER_PASSWORD || 'Manager123!',
-        roleName: 'MANAGER',
-        isActive: true,
-        mustChangePassword: false,
-      },
-      {
-        name: 'David Chen (Staff)',
-        email: process.env.SEED_STAFF_EMAIL || 'staff@ovenxpress.com',
-        password: process.env.SEED_STAFF_PASSWORD || 'Staff123!',
-        roleName: 'STAFF',
-        isActive: true,
-        mustChangePassword: false,
-      }
-    );
+    console.log('  ℹ Production mode detected: skipping seeded user accounts.');
   }
 
   console.log('  → Seeding users...');

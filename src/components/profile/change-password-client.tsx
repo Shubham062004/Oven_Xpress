@@ -28,7 +28,13 @@ import {
 } from '@/components/ui/card';
 import { changePasswordAction } from '@/lib/profile/profile-actions';
 
-export function ChangePasswordClient({ userName }: { userName: string }) {
+export function ChangePasswordClient({
+  userName,
+  forceChange = false,
+}: {
+  userName: string;
+  forceChange?: boolean;
+}) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -79,13 +85,24 @@ export function ChangePasswordClient({ userName }: { userName: string }) {
       }
 
       toast.success('Password changed successfully! Other active sessions have been revoked.');
-      router.push('/profile?tab=security');
+      router.push(forceChange ? '/owner' : '/profile?tab=security');
       router.refresh();
     });
   };
 
   return (
     <div className="max-w-2xl mx-auto space-y-6 pb-12">
+      {forceChange && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-900 dark:text-amber-200 space-y-1"
+        >
+          <p className="font-bold">Initial Security Setup Required</p>
+          <p>
+            Please change your initial administrator password before accessing the Owner management console.
+          </p>
+        </div>
+      )}
       {/* Breadcrumb Navigation */}
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Link
@@ -115,6 +132,14 @@ export function ChangePasswordClient({ userName }: { userName: string }) {
             </div>
           </CardHeader>
           <CardContent className="pt-6 space-y-5">
+            {forceChange && (
+              <div
+                role="alert"
+                className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-300 font-medium"
+              >
+                Security Notice: Please replace your initial account password before accessing owner/management dashboards.
+              </div>
+            )}
             {/* Current Password */}
             <div className="space-y-2">
               <Label htmlFor="currentPassword" className="text-xs font-semibold">

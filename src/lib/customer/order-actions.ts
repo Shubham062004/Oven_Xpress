@@ -4,11 +4,12 @@ import { prisma } from '@/lib/db/prisma';
 import { getCurrentUser } from '@/lib/auth/guards';
 import { revalidatePath } from 'next/cache';
 import type { OrderType, PaymentMethod } from '@prisma/client';
-import { publishOrderCreated, publishPaymentUpdated } from '@/lib/realtime/event-bus';
+import { publishOrderCreated, publishOrderStatusChanged, publishPaymentUpdated } from '@/lib/realtime/event-bus';
 import { generateTrackingToken, authorizeOrderAccess } from '@/lib/customer/tracking-token';
 import { validateCoupon, recordCouponUsage } from '@/lib/coupons/coupon-service';
 import { prepareValidatedCustomerOrder } from '@/lib/customer/order-pricing-server';
 import { getProductImage } from '@/lib/customer/menu-utils';
+import { canCustomerCancelOrderStatus } from '@/lib/orders/transitions';
 
 export interface CheckoutOrderItem {
   menuItemId: string;
@@ -547,4 +548,95 @@ export async function getCustomerOrderDetails(orderNumber: string, token?: strin
       description: i.menuItem?.description || undefined,
     })),
   };
+}
+
+/**
+ * Allows an authorized customer (signed in or holding a valid guest tracking token)
+ * to cancel their order strictly BEFORE kitchen preparation begins.
+ */
+export async function cancelCustomerOrderAction(
+  orderNumber: string,
+  token?: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const order = await prisma.order.findUnique({
+      where: { orderNumber },
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        branchId: true,
+        orderType: true,
+        customerId: true,
+        trackingTokenHash: true,
+        createdBy: true,
+      },
+    });
+
+    if (!order) {
+      return { success: false, error: 'Order not found.' };
+    }
+
+    const currentUser = await getCurrentUser();
+    const auth = await authorizeOrderAccess(order, currentUser, token);
+    if (!auth.authorized) {
+      return { success: false, error: 'You are not authorized to cancel this order.' };
+    }
+
+    if (!canCustomerCancelOrderStatus(order.status)) {
+      return {
+        success: false,
+        error: `Cannot cancel order because kitchen status is already ${order.status}.`,
+      };
+    }
+
+    const actorName = currentUser?.name || 'Customer';
+    const prevStatus = order.status;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: order.id },
+        data: {
+          status: 'CANCELLED',
+          cancelledAt: new Date(),
+          cancellationReason: 'Cancelled by customer before preparation started',
+        },
+      });
+
+      await tx.orderAuditLog.create({
+        data: {
+          orderId: order.id,
+          fromStatus: prevStatus,
+          toStatus: 'CANCELLED',
+          performedBy: actorName,
+          userId: currentUser?.id || null,
+          notes: 'Customer cancelled order before preparation started.',
+        },
+      });
+    });
+
+    try {
+      publishOrderStatusChanged({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        branchId: order.branchId,
+        fromStatus: prevStatus,
+        toStatus: 'CANCELLED',
+        orderType: order.orderType,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch {
+      // Non-critical realtime failure
+    }
+
+    revalidatePath('/kitchen');
+    revalidatePath('/orders');
+    revalidatePath(`/track/${order.orderNumber}`);
+    revalidatePath('/account/orders');
+
+    return { success: true };
+  } catch (err) {
+    console.error('cancelCustomerOrderAction error:', err);
+    return { success: false, error: 'Unable to cancel order right now. Please contact the kitchen counter.' };
+  }
 }
