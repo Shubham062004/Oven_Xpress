@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Bug, HelpCircle, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, ShieldAlert } from 'lucide-react';
 import { getCurrentUser } from '@/lib/auth/guards';
 import { ReportBugForm } from '@/components/customer/report-bug-form';
 import type { Metadata } from 'next';

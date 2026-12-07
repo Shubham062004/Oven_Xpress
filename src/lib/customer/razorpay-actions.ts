@@ -12,7 +12,7 @@ import {
   getRazorpayKeyId,
 } from '@/lib/payments/razorpay';
 import type { CheckoutPayload } from '@/lib/customer/order-actions';
-import { validateCoupon, recordCouponUsage } from '@/lib/coupons/coupon-service';
+import { recordCouponUsage } from '@/lib/coupons/coupon-service';
 import { prepareValidatedCustomerOrder } from '@/lib/customer/order-pricing-server';
 
 export interface InitiateRazorpayResult {

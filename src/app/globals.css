@@ -80,9 +80,9 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.18 0.012 40);
 
-  /* Deep Tuscan baked terracotta */
-  --primary: oklch(0.53 0.17 38);
-  --primary-foreground: oklch(0.985 0.005 60);
+  /* Deep Tuscan baked terracotta (WCAG AA >= 4.5:1 with white text) */
+  --primary: oklch(0.45 0.17 38);
+  --primary-foreground: oklch(0.99 0.002 60);
 
   --secondary: oklch(0.95 0.008 65);
   --secondary-foreground: oklch(0.25 0.012 40);

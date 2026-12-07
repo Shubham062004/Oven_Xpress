@@ -20,7 +20,7 @@ import type {
   BugReportFilterInput,
 } from '@/lib/validations/bug-reports';
 
-export interface ActionResponse<T = any> {
+export interface ActionResponse<T = unknown> {
   success: boolean;
   data?: T;
   error?: string;
@@ -67,7 +67,7 @@ export async function submitBugReportAction(
     const reporterPhone = (formData.get('reporterPhone') as string) || undefined;
     const pageUrl = (formData.get('pageUrl') as string) || undefined;
 
-    let deviceInfo: any = undefined;
+    let deviceInfo: Record<string, unknown> | undefined = undefined;
     const rawDeviceInfo = formData.get('deviceInfo');
     if (rawDeviceInfo && typeof rawDeviceInfo === 'string') {
       try {
@@ -142,9 +142,12 @@ export async function getBugReportsAction(
 
     const data = await getBugReports(filter);
     return { success: true, data };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[BugReportAction] fetch error:', error);
-    return { success: false, error: error?.message || 'Failed to load bug reports.' };
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to load bug reports.',
+    };
   }
 }
 
@@ -173,9 +176,12 @@ export async function getBugReportDetailsAction(
     }
 
     return { success: true, data: report };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[BugReportAction] detail fetch error:', error);
-    return { success: false, error: error?.message || 'Failed to load report.' };
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to load report.',
+    };
   }
 }
 
@@ -212,8 +218,11 @@ export async function updateBugReportStatusAction(
     revalidatePath('/notifications');
 
     return { success: true, data: res.report };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[BugReportAction] update status error:', error);
-    return { success: false, error: error?.message || 'Failed to update status.' };
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to update status.',
+    };
   }
 }

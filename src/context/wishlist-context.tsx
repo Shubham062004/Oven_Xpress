@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   getWishlistIdsAction,
@@ -23,6 +24,7 @@ const WishlistContext = createContext<WishlistContextType | undefined>(undefined
 const GUEST_WISHLIST_KEY = 'ox_guest_wishlist_v1';
 
 export function WishlistProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [wishlistIds, setWishlistIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -117,9 +119,7 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
         if (typeof window !== 'undefined') {
           toast.info('Please sign in to save dishes to your wishlist.');
           const currentPath = `${window.location.pathname}${window.location.search}`;
-          window.location.assign(
-            `/login?callbackUrl=${encodeURIComponent(currentPath || '/')}`
-          );
+          router.push(`/login?callbackUrl=${encodeURIComponent(currentPath || '/')}`);
         }
         return false;
       }
@@ -146,46 +146,21 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
       });
 
       try {
-        if (isAuthenticated) {
-          // Authenticated: mutate server DB
-          const result = await toggleWishlistAction(id);
-          if (!result.success) {
-            setWishlistIds((prev) => {
-              const reverted = new Set(prev);
-              if (currentlyIn) {
-                reverted.add(id);
-              } else {
-                reverted.delete(id);
-              }
-              return reverted;
-            });
-            return currentlyIn;
-          }
-          return result.inWishlist;
-        } else {
-          // Guest user: stash selection in localStorage, prompt sign-in, and return cleanly to current page
-          try {
-            const guestSaved = localStorage.getItem(GUEST_WISHLIST_KEY);
-            let guestList: string[] = [];
-            if (guestSaved) {
-              const parsed = JSON.parse(guestSaved);
-              if (Array.isArray(parsed)) guestList = parsed;
+        // Authenticated: mutate server DB
+        const result = await toggleWishlistAction(id);
+        if (!result.success) {
+          setWishlistIds((prev) => {
+            const reverted = new Set(prev);
+            if (currentlyIn) {
+              reverted.add(id);
+            } else {
+              reverted.delete(id);
             }
-            if (!guestList.includes(id)) {
-              guestList.push(id);
-            }
-            localStorage.setItem(GUEST_WISHLIST_KEY, JSON.stringify(guestList));
-          } catch (e) {
-            console.warn('Failed to stash guest wishlist item:', e);
-          }
-
-          toast.info('Please sign in to save favorites to your wishlist.');
-          if (typeof window !== 'undefined') {
-            const returnPath = `${window.location.pathname}${window.location.search}`;
-            window.location.assign(`/login?callbackUrl=${encodeURIComponent(returnPath)}`);
-          }
-          return false;
+            return reverted;
+          });
+          return currentlyIn;
         }
+        return result.inWishlist;
       } catch (err) {
         console.error('Error toggling wishlist:', err);
         // Revert on exception
@@ -203,7 +178,7 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
         pendingTogglesRef.current.delete(id);
       }
     },
-    [wishlistIds, isAuthenticated]
+    [wishlistIds, isAuthenticated, router]
   );
 
   const value = useMemo(

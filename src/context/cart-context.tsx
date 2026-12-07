@@ -149,36 +149,40 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   // Load cart + persisted mode from localStorage on mount
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(CART_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.items)) setItems(parsed.items);
-        if (parsed.branch) setBranchState(parsed.branch);
-        if (parsed.orderType) setOrderTypeState(parsed.orderType);
-        if (parsed.tableNumber) setTableNumber(parsed.tableNumber);
-        if (parsed.appliedCoupon) setAppliedCoupon(parsed.appliedCoupon);
-      } else {
-        // Hydrate mode from cookie if cart localStorage is fresh
-        const match = document.cookie.match(/(?:^|;\s*)ox_order_mode=([^;]+)/);
-        if (match && (match[1] === 'DELIVERY' || match[1] === 'TAKEAWAY')) {
-          setOrderTypeState(match[1]);
+    const timer = setTimeout(() => {
+      try {
+        const saved = localStorage.getItem(CART_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed.items)) setItems(parsed.items);
+          if (parsed.branch) setBranchState(parsed.branch);
+          if (parsed.orderType) setOrderTypeState(parsed.orderType);
+          if (parsed.tableNumber) setTableNumber(parsed.tableNumber);
+          if (parsed.appliedCoupon) setAppliedCoupon(parsed.appliedCoupon);
+        } else {
+          // Hydrate mode from cookie if cart localStorage is fresh
+          const match = document.cookie.match(/(?:^|;\s*)ox_order_mode=([^;]+)/);
+          if (match && (match[1] === 'DELIVERY' || match[1] === 'TAKEAWAY')) {
+            setOrderTypeState(match[1]);
+          }
         }
+      } catch (e) {
+        console.warn('Failed to parse stored cart state:', e);
+      } finally {
+        setIsLoaded(true);
       }
-    } catch (e) {
-      console.warn('Failed to parse stored cart state:', e);
-    } finally {
-      setIsLoaded(true);
-    }
+    }, 0);
+
+    return () => clearTimeout(timer);
   }, []);
 
   // Fetch authoritative branch & pricing config from server settings + branch overrides
+  const activeBranchSlug = branch?.slug || DEFAULT_BRANCH_SLUG;
   useEffect(() => {
     if (!isLoaded) return;
-    const slug = branch?.slug || DEFAULT_BRANCH_SLUG;
     let cancelled = false;
 
-    fetch(`/api/storefront/config?branchSlug=${encodeURIComponent(slug)}`)
+    fetch(`/api/storefront/config?branchSlug=${encodeURIComponent(activeBranchSlug)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (cancelled || !json?.success || !json.data) return;
@@ -196,16 +200,21 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             return prev;
           });
         }
-        if (remoteBranch && (!branch || branch.slug === remoteBranch.slug)) {
-          setBranchState((prev) => ({
-            ...(prev || {}),
-            ...remoteBranch,
-            deliveryEnabled: pricing?.deliveryEnabled ?? prev?.deliveryEnabled ?? true,
-            pickupEnabled: pricing?.pickupEnabled ?? prev?.pickupEnabled ?? true,
-            deliveryFee: pricing?.deliveryFee ?? prev?.deliveryFee ?? 30,
-            freeDeliveryAbove: pricing?.freeDeliveryAbove ?? prev?.freeDeliveryAbove ?? 499,
-            minOrderValue: pricing?.minOrderValue ?? prev?.minOrderValue ?? 99,
-          }));
+        if (remoteBranch) {
+          setBranchState((prev) => {
+            if (prev && prev.slug !== remoteBranch.slug) {
+              return prev;
+            }
+            return {
+              ...(prev || {}),
+              ...remoteBranch,
+              deliveryEnabled: pricing?.deliveryEnabled ?? prev?.deliveryEnabled ?? true,
+              pickupEnabled: pricing?.pickupEnabled ?? prev?.pickupEnabled ?? true,
+              deliveryFee: pricing?.deliveryFee ?? prev?.deliveryFee ?? 30,
+              freeDeliveryAbove: pricing?.freeDeliveryAbove ?? prev?.freeDeliveryAbove ?? 499,
+              minOrderValue: pricing?.minOrderValue ?? prev?.minOrderValue ?? 99,
+            };
+          });
           if (remoteBranch.slug) {
             setBrowserCookie(BRANCH_SLUG_COOKIE, remoteBranch.slug);
           }
@@ -218,7 +227,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [isLoaded, branch?.slug]);
+  }, [isLoaded, activeBranchSlug]);
 
   // Persist cart & order mode to localStorage + cookie
   useEffect(() => {

@@ -1,0 +1,84 @@
+# Changelog — Oven Xpress (Food Square, LPU Campus Edition)
+
+All major improvements implemented across Phases 1–8 to align Oven Xpress for Lovely Professional University (`Food Square`, branch code `FS-LPU`, slug `fs-lpu`), Phagwara, Punjab, India.
+
+---
+
+## Phase 1 — Data, Pricing & Menu Content
+- **Whole-Rupee INR Consistency**: Standardized all menu pricing, variants, add-ons, GST, packaging, and delivery charges as whole rupees (`Int` in Prisma schema & client calculations; converting `* 100` paise strictly at Razorpay checkout). Added `formatCurrency()` using `Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })` in `src/lib/utils/currency.ts`.
+- **Expanded Campus Menu (33 Items across 7 Categories)**: Seeded `prisma/menu-seed-data.ts` & `prisma/seed.ts` across `Pizzas`, `Breads`, `Burgers`, `Sides`, `Beverages`, `Desserts`, and `Combos & Deals` with student-friendly campus prices (e.g., Classic Margherita ₹199, Fries ₹89, Cheeseburger ₹149, Brownie ₹119), 25 pure-veg items, 1 egg-tagged dessert, and 100% beef-free options (chicken, paneer, crispy veg patties).
+- **Rich Schema & Admin Controls**: Extended `MenuItem` in `prisma/schema.prisma`, validation schemas (`src/lib/validations/menu.ts`), server actions (`src/lib/menu/item-actions.ts`), and `MenuItemDialog` with `isVeg`, `isEgg`, `isJain`, `spiceLevel` (0–3), `allergens`, `calories`, `isBestseller`, `isAvailable`, `variants`, and `addOns`.
+- **Distinct Menu Artwork**: Added 27 distinct dish images in `public/images/menu/*.png` so `hero-pizza.jpg` is reserved solely for the homepage hero and every dish renders its own image.
+- **Popular Dishes Filter & Dynamic Checkout Breakdown**: Homepage "Popular Dishes" filters `isBestseller = true` (limit 6). Cart/checkout breakdown displays Subtotal, Discount, Packaging Charge, Delivery Fee (for delivery mode only), GST (default 5%), and Total via Owner/Manager-configurable settings (`src/lib/settings/setting-definitions.ts`, `/api/storefront/config`).
+
+---
+
+## Phase 2 — Business Model Consistency (Pickup vs Delivery)
+- **Dual Mode Toggle & Persistence**: Header `Pickup | Delivery` switcher persists choice via `localStorage` and `ox_order_mode` cookie (`src/components/customer/customer-header.tsx`, `src/context/cart-context.tsx`).
+- **Per-Branch Fulfillment Settings**: Added `deliveryEnabled`, `pickupEnabled`, `deliveryFee`, `freeDeliveryAbove`, `minOrderValue`, `serviceArea`, `estimatedPickupMinutes`, and `estimatedDeliveryMinutes` to `Branch` model, validations, branch form, and checkout flows (hostel/block quick inputs for Delivery, counter instructions for Pickup).
+- **Campus-Aligned Copy**: Rewrote storefront messaging for LPU students (combos, between-class ~15-min pickup, verified claims only; added `// TODO(owner): verify` markers where owner confirmation is required).
+
+---
+
+## Phase 3 — Routing, Links & Error Handling
+- **Removed Legacy Hardcoded Slugs**: Replaced hardcoded `bandra-west`, `downtown-central`, and `OX-DT-001` references with dynamic active branch selection defaulting cleanly to `fs-lpu`.
+- **Deep-Linked Category Routes**: Footer and homepage category links navigate to `/b/[branchSlug]/menu?category=...`, pre-filtering and scrolling into the catalog.
+- **Header Icon Accessibility**: Replaced text link fallbacks with `lucide-react` icons, `aria-label` attributes, live wishlist count, cart badge, and Lucide `Heart` icon in footer (`Made with love`).
+- **Information & Policy Pages**: Created `/about`, `/contact`, `/faq`, `/privacy`, `/terms`, `/food-safety`, plus shared `InfoPageShell`.
+- **Custom 404, Error Boundary & Invalid Branch UI**: Added custom `src/app/not-found.tsx`, `src/app/error.tsx`, and `"Branch Not Found"` active-branch recovery cards inside `/b/[branchSlug]/menu/page.tsx`.
+- **Unique SEO Titles**: Configured `template: '%s | Oven Xpress'` in `src/app/layout.tsx` and stripped duplicate suffixes across pages.
+
+---
+
+## Phase 4 — UI/UX, Accessibility & SEO
+- **Menu Experience**: Added search bar, quick Veg-Only toggle, Egg/Non-Veg filter, Sort selector (`Popular`, `Price: Low → High`, `Price: High → Low`, `Fastest Ready`), scroll-tracking sticky category tabs (`IntersectionObserver`), `DietarySymbol` square-dot badges, variant/add-on modal (`ItemCustomizeModal`), sold-out states, loading skeleton (`menu/loading.tsx`), and non-overlapping sticky mobile cart bar (`bottom-[68px]`).
+- **Homepage & Hours**: Real-time `Asia/Kolkata` (`IST`) `OPEN NOW` / `CLOSED (Opens at ... IST)` computation, tap-to-call `+91 80054 97014` (`tel:`), distinct `Order Ahead` (Pickup menu) vs `Explore Menu` (`#categories` scroll), condensed 3-step `How it works`, offers banner, testimonials section, FAQ preview, Instagram/WhatsApp connect links, and `Restaurant` JSON-LD.
+- **Technical SEO & A11y**: Added `src/app/opengraph-image.tsx`, `src/app/twitter-image.tsx`, `src/app/sitemap.ts`, `src/app/robots.ts`, `:focus-visible` focus rings and higher-contrast `--muted-foreground` tokens in `src/app/globals.css`, and `next/image` `sizes`/blur placeholders.
+
+---
+
+## Phase 5 — Auth, Roles & Security
+- **Next.js 16 Proxy & HMAC Role Cookie**: Replaced deprecated `src/middleware.ts` with `src/proxy.ts`, added Web Crypto HMAC-SHA256 signing/verification (`src/lib/auth/role-cookie.ts`) for `ox_user_role`, and same-origin CSRF origin checks on mutating `/api/*` requests.
+- **Unified Role-Permission Map & Portal Enforcement**: Centralized role checks and landing destinations (`CUSTOMER -> /account`, `STAFF -> /staff`, `MANAGER -> /manager`, `OWNER -> /owner`) in `src/lib/permissions/definitions.ts`; enforced server-side guards across `(dashboard)/layout.tsx`, `kitchen/layout.tsx`, `staff/page.tsx`, `manager/page.tsx`, `owner/page.tsx`, `bug-reports/page.tsx`, and `/api/staff/*`.
+- **Separate Customer & Staff Login Flows**: `/login` supports email or 10-digit Indian phone + password, Google OAuth, forgot password, and Guest Checkout (`/checkout`); `/staff/login` isolates operational sign-in and rejects `CUSTOMER` logins; forced password change on initial Owner login (`mustChangePassword` -> `/profile/password?force=1`).
+- **Security Hardening**: Seeded accounts restricted strictly to `NODE_ENV !== 'production'` using `SEED_*` environment variables (see `.env.example`), removed hardcoded fallback demo helpers from UI, added honeypot + sanitized 500 error responses to `/report-bug` & `/api/bug-reports`, and redirected guests clicking wishlist heart to `/login` while auto-merging selections on return.
+
+---
+
+## Phase 6 — Role Dashboards & Real-Time Operations
+- **Fixed SSE Real-Time Streams**: Removed incorrect `document.cookie.includes('ox_session')` gate from `src/lib/realtime/use-realtime.ts` (since `ox_session` is `httpOnly`) so live tracking and kitchen streams stay active.
+- **Customer Tracking**: Added self-service **Cancel Before Preparing** (`cancelCustomerOrderAction` via `src/lib/orders/transitions.ts`) and **Print / Download Receipt** buttons on `/track/[orderNumber]`.
+- **Kitchen Display (`/kitchen`)**: Added synthesized Web Audio chime + mute toggle and visual banner for new orders, clickable order ticket detail modal, `86 / Out-of-Stock` branch toggle modal, and `NotificationType.ORDER_READY` customer alerts when orders become ready.
+- **Manager & Owner Dashboards**: Added menu photo upload endpoint (`/api/uploads/menu`, `/api/uploads/menu/[filename]`) inside `MenuItemDialog`, quick Menu/Coupons/Kitchen shortcuts on Manager dashboard, and Recharts `Top Selling Dishes` & `Peak Campus Hours` bar charts (`src/components/dashboard/owner-analytics-charts.tsx`).
+
+---
+
+## Phase 7 — Legal, FSSAI & Consumer Trust (India)
+- Added `src/app/(customer)/refund-policy/page.tsx` detailing pre-prep cancellations, Razorpay UPI/card refund timelines, and issue escalation.
+- Updated `CustomerFooter` with Food Square LPU address, `+91 80054 97014`, refund policy link, and compliance placeholders (`[LEGAL BUSINESS NAME]`, `[FSSAI_NO]`, `[GSTIN]`, `[SUPPORT_EMAIL]`).
+- Confirmed Menu page displays FSSAI-style Veg/Egg/Non-Veg legend and shared-kitchen allergen disclaimer.
+
+---
+
+## Phase 8 — Tests, Build & Deployment Notes
+
+### Automated Verification Commands
+- Unit Tests: `npm test` (`tsx --test tests/*.test.ts`) — covers INR currency formatting, Pickup/Delivery pricing breakdown, Asia/Kolkata IST hours & phone formatting, role/permission guards & HMAC role cookies, and order status transitions.
+- TypeScript Check: `.\node_modules\.bin\tsc.cmd --noEmit`
+- Linter: `npm run lint` (`eslint .`)
+- Production Build: `npm run build` (`prisma generate && next build`)
+
+### Environment Variables (`.env.example`)
+- Required in production: `DATABASE_URL`, `AUTH_COOKIE_SECRET`, `NEXT_PUBLIC_APP_URL`
+- Payments & OAuth: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_WEBHOOK_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
+- Dev-only seeding (`NODE_ENV !== 'production'`): `SEED_OWNER_EMAIL`, `SEED_OWNER_PASSWORD`, `SEED_MANAGER_EMAIL`, `SEED_MANAGER_PASSWORD`, `SEED_STAFF_EMAIL`, `SEED_STAFF_PASSWORD`
+
+### Database Migration & Seeding
+```bash
+npx prisma db push
+npx prisma db seed   # Creates accounts ONLY when NODE_ENV !== 'production'
+```
+
+### Items Requiring Owner Confirmation (`// TODO(owner): verify` & `[PLACEHOLDER]`)
+1. Replace `[LEGAL BUSINESS NAME]`, `[FSSAI_NO]`, `[GSTIN]`, `[SUPPORT_EMAIL]`, `[REGISTERED ADDRESS]`, `[EFFECTIVE DATE]`, and `[JURISDICTION CITY, PUNJAB, INDIA]` in `src/components/customer/customer-footer.tsx`, `src/app/(customer)/contact/page.tsx`, `privacy/page.tsx`, `terms/page.tsx`, `refund-policy/page.tsx`, and `food-safety/page.tsx`.
+2. Verify oven/dough technical specifications, cheese/oil sourcing statements, official Instagram handle (`@ovenxpress.lpu`), WhatsApp business link, and displayed sample student testimonials (or ensure approved customer reviews are published in `/manager/reviews` / `/owner/reviews`) marked in `src/app/(customer)/page.tsx`.

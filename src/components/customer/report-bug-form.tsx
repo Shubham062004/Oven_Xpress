@@ -45,7 +45,7 @@ export function ReportBugForm({ initialUser }: ReportBugFormProps) {
   const [description, setDescription] = useState('');
   const [reporterName, setReporterName] = useState(initialUser?.name || '');
   const [reporterEmail, setReporterEmail] = useState(initialUser?.email || '');
-  const [reporterPhone, setReporterPhone] = useState(initialUser?.phone || '');
+  const [reporterPhone] = useState(initialUser?.phone || '');
   const [honeypotWebsite, setHoneypotWebsite] = useState('');
   const [pageUrl, setPageUrl] = useState('');
   const [honeypot, setHoneypot] = useState('');

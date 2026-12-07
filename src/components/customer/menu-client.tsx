@@ -105,13 +105,17 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
       const s = toCategorySlug(c.name);
       return s === target || s.startsWith(target) || target.includes(s);
     });
-    if (match) {
+    if (!match) return;
+
+    const timer = setTimeout(() => {
       setActiveCategory(match.id);
       const el = document.getElementById('menu-catalog');
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
-    }
+    }, 0);
+
+    return () => clearTimeout(timer);
   }, [initialCategorySlug, data.categories]);
 
   // Sync active branch into cart context
@@ -200,7 +204,6 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
   // Scroll-tracking IntersectionObserver to highlight active section in sticky category tabs
   useEffect(() => {
     if (!showGroupedView || typeof IntersectionObserver === 'undefined') {
-      setScrollActiveCategory(null);
       return;
     }
 
@@ -286,7 +289,7 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
             </div>
 
             <p className="text-xs text-neutral-300 flex items-center gap-1.5">
-              <MapPin className="size-3.5 text-primary shrink-0" />
+              <MapPin className="size-3.5 text-amber-400 shrink-0" />
               <span>
                 {data.branch.address}, {data.branch.city}
               </span>
@@ -322,7 +325,7 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
 
           <div className="shrink-0 flex flex-col sm:items-end gap-2">
             <div className="flex items-center gap-2 bg-white/10 px-4 py-2 rounded-2xl border border-white/10 text-xs">
-              <Clock className="size-4 text-primary" />
+              <Clock className="size-4 text-amber-400" />
               <div>
                 {orderType === 'DELIVERY' && data.branch.deliveryEnabled ? (
                   <>
@@ -424,7 +427,7 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
               }
               className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all shrink-0 cursor-pointer shadow-xs ${
                 dietaryFilter === 'VEG'
-                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  ? 'bg-emerald-700 text-white border-emerald-700'
                   : 'bg-muted/40 border-border/80 text-foreground hover:bg-muted/70'
               }`}
             >

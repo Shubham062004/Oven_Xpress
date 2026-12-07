@@ -325,7 +325,6 @@ export async function loginAction(
       redirect('/profile/password?force=1');
     }
 
-    const roleSlug = roleUpper.toLowerCase();
     const isCustomer = roleUpper === ROLES.CUSTOMER;
     const defaultRolePath = getRoleHomePath(roleUpper);
 

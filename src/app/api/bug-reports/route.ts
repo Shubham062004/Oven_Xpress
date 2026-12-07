@@ -3,7 +3,7 @@ import { getCurrentUser } from '@/lib/auth/guards';
 import { ROLES } from '@/lib/permissions/definitions';
 import { createBugReport, getBugReportsForOwner } from '@/lib/bug-reports/service';
 import { HONEYPOT_FIELD_NAME } from '@/lib/security/constants';
-import type { BugReportCategory } from '@prisma/client';
+import type { BugReportCategory, BugReportStatus } from '@prisma/client';
 
 export async function POST(request: NextRequest) {
   try {
@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
     let reporterEmail: string | undefined = user?.email || undefined;
     let reporterPhone: string | undefined = undefined;
     let pageUrl: string | undefined = undefined;
-    let deviceInfo: any = undefined;
+    let deviceInfo: Record<string, unknown> | undefined = undefined;
     let screenshotFile: File | null = null;
 
     const contentType = request.headers.get('content-type') || '';
@@ -131,8 +131,8 @@ export async function GET(request: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '20', 10);
 
     const data = await getBugReportsForOwner({
-      status: status as any,
-      category: category as any,
+      status: status as BugReportStatus | 'ALL',
+      category: category as BugReportCategory | 'ALL',
       search,
       page,
       limit,

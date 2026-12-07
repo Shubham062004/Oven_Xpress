@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import {
   ShoppingBag,
   Trash2,
@@ -206,10 +207,12 @@ export default function CartPage() {
                     {/* Thumbnail with Veg/Non-Veg indicator */}
                     <div className="relative size-16 sm:size-18 rounded-xl overflow-hidden bg-muted shrink-0 border border-border/60">
                       {item.imageUrl ? (
-                        <img
+                        <Image
                           src={item.imageUrl}
                           alt={item.name}
-                          className="size-full object-cover"
+                          fill
+                          sizes="72px"
+                          className="object-cover"
                         />
                       ) : (
                         <div className="size-full flex items-center justify-center text-muted-foreground text-[10px]">

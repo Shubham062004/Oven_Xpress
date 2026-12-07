@@ -477,7 +477,11 @@ export default async function CustomerHomePage() {
               className="rounded-2xl bg-card border border-border/70 p-5 space-y-3 shadow-xs flex flex-col justify-between"
             >
               <div className="space-y-2.5">
-                <div className="flex items-center gap-0.5 text-amber-500" aria-label={`${rev.rating} out of 5 stars`}>
+                <div
+                  role="img"
+                  className="flex items-center gap-0.5 text-amber-500"
+                  aria-label={`${rev.rating} out of 5 stars`}
+                >
                   {Array.from({ length: rev.rating }).map((_, idx) => (
                     <Star key={idx} className="size-3.5 fill-amber-500" />
                   ))}
@@ -536,7 +540,7 @@ export default async function CustomerHomePage() {
               href="https://wa.me/918005497014"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-between px-4 py-3 rounded-xl bg-emerald-600 text-white font-bold text-xs sm:text-sm hover:bg-emerald-700 transition-colors"
+              className="flex items-center justify-between px-4 py-3 rounded-xl bg-emerald-700 text-white font-bold text-xs sm:text-sm hover:bg-emerald-800 transition-colors"
             >
               <span className="flex items-center gap-2">
                 <MessageCircle className="size-4 shrink-0" />

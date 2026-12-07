@@ -37,6 +37,7 @@ export function DietarySymbol({
   return (
     <span className="inline-flex items-center gap-1.5" title={variant.label}>
       <span
+        role="img"
         className={`${boxSize} rounded-xs border-2 ${variant.border} flex items-center justify-center shrink-0 bg-background`}
         aria-label={variant.label}
       >

@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import type { OrderType, PaymentMethod } from '@prisma/client';
 import { publishOrderCreated, publishOrderStatusChanged, publishPaymentUpdated } from '@/lib/realtime/event-bus';
 import { generateTrackingToken, authorizeOrderAccess } from '@/lib/customer/tracking-token';
-import { validateCoupon, recordCouponUsage } from '@/lib/coupons/coupon-service';
+import { recordCouponUsage } from '@/lib/coupons/coupon-service';
 import { prepareValidatedCustomerOrder } from '@/lib/customer/order-pricing-server';
 import { getProductImage } from '@/lib/customer/menu-utils';
 import { canCustomerCancelOrderStatus } from '@/lib/orders/transitions';

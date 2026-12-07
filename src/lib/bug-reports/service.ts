@@ -25,6 +25,11 @@ export interface SubmitBugReportOptions {
   clientIp?: string;
 }
 
+export type BugReportDeviceInfo = Record<
+  string,
+  string | number | boolean | null | undefined
+>;
+
 export interface BugReportItem {
   id: string;
   reportNumber: string;
@@ -43,7 +48,7 @@ export interface BugReportItem {
   reporterPhone: string | null;
   pageUrl: string | null;
   userAgent: string | null;
-  deviceInfo: any;
+  deviceInfo: BugReportDeviceInfo | null;
   screenshotUrl: string | null;
   resolvedBy: string | null;
   resolvedAt: string | null;
@@ -143,10 +148,10 @@ export async function createBugReport(
         screenshotFile.name
       );
       screenshotUrl = uploadRes.url;
-    } catch (err: any) {
+    } catch (err: unknown) {
       return {
         success: false,
-        error: `Screenshot upload failed: ${err.message || 'Invalid image file'}`,
+        error: `Screenshot upload failed: ${err instanceof Error ? err.message : 'Invalid image file'}`,
       };
     }
   }
@@ -441,7 +446,35 @@ export async function updateBugReportStatus(
   };
 }
 
-function mapBugReportToItem(report: any): BugReportItem {
+function mapBugReportToItem(report: {
+  id: string;
+  reportNumber: string;
+  title: string;
+  description: string;
+  category: BugReportCategory;
+  status: BugReportStatus;
+  userId: string | null;
+  user?: { id: string; name: string; email: string } | null;
+  reporterName: string | null;
+  reporterEmail: string | null;
+  reporterPhone: string | null;
+  pageUrl: string | null;
+  userAgent: string | null;
+  deviceInfo: unknown;
+  screenshotUrl: string | null;
+  resolvedBy: string | null;
+  resolvedAt: Date | null;
+  resolutionNote: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}): BugReportItem {
+  const safeDeviceInfo =
+    report.deviceInfo &&
+    typeof report.deviceInfo === 'object' &&
+    !Array.isArray(report.deviceInfo)
+      ? (report.deviceInfo as BugReportDeviceInfo)
+      : null;
+
   return {
     id: report.id,
     reportNumber: report.reportNumber,
@@ -456,7 +489,7 @@ function mapBugReportToItem(report: any): BugReportItem {
     reporterPhone: report.reporterPhone,
     pageUrl: report.pageUrl,
     userAgent: report.userAgent,
-    deviceInfo: report.deviceInfo,
+    deviceInfo: safeDeviceInfo,
     screenshotUrl: report.screenshotUrl,
     resolvedBy: report.resolvedBy,
     resolvedAt: report.resolvedAt ? report.resolvedAt.toISOString() : null,
