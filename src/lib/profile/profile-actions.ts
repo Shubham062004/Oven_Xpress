@@ -281,12 +281,13 @@ export async function changePasswordAction(
     // 2. Hash new password
     const newHash = await hashPassword(newPassword);
 
-    // 3. Update password in database
+    // 3. Update password in database and clear forced password-change flag
     await prisma.user.update({
       where: { id: authUser.id },
       data: {
         passwordHash: newHash,
         passwordChangedAt: new Date(),
+        mustChangePassword: false,
       },
     });
 

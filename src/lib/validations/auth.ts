@@ -41,15 +41,24 @@ export const loginSchema = z.object({
   email: z
     .string()
     .trim()
-    .min(1, { message: 'Email address is required' })
-    .email({ message: 'Please enter a valid email address' }),
+    .min(1, { message: 'Email address or phone number is required' })
+    .refine(
+      (val) =>
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val) ||
+        /^(?:\+91[\s-]?)?[6-9]\d{9}$/.test(val.replace(/\s+/g, '')),
+      {
+        message:
+          'Please enter a valid email address or 10-digit Indian mobile number',
+      }
+    ),
   password: z
     .string()
     .min(1, { message: 'Password is required' }),
   callbackUrl: z
     .string()
     .optional()
-    .transform((val) => sanitizeRedirectUrl(val, '/')),
+    .transform((val) => sanitizeRedirectUrl(val, '/account')),
+  portal: z.enum(['customer', 'staff']).optional().default('customer'),
 });
 
 export const forgotPasswordSchema = z.object({

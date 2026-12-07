@@ -1,8 +1,8 @@
 import { redirect } from 'next/navigation';
 import { requireAuthentication } from '@/lib/auth/guards';
+import { getRoleHomePath } from '@/lib/permissions/definitions';
 
 export default async function DashboardRedirectPage() {
   const user = await requireAuthentication('/dashboard');
-  const roleSlug = (user.role || 'staff').toLowerCase();
-  redirect(`/${roleSlug}`);
+  redirect(getRoleHomePath(user.role));
 }

@@ -7,6 +7,7 @@ import type { AuthUser, SessionData, SessionValidationResult } from '@/lib/auth/
 import { createAuditLog } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
 import { logAuthAttempt } from '@/lib/security/security-logger';
+import { signRoleCookieValue } from '@/lib/auth/role-cookie';
 
 export const SESSION_COOKIE_NAME = 'ox_session';
 export const ROLE_COOKIE_NAME = 'ox_user_role';
@@ -85,7 +86,9 @@ export async function createSession(
     expires: expiresAt,
   });
 
-  cookieStore.set(ROLE_COOKIE_NAME, roleName, {
+  const signedRoleValue = await signRoleCookieValue(roleName);
+
+  cookieStore.set(ROLE_COOKIE_NAME, signedRoleValue, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
@@ -216,6 +219,7 @@ export async function validateSession(): Promise<SessionValidationResult> {
       role: sessionRecord.user.role.name,
       permissions,
       isActive: sessionRecord.user.isActive,
+      mustChangePassword: sessionRecord.user.mustChangePassword,
       emailVerified: sessionRecord.user.emailVerified,
       branchName: employee?.branch?.name ?? null,
       branchId: employee?.branchId ?? null,
@@ -235,9 +239,10 @@ export async function validateSession(): Promise<SessionValidationResult> {
     );
 
     try {
+      const expectedSignedRole = await signRoleCookieValue(user.role);
       const currentRoleCookie = cookieStore.get(ROLE_COOKIE_NAME)?.value;
-      if (currentRoleCookie !== user.role.toLowerCase()) {
-        cookieStore.set(ROLE_COOKIE_NAME, user.role.toLowerCase(), {
+      if (currentRoleCookie !== expectedSignedRole) {
+        cookieStore.set(ROLE_COOKIE_NAME, expectedSignedRole, {
           httpOnly: true,
           secure: process.env.NODE_ENV === 'production',
           sameSite: 'lax',

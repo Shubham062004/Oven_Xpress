@@ -224,6 +224,30 @@ export const ROLES = {
   CUSTOMER: 'CUSTOMER',
 } as const;
 
+export const OPERATIONAL_ROLES = [
+  ROLES.OWNER,
+  ROLES.MANAGER,
+  ROLES.STAFF,
+] as const;
+
+export const ROLE_HOME_PATH: Record<string, string> = {
+  OWNER: '/owner',
+  MANAGER: '/manager',
+  STAFF: '/staff',
+  CUSTOMER: '/account',
+};
+
+export function isOperationalRole(role?: string | null): boolean {
+  if (!role) return false;
+  const upper = role.toUpperCase();
+  return upper === ROLES.OWNER || upper === ROLES.MANAGER || upper === ROLES.STAFF;
+}
+
+export function getRoleHomePath(role?: string | null): string {
+  const upper = (role || ROLES.CUSTOMER).toUpperCase();
+  return ROLE_HOME_PATH[upper] || '/';
+}
+
 export type RoleName = (typeof ROLES)[keyof typeof ROLES];
 
 /**

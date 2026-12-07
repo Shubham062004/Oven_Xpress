@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clock, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
@@ -16,9 +16,14 @@ const INITIAL_STATE: LoginFormState = {
   success: false,
 };
 
-export function LoginForm() {
+interface LoginFormProps {
+  portal?: 'customer' | 'staff';
+}
+
+export function LoginForm({ portal = 'customer' }: LoginFormProps) {
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get('callbackUrl') || searchParams.get('returnTo') || '/';
+  const rawCallback = searchParams.get('callbackUrl') || searchParams.get('returnTo');
+  const callbackUrl = rawCallback || (portal === 'staff' ? '/staff' : '/account');
   const resetSuccess = searchParams.get('reset') === 'success';
   const isSessionExpired =
     searchParams.get('reason') === 'session-expired' || searchParams.get('reason') === 'expired';
@@ -36,11 +41,6 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [emailValue, setEmailValue] = useState('');
   const [passwordValue, setPasswordValue] = useState('');
-
-  const fillCredentials = (email: string, pass: string) => {
-    setEmailValue(email);
-    setPasswordValue(pass);
-  };
 
   return (
     <div className="space-y-6">
@@ -117,24 +117,34 @@ export function LoginForm() {
 
       <form action={formAction} className="space-y-4">
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
+        <input type="hidden" name="portal" value={portal} />
+        {/* Anti-bot honeypot trap */}
+        <input
+          type="text"
+          name="website"
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+          className="sr-only"
+        />
 
-        {/* Email Field */}
+        {/* Email / Phone Field */}
         <div className="space-y-2">
           <Label htmlFor="email" className="text-sm font-medium">
-            Email Address
+            {portal === 'staff' ? 'Staff Email Address' : 'Email or 10-Digit Phone Number'}
           </Label>
           <div className="relative">
             <Mail className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
             <Input
               id="email"
               name="email"
-              type="email"
-              autoComplete="email"
+              type={portal === 'staff' ? 'email' : 'text'}
+              autoComplete={portal === 'staff' ? 'email' : 'username'}
               autoFocus
               required
               value={emailValue}
               onChange={(e) => setEmailValue(e.target.value)}
-              placeholder="example@gmail.com"
+              placeholder={portal === 'staff' ? 'staff@ovenxpress.in' : 'you@example.com or 9876543210'}
               className="pl-9"
               aria-describedby={state?.fieldErrors?.email ? 'email-error' : undefined}
             />
@@ -210,86 +220,40 @@ export function LoginForm() {
         </Button>
       </form>
 
-      {/* Google OAuth Section */}
-      <div className="space-y-3">
-        <div className="relative flex items-center justify-center">
-          <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t border-border/70" />
+      {/* Customer-only Google OAuth & Guest Checkout */}
+      {portal === 'customer' && (
+        <div className="space-y-3">
+          <div className="relative flex items-center justify-center">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t border-border/70" />
+            </div>
+            <span className="relative bg-card px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              Or continue with
+            </span>
           </div>
-          <span className="relative bg-card px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Or continue with
-          </span>
-        </div>
 
-        <a
-          href={`/api/auth/google?callbackUrl=${encodeURIComponent(callbackUrl)}`}
-          className={cn(
-            buttonVariants({ variant: 'outline' }),
-            'w-full h-10 font-medium text-sm flex items-center justify-center gap-2.5 border-border/80 hover:bg-muted/50 hover:border-border transition-all shadow-sm'
-          )}
-        >
-          <GoogleIcon className="size-4" />
-          <span>Continue with Google</span>
-        </a>
-      </div>
+          <a
+            href={`/api/auth/google?callbackUrl=${encodeURIComponent(callbackUrl)}`}
+            className={cn(
+              buttonVariants({ variant: 'outline' }),
+              'w-full h-10 font-medium text-sm flex items-center justify-center gap-2.5 border-border/80 hover:bg-muted/50 hover:border-border transition-all shadow-sm'
+            )}
+          >
+            <GoogleIcon className="size-4" />
+            <span>Continue with Google</span>
+          </a>
 
-      {/* Development Quick-Fill Helper */}
-      {/* <div className="rounded-lg border border-border/60 bg-muted/20 p-3 text-xs space-y-2">
-        <div className="flex items-center gap-1.5 font-medium text-muted-foreground">
-          <ShieldCheck className="size-3.5" />
-          <span>Quick-Fill Demo Credentials (Testing)</span>
+          <Link
+            href="/checkout"
+            className={cn(
+              buttonVariants({ variant: 'ghost' }),
+              'w-full h-9 text-xs font-semibold text-muted-foreground hover:text-foreground'
+            )}
+          >
+            Continue as Guest to Checkout &rarr;
+          </Link>
         </div>
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => fillCredentials('customer@ovenxpress.com', 'Customer123!')}
-            className="text-[11px] border-amber-500/50 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 font-semibold"
-          >
-            Customer
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => fillCredentials('owner@ovenxpress.com', 'Owner123!')}
-            className="text-[11px]"
-          >
-            Owner
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => fillCredentials('manager@ovenxpress.com', 'Manager123!')}
-            className="text-[11px]"
-          >
-            Manager
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => fillCredentials('staff@ovenxpress.com', 'Staff123!')}
-            className="text-[11px]"
-          >
-            Staff
-          </Button>
-        </div>
-        <div className="pt-1 text-[11px] text-muted-foreground flex justify-between items-center">
-          <span>Test Inactive Account:</span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => fillCredentials('inactive@ovenxpress.com', 'Inactive123!')}
-            className="text-[11px] text-destructive hover:bg-destructive/10"
-          >
-            Fill Inactive User
-          </Button>
-        </div>
-      </div> */}
+      )}
     </div>
   );
 }

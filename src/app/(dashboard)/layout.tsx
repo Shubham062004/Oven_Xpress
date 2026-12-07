@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { validateSession } from '@/lib/auth/session';
-import { isSafeRedirectUrl } from '@/lib/security/url-validation';
+import { isOperationalRole } from '@/lib/permissions/definitions';
 import { SidebarProvider } from '@/providers/sidebar-provider';
 import { AuthProvider } from '@/providers/auth-provider';
 import { AppShell } from '@/components/layout/app-shell';
@@ -28,10 +28,13 @@ export default async function DashboardLayout({
       params.set('error', 'account-inactive');
     }
     const qs = params.toString();
-    redirect(qs ? `/login?${qs}` : '/login');
+    redirect(qs ? `/staff/login?${qs}` : '/staff/login');
   }
 
   const user = sessionResult.user;
+  if (!isOperationalRole(user.role)) {
+    redirect('/unauthorized');
+  }
 
   return (
     <AuthProvider user={user} expiresAt={sessionResult.expiresAt?.getTime()}>

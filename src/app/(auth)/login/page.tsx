@@ -6,8 +6,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 
 export const metadata = {
-  title: 'Sign In',
-  description: 'Sign in to your Oven Xpress customer account or operational dashboard',
+  title: 'Customer Sign In',
+  description: 'Sign in with email, mobile number, or Google to track orders and manage saved addresses.',
 };
 
 export default function LoginPage() {
@@ -50,7 +50,7 @@ export default function LoginPage() {
           <CardHeader className="space-y-1 pb-4 text-center">
             <CardTitle className="text-xl font-semibold">Sign In</CardTitle>
             <CardDescription className="text-xs">
-              Enter your email and password to continue
+              Enter your email or mobile number and password
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -61,17 +61,23 @@ export default function LoginPage() {
                 </div>
               }
             >
-              <LoginForm />
+              <LoginForm portal="customer" />
             </Suspense>
           </CardContent>
         </Card>
 
-        {/* Customer Registration Callout */}
+        {/* Customer Registration & Staff Portal Links */}
         <div className="text-center space-y-2">
           <p className="text-xs text-muted-foreground">
             Hungry?{' '}
             <Link href="/register" className="font-semibold text-primary hover:underline">
               Create a free account &rarr;
+            </Link>
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            Kitchen or branch team member?{' '}
+            <Link href="/staff/login" className="font-semibold text-foreground hover:text-primary hover:underline">
+              Staff &amp; Management Login &rarr;
             </Link>
           </p>
         </div>

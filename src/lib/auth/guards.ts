@@ -79,9 +79,10 @@ export async function requireAuthOrActionError(): Promise<
  * Redirects to /unauthorized (403) if the user lacks the role.
  */
 export async function requireRole(
-  roles: RoleName | string | (RoleName | string)[]
+  roles: RoleName | string | (RoleName | string)[],
+  callbackUrl?: string
 ): Promise<AuthUser> {
-  const user = await requireAuthentication();
+  const user = await requireAuthentication(callbackUrl);
 
   if (!hasRole(user, roles)) {
     redirect('/unauthorized');

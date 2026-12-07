@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { requireAuthentication } from '@/lib/auth/guards';
+import { requireRole } from '@/lib/auth/guards';
+import { ROLES } from '@/lib/permissions/definitions';
 import { validateSession } from '@/lib/auth/session';
 import { AuthProvider } from '@/providers/auth-provider';
 import { SessionTimeoutWatcher } from '@/components/auth/session-timeout-watcher';
@@ -17,8 +18,8 @@ export default async function KitchenLayout({
 }: {
   children: React.ReactNode;
 }) {
-  // Server guard: Active authenticated session is required
-  const user = await requireAuthentication();
+  // Server guard: Operational staff/manager/owner session is required
+  const user = await requireRole([ROLES.STAFF, ROLES.MANAGER, ROLES.OWNER], '/kitchen');
   const sessionResult = await validateSession();
 
   return (

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { requireAuthentication } from '@/lib/auth/guards';
+import { requireRole } from '@/lib/auth/guards';
+import { ROLES } from '@/lib/permissions/definitions';
 import { getManagerDashboardData } from '@/lib/reports/manager-dashboard-service';
 import { ManagerDashboardClient } from '@/components/dashboard/manager-dashboard-client';
 
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ManagerDashboardPage() {
-  const user = await requireAuthentication('/manager');
+  const user = await requireRole([ROLES.MANAGER, ROLES.OWNER], '/manager');
   const data = await getManagerDashboardData(user.id);
 
   return (

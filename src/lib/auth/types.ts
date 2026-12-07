@@ -9,6 +9,7 @@ export interface AuthUser {
   role: RoleName | string;
   permissions: string[];
   isActive: boolean;
+  mustChangePassword?: boolean;
   emailVerified?: Date | null;
   branchName?: string | null;
   branchId?: string | null;

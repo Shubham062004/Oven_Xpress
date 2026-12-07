@@ -1,18 +1,27 @@
 import React from 'react';
-import { requireAuthentication } from '@/lib/auth/guards';
+import { getCurrentUser } from '@/lib/auth/guards';
 import { prisma } from '@/lib/db/prisma';
 import { CheckoutClient } from '@/components/customer/checkout-client';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'Checkout',
-  description: 'Complete your artisanal food order securely.',
+  description: 'Complete your artisanal food order securely as a guest or signed-in member.',
 };
 
 export default async function CheckoutPage() {
-  const user = await requireAuthentication('/checkout');
+  const user = await getCurrentUser();
 
-  // Query User saved addresses and customer record
+  if (!user) {
+    return (
+      <CheckoutClient
+        user={null}
+        savedAddresses={[]}
+        defaultCustomerAddress={null}
+      />
+    );
+  }
+
   const dbUser = await prisma.user.findUnique({
     where: { id: user.id },
     select: {

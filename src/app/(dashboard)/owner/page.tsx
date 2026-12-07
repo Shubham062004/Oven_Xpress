@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
-import { requirePermission } from '@/lib/auth/guards';
-import { PERMISSIONS } from '@/lib/permissions/definitions';
+import { redirect } from 'next/navigation';
+import { requireRole } from '@/lib/auth/guards';
+import { ROLES } from '@/lib/permissions/definitions';
 import { getExecutiveDashboardData } from '@/lib/reports/dashboard-service';
 import { OwnerDashboardClient } from '@/components/dashboard/owner-dashboard-client';
 import type { DashboardDatePreset } from '@/lib/reports/dashboard-types';
@@ -16,7 +17,10 @@ interface OwnerDashboardPageProps {
 }
 
 export default async function OwnerDashboardPage({ searchParams }: OwnerDashboardPageProps) {
-  await requirePermission(PERMISSIONS.DASHBOARD_READ);
+  const user = await requireRole(ROLES.OWNER, '/owner');
+  if (user.mustChangePassword) {
+    redirect('/profile/password?force=1');
+  }
 
   const resolvedParams = await searchParams;
   const branchId = resolvedParams.branchId || 'all';

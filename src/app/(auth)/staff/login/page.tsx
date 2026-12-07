@@ -64,7 +64,7 @@ export default function StaffLoginPage() {
                 </div>
               }
             >
-              <LoginForm />
+              <LoginForm portal="staff" />
             </Suspense>
           </CardContent>
         </Card>

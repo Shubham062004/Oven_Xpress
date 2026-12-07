@@ -60,7 +60,7 @@ interface CheckoutClientProps {
     name: string;
     email: string;
     phone?: string | null;
-  };
+  } | null;
   savedAddresses: SavedAddress[];
   defaultCustomerAddress?: string | null;
 }
@@ -91,8 +91,8 @@ export function CheckoutClient({
     clearCart,
   } = useCart();
 
-  const [customerName, setCustomerName] = useState(user.name || '');
-  const [customerPhone, setCustomerPhone] = useState(user.phone || '');
+  const [customerName, setCustomerName] = useState(user?.name || '');
+  const [customerPhone, setCustomerPhone] = useState(user?.phone || '');
   
   // Address selection
   const initialAddress =
@@ -218,7 +218,7 @@ export function CheckoutClient({
         prefill: {
           name: customerName,
           contact: customerPhone,
-          email: initResult.customerEmail || user.email || '',
+          email: initResult.customerEmail || user?.email || '',
         },
         notes: {
           orderNumber: initResult.orderNumber || '',
@@ -524,6 +524,23 @@ export function CheckoutClient({
           &larr; Back to Cart
         </Link>
       </div>
+
+      {!user && (
+        <div className="p-3.5 rounded-2xl bg-primary/5 border border-primary/25 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <span className="font-bold text-foreground">Guest Checkout Enabled</span>
+            <span className="text-muted-foreground ml-1.5">
+              — No account required, or sign in to auto-fill saved hostel addresses &amp; order history.
+            </span>
+          </div>
+          <Link
+            href="/login?callbackUrl=/checkout"
+            className="text-primary font-bold hover:underline shrink-0"
+          >
+            Sign in instead →
+          </Link>
+        </div>
+      )}
 
       {errorMessage && (
         <div className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive text-xs flex items-center gap-2">

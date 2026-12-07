@@ -25,6 +25,7 @@ import {
 } from '@/lib/auth/tokens';
 
 import { sanitizeRedirectUrl } from '@/lib/security/url-validation';
+import { getRoleHomePath, ROLES } from '@/lib/permissions/definitions';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { logAuthAttempt, logTrafficAnomaly } from '@/lib/security/security-logger';
 import {
@@ -81,13 +82,31 @@ function getAppBaseUrl(): string {
  * mitigates user enumeration timing attacks with dummy bcrypt hashing,
  * checks email verification status, establishes a session, and redirects safely.
  */
+function buildIdentifierWhereClause(identifier: string) {
+  const clean = identifier.trim();
+  const digits = clean.replace(/\D/g, '');
+  if (!clean.includes('@') && digits.length >= 10) {
+    const tenDigit = digits.slice(-10);
+    return {
+      OR: [
+        { phone: tenDigit },
+        { phone: `+91${tenDigit}` },
+        { phone: `+91 ${tenDigit.slice(0, 5)} ${tenDigit.slice(5)}` },
+        { phone: clean },
+      ],
+    };
+  }
+  return { email: clean.toLowerCase() };
+}
+
 export async function loginAction(
   _prevState: LoginFormState | null,
   formData: FormData
 ): Promise<LoginFormState> {
   const email = formData.get('email');
   const password = formData.get('password');
-  const callbackUrl = (formData.get('callbackUrl') as string) || '/';
+  const callbackUrl = (formData.get('callbackUrl') as string) || '';
+  const portal = (formData.get('portal') as string) || 'customer';
   const clientCtx = await getClientContext();
 
   // 1. Anti-Bot Honeypot Protection
@@ -113,6 +132,7 @@ export async function loginAction(
     email,
     password,
     callbackUrl,
+    portal,
   });
 
   if (!validationResult.success) {
@@ -127,11 +147,12 @@ export async function loginAction(
     };
   }
 
-  const { email: cleanEmail, password: cleanPassword } = validationResult.data;
+  const { email: cleanIdentifier, password: cleanPassword, portal: activePortal } =
+    validationResult.data;
 
-  // 3. Abuse Protection: Dual-layer rate limiting (per-email: 5/15m + per-IP: 25/15m)
+  // 3. Abuse Protection: Dual-layer rate limiting (per-identifier: 5/15m + per-IP: 25/15m)
   const abuseCheck = checkLoginAbuse({
-    email: cleanEmail,
+    email: cleanIdentifier,
     clientIp: clientCtx.ipAddress ?? undefined,
   });
 
@@ -139,7 +160,7 @@ export async function loginAction(
     logAuthAttempt({
       event: 'AUTH_LOGIN_THROTTLED',
       success: false,
-      email: cleanEmail,
+      email: cleanIdentifier,
       clientIp: clientCtx.ipAddress ?? undefined,
       userAgent: clientCtx.userAgent ?? undefined,
       reason: abuseCheck.reason || 'Login throttled due to excessive failed attempts',
@@ -154,10 +175,13 @@ export async function loginAction(
   }
 
   try {
-    // 2. Query user by email (case-insensitive)
-    const user = await prisma.user.findUnique({
-      where: { email: cleanEmail.toLowerCase() },
+    // 2. Query user by email or phone
+    const user = await prisma.user.findFirst({
+      where: buildIdentifierWhereClause(cleanIdentifier),
+      include: { role: { select: { name: true } } },
     });
+
+    const cleanEmail = user?.email || cleanIdentifier;
 
     if (!user) {
       // Execute dummy bcrypt comparison to guarantee constant-time response against timing enumeration
@@ -241,6 +265,16 @@ export async function loginAction(
       };
     }
 
+    // 4b. Enforce portal separation (/staff/login rejects Customer credentials)
+    const roleUpper = (user.role?.name || 'STAFF').toUpperCase();
+    if (activePortal === 'staff' && roleUpper === ROLES.CUSTOMER) {
+      return {
+        success: false,
+        error:
+          'Customer accounts cannot sign in to the Staff Portal. Please use Customer Sign In (/login).',
+      };
+    }
+
     // 5. Enforce email verification if required
     const requireEmailVerification = process.env.REQUIRE_EMAIL_VERIFICATION === 'true';
     if (requireEmailVerification && !user.emailVerified) {
@@ -252,9 +286,9 @@ export async function loginAction(
     }
 
     // Success: clear rate limiter
-    resetLoginRateLimit(cleanEmail, clientCtx.ipAddress ?? undefined);
+    resetLoginRateLimit(cleanIdentifier, clientCtx.ipAddress ?? undefined);
 
-    // 6. Create persistent session and set HTTP-only cookie
+    // 6. Create persistent session and set HTTP-only cookies
     await createSession(user.id, {
       ipAddress: clientCtx.ipAddress ?? undefined,
       userAgent: clientCtx.userAgent ?? undefined,
@@ -286,25 +320,30 @@ export async function loginAction(
       metadata: { roleId: user.roleId },
     }).catch((e) => console.error('Failed to create login audit log:', e));
 
-    // Query role name for default landing dashboard
-    const userRoleRecord = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: { role: { select: { name: true } } },
-    });
-    const roleSlug = (userRoleRecord?.role?.name || 'STAFF').toLowerCase();
-    const isCustomer = roleSlug === 'customer';
-    const defaultRolePath = isCustomer ? '/' : `/${roleSlug}`;
+    // Force password change on first owner login if flagged
+    if (user.mustChangePassword && roleUpper === ROLES.OWNER) {
+      redirect('/profile/password?force=1');
+    }
 
-    // 8. Safe redirect on success to role-specific dashboard or customer homepage
+    const roleSlug = roleUpper.toLowerCase();
+    const isCustomer = roleUpper === ROLES.CUSTOMER;
+    const defaultRolePath = getRoleHomePath(roleUpper);
+
+    // 8. Safe redirect on success to role-specific destination or previous page
     let targetUrl: string;
     if (isCustomer) {
-      targetUrl = callbackUrl && callbackUrl !== '/dashboard'
-        ? sanitizeRedirectUrl(callbackUrl, '/')
-        : '/';
+      targetUrl =
+        callbackUrl && callbackUrl !== '/dashboard' && callbackUrl !== '/'
+          ? sanitizeRedirectUrl(callbackUrl, defaultRolePath)
+          : defaultRolePath;
     } else {
-      targetUrl = callbackUrl && callbackUrl !== '/' && callbackUrl !== '/dashboard'
-        ? sanitizeRedirectUrl(callbackUrl, defaultRolePath)
-        : defaultRolePath;
+      targetUrl =
+        callbackUrl &&
+        callbackUrl !== '/' &&
+        callbackUrl !== '/dashboard' &&
+        callbackUrl !== '/account'
+          ? sanitizeRedirectUrl(callbackUrl, defaultRolePath)
+          : defaultRolePath;
     }
 
     redirect(targetUrl);

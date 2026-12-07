@@ -8,6 +8,8 @@ import {
   SESSION_COOKIE_NAME,
   getSessionTtlSeconds,
 } from '@/lib/auth/session';
+import { signRoleCookieValue } from '@/lib/auth/role-cookie';
+import { getRoleHomePath } from '@/lib/permissions/definitions';
 import {
   exchangeGoogleCodeForToken,
   fetchGoogleUserProfile,
@@ -214,17 +216,18 @@ export async function GET(request: NextRequest) {
       metadata: { roleId: user.roleId, provider: 'google' },
     }).catch(() => {});
 
-    // Determine target redirect based on role
-    const roleSlug = (user.role?.name || 'CUSTOMER').toLowerCase();
+    // Determine target redirect based on role using centralized map
+    const roleName = user.role?.name || 'CUSTOMER';
+    const roleSlug = roleName.toLowerCase();
     const isCustomer = roleSlug === 'customer';
-    const defaultRolePath = isCustomer ? '/' : `/${roleSlug}`;
+    const defaultRolePath = getRoleHomePath(roleName);
 
     let destinationPath: string;
     if (isCustomer) {
       destinationPath =
-        targetCallback && targetCallback !== '/dashboard'
-          ? sanitizeRedirectUrl(targetCallback, '/')
-          : '/';
+        targetCallback && targetCallback !== '/dashboard' && targetCallback !== '/'
+          ? sanitizeRedirectUrl(targetCallback, defaultRolePath)
+          : defaultRolePath;
     } else {
       destinationPath =
         targetCallback && targetCallback !== '/' && targetCallback !== '/dashboard'
@@ -236,6 +239,7 @@ export async function GET(request: NextRequest) {
     const isProduction = process.env.NODE_ENV === 'production';
     const ttl = getSessionTtlSeconds(roleSlug);
     const expiresAt = new Date(Date.now() + ttl * 1000);
+    const signedRoleCookie = await signRoleCookieValue(roleSlug);
 
     // Set HTTP-only session cookies
     response.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
@@ -247,7 +251,7 @@ export async function GET(request: NextRequest) {
       expires: expiresAt,
     });
 
-    response.cookies.set(ROLE_COOKIE_NAME, roleSlug, {
+    response.cookies.set(ROLE_COOKIE_NAME, signedRoleCookie, {
       httpOnly: true,
       secure: isProduction,
       sameSite: 'lax',

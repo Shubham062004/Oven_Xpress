@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { requireAuthentication } from '@/lib/auth/guards';
+import { requireRole } from '@/lib/auth/guards';
+import { ROLES } from '@/lib/permissions/definitions';
 import { getStaffDashboardData } from '@/lib/reports/staff-dashboard-service';
 import { StaffDashboardClient } from '@/components/dashboard/staff-dashboard-client';
 
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function StaffDashboardPage() {
-  const user = await requireAuthentication('/staff');
+  const user = await requireRole([ROLES.STAFF, ROLES.MANAGER, ROLES.OWNER], '/staff');
   const data = await getStaffDashboardData(user.id);
 
   return (
