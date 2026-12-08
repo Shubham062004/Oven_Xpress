@@ -9,7 +9,10 @@ import {
   ScrollText,
   BarChart3,
   Plus,
+  SlidersHorizontal,
+  Loader2,
 } from 'lucide-react';
+import { toast } from 'sonner';
 
 import type {
   CategoryItem,
@@ -17,12 +20,31 @@ import type {
   MenuItemListItem,
   MenuSummaryStats,
 } from '@/lib/menu/types';
+import {
+  getKitchenBranchStock,
+  toggleKitchenMenuItemStock,
+  type KitchenStockItem,
+} from '@/lib/kitchen/actions';
 import { useAuth } from '@/providers/auth-provider';
 import { hasPermission } from '@/lib/permissions/check';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 
 import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import { MenuOverview } from '@/components/menu/menu-overview';
@@ -64,6 +86,10 @@ export function MenuManagementClient({
   const [itemDialogOpen, setItemDialogOpen] = useState(false);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [ingredientDialogOpen, setIngredientDialogOpen] = useState(false);
+  const [stockModalOpen, setStockModalOpen] = useState(false);
+  const [stockBranchId, setStockBranchId] = useState<string>(branches[0]?.id || '');
+  const [stockItems, setStockItems] = useState<KitchenStockItem[]>([]);
+  const [loadingStock, setLoadingStock] = useState(false);
 
   // Permission flags
   const canReadCategory = hasPermission(user, PERMISSIONS.MENU_CATEGORY_READ);
@@ -80,6 +106,53 @@ export function MenuManagementClient({
   const canCreateItem = hasPermission(user, PERMISSIONS.MENU_ITEM_CREATE);
   const canUpdateItem = hasPermission(user, PERMISSIONS.MENU_ITEM_UPDATE);
   const canDeactivateItem = hasPermission(user, PERMISSIONS.MENU_ITEM_DEACTIVATE);
+  const canToggleBranchStock =
+    hasPermission(user, PERMISSIONS.MENU_BRANCH_UPDATE) ||
+    hasPermission(user, PERMISSIONS.KITCHEN_START);
+
+  const loadBranchStockItems = useCallback(async (branchIdToLoad: string) => {
+    if (!branchIdToLoad) return;
+    setLoadingStock(true);
+    try {
+      const res = await getKitchenBranchStock(branchIdToLoad);
+      if (res.success && res.data) {
+        setStockItems(res.data);
+      } else {
+        toast.error(res.error || 'Failed to load branch stock availability');
+      }
+    } finally {
+      setLoadingStock(false);
+    }
+  }, []);
+
+  const handleOpenQuickStock = async () => {
+    const targetBranch = stockBranchId || branches[0]?.id || '';
+    if (!targetBranch) {
+      toast.info('No active branches available.');
+      return;
+    }
+    setStockBranchId(targetBranch);
+    setStockModalOpen(true);
+    await loadBranchStockItems(targetBranch);
+  };
+
+  const handleToggleQuickStock = async (item: KitchenStockItem) => {
+    if (!stockBranchId) return;
+    const nextAvailable = !item.isAvailable;
+    setStockItems((prev) =>
+      prev.map((row) => (row.id === item.id ? { ...row, isAvailable: nextAvailable } : row))
+    );
+    const res = await toggleKitchenMenuItemStock(stockBranchId, item.id, nextAvailable);
+    if (res.success) {
+      toast.success(`${item.name} marked ${nextAvailable ? 'Available' : 'Sold Out'}`);
+      handleRefresh();
+    } else {
+      setStockItems((prev) =>
+        prev.map((row) => (row.id === item.id ? { ...row, isAvailable: item.isAvailable } : row))
+      );
+      toast.error(res.error || 'Unable to update item availability');
+    }
+  };
 
   const handleRefresh = useCallback(() => {
     startTransition(() => {
@@ -95,6 +168,16 @@ export function MenuManagementClient({
         description="Centralized menu catalog, raw ingredient Bill of Materials (BOM), and branch-specific pricing."
       >
         <div className="flex items-center gap-2">
+          {canToggleBranchStock && branches.length > 0 && (
+            <Button
+              variant="outline"
+              onClick={handleOpenQuickStock}
+              className="gap-1.5 text-xs sm:text-sm"
+            >
+              <SlidersHorizontal className="h-4 w-4" />
+              Branch 86 / Stock
+            </Button>
+          )}
           {canCreateItem && (
             <Button
               onClick={() => setItemDialogOpen(true)}
@@ -227,6 +310,76 @@ export function MenuManagementClient({
           onOpenChange={setIngredientDialogOpen}
           onSuccess={handleRefresh}
         />
+      )}
+
+      {canToggleBranchStock && (
+        <Dialog open={stockModalOpen} onOpenChange={setStockModalOpen}>
+          <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="text-base font-bold">
+                Quick 86 / Branch Stock Availability
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                Re-enable auto-86&apos;d dishes after restocking or mark items Sold Out per branch.
+              </DialogDescription>
+            </DialogHeader>
+
+            {branches.length > 1 && (
+              <Select
+                value={stockBranchId}
+                onValueChange={(val) => {
+                  if (val) {
+                    setStockBranchId(val);
+                    void loadBranchStockItems(val);
+                  }
+                }}
+              >
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue placeholder="Select Branch" />
+                </SelectTrigger>
+                <SelectContent>
+                  {branches.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.name} ({b.code})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            {loadingStock ? (
+              <div className="py-8 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Loading branch availability...</span>
+              </div>
+            ) : (
+              <div className="divide-y max-h-[52vh] overflow-y-auto border rounded-xl">
+                {stockItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between p-3 text-xs gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-foreground truncate">{item.name}</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {item.categoryName}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={item.isAvailable ? 'outline' : 'destructive'}
+                      onClick={() => void handleToggleQuickStock(item)}
+                      className="h-7 px-3 text-xs font-bold shrink-0"
+                    >
+                      {item.isAvailable ? 'In Stock' : 'Sold Out (Re-enable)'}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

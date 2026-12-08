@@ -7,6 +7,7 @@ import { getCache, setCache, CACHE_KEYS, invalidateStockCaches } from '@/lib/cac
 import { requirePermission, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { publishInventoryUpdated } from '@/lib/realtime/event-bus';
+import { evaluateAndAuto86MenuItems } from '@/lib/inventory/auto-86-service';
 import {
   openingStockSchema,
   stockReceiptSchema,
@@ -777,7 +778,12 @@ export async function recordWastageDamage(
       return { transactionId: txRecord.id };
     });
 
-    await revalidateInventory();
+    await revalidateInventory(branchId, ingredientId, type, quantity);
+    await evaluateAndAuto86MenuItems({
+      branchId,
+      ingredientIds: [ingredientId],
+      triggeredBy: user.name,
+    }).catch((err) => console.error('[Wastage] Auto-86 check failed:', err));
     return { success: true, data: result };
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -878,7 +884,14 @@ export async function recordStockAdjustment(
       return { transactionId: txRecord.id };
     });
 
-    await revalidateInventory();
+    await revalidateInventory(branchId, ingredientId, `ADJUSTMENT_${direction}`, quantity);
+    if (direction === 'OUT') {
+      await evaluateAndAuto86MenuItems({
+        branchId,
+        ingredientIds: [ingredientId],
+        triggeredBy: user.name,
+      }).catch((err) => console.error('[Adjustment] Auto-86 check failed:', err));
+    }
     return { success: true, data: result };
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -1011,7 +1024,12 @@ export async function recordBranchTransfer(
       );
     });
 
-    await revalidateInventory();
+    await revalidateInventory(sourceBranchId, ingredientId, 'TRANSFER_OUT', quantity);
+    await evaluateAndAuto86MenuItems({
+      branchId: sourceBranchId,
+      ingredientIds: [ingredientId],
+      triggeredBy: user.name,
+    }).catch((err) => console.error('[Transfer] Auto-86 check failed:', err));
     return { success: true, data: { referenceId } };
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -1130,7 +1148,14 @@ export async function recordStockReconciliation(
       };
     });
 
-    await revalidateInventory();
+    await revalidateInventory(branchId, ingredientId, 'RECONCILIATION', Math.abs(result.variance));
+    if (result.variance < 0) {
+      await evaluateAndAuto86MenuItems({
+        branchId,
+        ingredientIds: [ingredientId],
+        triggeredBy: user.name,
+      }).catch((err) => console.error('[Reconciliation] Auto-86 check failed:', err));
+    }
     return { success: true, data: result };
   } catch (error) {
     if (isRedirectError(error)) throw error;

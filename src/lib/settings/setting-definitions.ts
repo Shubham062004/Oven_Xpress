@@ -432,6 +432,17 @@ export const SETTING_DEFINITIONS: Record<string, SettingDefinition> = {
     defaultValue: false,
     validate: createBooleanValidator(),
   },
+  INVENTORY_AUTO_DISABLE_MENU_ON_STOCKOUT: {
+    key: 'INVENTORY_AUTO_DISABLE_MENU_ON_STOCKOUT',
+    name: 'Auto-86 Menu Items on Stockout',
+    description:
+      'Automatically disable branch menu items (set Sold Out) when tracked ingredient stock falls below 1 portion BOM requirement.',
+    category: 'INVENTORY',
+    dataType: 'BOOLEAN',
+    allowedScopes: ['GLOBAL', 'BRANCH'],
+    defaultValue: true,
+    validate: createBooleanValidator(),
+  },
   INVENTORY_AUTO_RECONCILE_ON_COUNT: {
     key: 'INVENTORY_AUTO_RECONCILE_ON_COUNT',
     name: 'Auto-Reconcile Stock on Count',

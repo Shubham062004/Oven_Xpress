@@ -3,10 +3,13 @@
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
 import { revalidateMenuCaches } from '@/lib/customer/revalidate-storefront';
-import { requirePermission, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
+import { requirePermission, requireAuthentication, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
+import { hasPermission } from '@/lib/permissions/check';
 import { publishKitchenStatusChanged, publishOrderStatusChanged } from '@/lib/realtime/event-bus';
 import { createNotification } from '@/lib/notifications/notification-service';
+import { evaluateAndAuto86MenuItems } from '@/lib/inventory/auto-86-service';
+import { convertRecipeQuantity } from '@/lib/inventory/unit-utils';
 import type { ActionResult } from '@/lib/auth/types';
 import type {
   KitchenBoardData,
@@ -39,47 +42,6 @@ function isRedirectError(error: unknown): boolean {
     ((error as Record<string, string>).digest.startsWith('NEXT_REDIRECT') ||
       (error as Record<string, string>).digest === 'DYNAMIC_SERVER_USAGE')
   );
-}
-
-
-
-/**
- * Mathematically precise unit converter for inventory recipe calculations.
- * Converts quantities between recipe units and base inventory units.
- */
-function convertQuantity(
-  quantity: number,
-  fromUnit: IngredientUnit,
-  toUnit: IngredientUnit
-): number {
-  if (fromUnit === toUnit) return quantity;
-
-  // Mass conversion
-  if (fromUnit === IngredientUnit.GRAM && toUnit === IngredientUnit.KG) {
-    return quantity / 1000;
-  }
-  if (fromUnit === IngredientUnit.KG && toUnit === IngredientUnit.GRAM) {
-    return quantity * 1000;
-  }
-
-  // Volume conversion
-  if (fromUnit === IngredientUnit.ML && toUnit === IngredientUnit.LITRE) {
-    return quantity / 1000;
-  }
-  if (fromUnit === IngredientUnit.LITRE && toUnit === IngredientUnit.ML) {
-    return quantity * 1000;
-  }
-
-  // Count conversion
-  if (fromUnit === IngredientUnit.DOZEN && toUnit === IngredientUnit.PIECE) {
-    return quantity * 12;
-  }
-  if (fromUnit === IngredientUnit.PIECE && toUnit === IngredientUnit.DOZEN) {
-    return quantity / 12;
-  }
-
-  // Fallback if measurement families differ or no factor
-  return quantity;
 }
 
 /**
@@ -278,6 +240,7 @@ export async function startOrderPreparation(
           order: { id: string; orderNumber: string; branchId: string; orderType: OrderType };
           updated: { id: string };
           ingredientsDeducted: number;
+          consumedIngredientIds: string[];
           missingRecipeItemNames: string[];
         };
 
@@ -383,7 +346,7 @@ export async function startOrderPreparation(
         }
 
         for (const recipe of recipes) {
-          const converted = convertQuantity(
+          const converted = convertRecipeQuantity(
             recipe.quantity.toNumber() * item.quantity,
             recipe.unit,
             recipe.ingredient.unit
@@ -518,6 +481,7 @@ export async function startOrderPreparation(
         },
         updated: { id: updatedOrder.id },
         ingredientsDeducted: requiredMap.size,
+        consumedIngredientIds: Array.from(requiredMap.keys()),
         missingRecipeItemNames,
       };
     });
@@ -603,6 +567,26 @@ export async function startOrderPreparation(
       warnings.push(
         `Items without recipes: ${txResult.missingRecipeItemNames.join(', ')}. No ingredients were deducted for these items.`
       );
+    }
+
+    // Auto-"86" branch dishes if tracked ingredient stock dropped below 1 portion BOM need
+    if (txResult.consumedIngredientIds.length > 0) {
+      try {
+        const auto86Res = await evaluateAndAuto86MenuItems({
+          branchId: txResult.order.branchId,
+          ingredientIds: txResult.consumedIngredientIds,
+          triggeredBy: user.name,
+        });
+        if (auto86Res.disabledItems.length > 0) {
+          warnings.push(
+            `Auto-marked Sold Out: ${auto86Res.disabledItems
+              .map((d) => d.menuItemName)
+              .join(', ')}.`
+          );
+        }
+      } catch (auto86Err) {
+        console.error('[Kitchen] Auto-86 stock evaluation error:', auto86Err);
+      }
     }
 
     return {
@@ -864,7 +848,13 @@ export async function getKitchenBranchStock(
   branchId: string
 ): Promise<ActionResult<KitchenStockItem[]>> {
   try {
-    const user = await requirePermission(PERMISSIONS.KITCHEN_READ);
+    const user = await requireAuthentication();
+    if (
+      !hasPermission(user, PERMISSIONS.KITCHEN_READ) &&
+      !hasPermission(user, PERMISSIONS.MENU_BRANCH_UPDATE)
+    ) {
+      return { success: false, error: 'Forbidden: Missing kitchen/menu permission' };
+    }
     const scope = await getAuthorizedBranchScope(user);
 
     if (!isBranchAuthorized(scope, branchId)) {
@@ -911,7 +901,13 @@ export async function toggleKitchenMenuItemStock(
   isAvailable: boolean
 ): Promise<ActionResult> {
   try {
-    const user = await requirePermission(PERMISSIONS.KITCHEN_START);
+    const user = await requireAuthentication();
+    if (
+      !hasPermission(user, PERMISSIONS.KITCHEN_START) &&
+      !hasPermission(user, PERMISSIONS.MENU_BRANCH_UPDATE)
+    ) {
+      return { success: false, error: 'Forbidden: Missing kitchen/menu update permission' };
+    }
     const scope = await getAuthorizedBranchScope(user);
 
     if (!isBranchAuthorized(scope, branchId)) {
@@ -930,6 +926,7 @@ export async function toggleKitchenMenuItemStock(
     });
 
     revalidatePath('/kitchen');
+    revalidatePath('/menu');
     revalidateMenuCaches(branch?.slug);
 
     return { success: true };
