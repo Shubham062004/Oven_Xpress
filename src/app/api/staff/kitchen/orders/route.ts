@@ -11,6 +11,7 @@ function computeKitchenBoardEtag(
   orderType: string | undefined,
   data: {
     newOrders: Array<{ id: string; status: string; preparingAt: string | null; readyAt: string | null; prepMinutes: number | null; inventoryConsumed: boolean }>;
+    upcomingOrders: Array<{ id: string; status: string; scheduledFor: string | null }>;
     preparingOrders: Array<{ id: string; status: string; preparingAt: string | null; readyAt: string | null; prepMinutes: number | null; inventoryConsumed: boolean }>;
     readyOrders: Array<{ id: string; status: string; preparingAt: string | null; readyAt: string | null; prepMinutes: number | null; inventoryConsumed: boolean }>;
   }
@@ -19,6 +20,7 @@ function computeKitchenBoardEtag(
     b: branchId ?? 'ALL',
     t: orderType ?? 'ALL',
     n: data.newOrders.map((o) => [o.id, o.status, o.inventoryConsumed]),
+    u: data.upcomingOrders.map((o) => [o.id, o.status, o.scheduledFor]),
     p: data.preparingOrders.map((o) => [o.id, o.status, o.preparingAt, o.prepMinutes]),
     r: data.readyOrders.map((o) => [o.id, o.status, o.readyAt]),
   });

@@ -25,6 +25,7 @@ import {
   formatTime12Hour,
   getNextOpeningIsoIST,
   isBranchCurrentlyOpen,
+  roundUpToNext15MinSlotIST,
 } from '@/lib/customer/branch-utils';
 import { createCustomerOrderAction } from '@/lib/customer/order-actions';
 import {
@@ -117,13 +118,13 @@ export function CheckoutClient({
     },
     {
       key: 'in_45',
-      label: 'In 45 mins',
-      value: new Date(Date.now() + 45 * 60_000).toISOString(),
+      label: 'In ~45 mins (Next 15m slot)',
+      value: roundUpToNext15MinSlotIST(new Date(), 45),
     },
     {
       key: 'in_90',
-      label: 'In 90 mins',
-      value: new Date(Date.now() + 90 * 60_000).toISOString(),
+      label: 'In ~90 mins (Next 15m slot)',
+      value: roundUpToNext15MinSlotIST(new Date(), 90),
     },
   ]);
   const [scheduledSlot, setScheduledSlot] = useState<string>(

@@ -99,7 +99,9 @@ export function KitchenBoardClient({
     userBranchId || (branches.length > 0 ? branches[0].id : 'ALL')
   );
   const [orderTypeFilter, setOrderTypeFilter] = useState<string>('ALL');
-  const [activeColumnView, setActiveColumnView] = useState<'ALL' | 'NEW' | 'PREPARING' | 'READY'>('ALL');
+  const [activeColumnView, setActiveColumnView] = useState<
+    'ALL' | 'NEW' | 'UPCOMING' | 'PREPARING' | 'READY'
+  >('ALL');
 
   // Real-time ETag polling interval (~5s for serverless reliability)
   const KITCHEN_POLL_INTERVAL_SECONDS = 5;
@@ -532,7 +534,7 @@ export function KitchenBoardClient({
         </div>
 
         {/* Center: Operational KPI Counters & Column Switcher (Grid on phone for easy thumb reach) */}
-        <div className="grid grid-cols-4 sm:flex items-center gap-1 bg-muted/40 p-1 rounded-xl border w-full sm:w-auto">
+        <div className="grid grid-cols-5 sm:flex items-center gap-1 bg-muted/40 p-1 rounded-xl border w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setActiveColumnView('ALL')}
@@ -560,6 +562,21 @@ export function KitchenBoardClient({
             <span>New</span>
             <Badge className="h-4 sm:h-5 px-1 sm:px-1.5 text-[10px] sm:text-[11px] font-bold bg-amber-600 text-white">
               {boardData.stats.newOrdersCount}
+            </Badge>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveColumnView('UPCOMING')}
+            className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-all min-h-10 sm:min-h-8 ${
+              activeColumnView === 'UPCOMING'
+                ? 'bg-sky-600 text-white shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <span>Upcoming</span>
+            <Badge className="h-4 sm:h-5 px-1 sm:px-1.5 text-[10px] sm:text-[11px] font-bold bg-sky-700 text-white">
+              {boardData.stats.upcomingOrdersCount}
             </Badge>
           </button>
 
@@ -737,7 +754,89 @@ export function KitchenBoardClient({
       )}
 
       {/* ── Main KDS Board Grid ──────────────────────────────────────────────── */}
-      <main className="flex-1 p-3 sm:p-4 overflow-x-auto">
+      <main className="flex-1 p-3 sm:p-4 overflow-x-auto space-y-4">
+        {/* UPCOMING SCHEDULED ORDERS SECTION (auto-promotes to New Orders at scheduledFor - prep - 5m) */}
+        {(activeColumnView === 'UPCOMING' ||
+          (activeColumnView === 'ALL' && boardData.upcomingOrders.length > 0)) && (
+          <section className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-sky-500/20">
+              <div className="flex items-center gap-2">
+                <div className="h-3 w-3 rounded-full bg-sky-500" />
+                <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
+                  Upcoming Scheduled Orders
+                </h2>
+                <span className="text-[11px] text-muted-foreground hidden sm:inline">
+                  Auto-promotes with chime before kitchen prep window
+                </span>
+              </div>
+              <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300 font-bold text-xs">
+                {boardData.upcomingOrders.length}
+              </Badge>
+            </div>
+
+            {boardData.upcomingOrders.length === 0 ? (
+              <div className="py-6 text-center text-xs text-muted-foreground">
+                No upcoming scheduled orders waiting for kitchen promotion.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {boardData.upcomingOrders.map((order) => {
+                  const scheduledDisplay = order.scheduledFor
+                    ? new Date(order.scheduledFor).toLocaleTimeString('en-IN', {
+                        timeZone: 'Asia/Kolkata',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: true,
+                      })
+                    : 'Scheduled';
+                  return (
+                    <Card
+                      key={order.id}
+                      className="border-l-4 border-l-sky-500 shadow-xs bg-card"
+                    >
+                      <CardHeader className="p-3 pb-2 space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setDetailOrder(order)}
+                            className="text-sm font-black text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+                          >
+                            {order.orderNumber}
+                          </button>
+                          <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[11px] font-bold">
+                            Slot: {scheduledDisplay} IST
+                          </Badge>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {getOrderTypeBadge(order)}
+                          {order.customerName && (
+                            <span className="text-xs text-muted-foreground truncate">
+                              • {order.customerName}
+                            </span>
+                          )}
+                        </div>
+                      </CardHeader>
+                      <CardContent className="p-3 pt-1 text-xs space-y-1">
+                        {order.items.map((item) => (
+                          <div key={item.id} className="font-semibold text-foreground">
+                            <span className="text-sky-600 dark:text-sky-400 mr-1">
+                              {item.quantity}×
+                            </span>
+                            {item.itemName}
+                          </div>
+                        ))}
+                        <p className="text-[11px] text-muted-foreground pt-1">
+                          Enters New Orders {order.targetPrepMinutes + 5} min before slot
+                        </p>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full h-full items-start">
           {/* COLUMN 1: NEW / CONFIRMED ORDERS */}
           {(activeColumnView === 'ALL' || activeColumnView === 'NEW') && (

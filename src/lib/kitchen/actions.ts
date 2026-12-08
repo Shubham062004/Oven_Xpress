@@ -28,6 +28,7 @@ import {
 import {
   calculateCurrentStock,
 } from '@/lib/inventory/actions';
+import { isScheduledOrderReadyForKitchen } from '@/lib/kitchen/schedule-utils';
 
 function isRedirectError(error: unknown): boolean {
   return (
@@ -195,6 +196,7 @@ export async function getKitchenOrders(
         deliveryNotes: o.deliveryNotes,
         notes: o.notes,
         createdAt: o.createdAt.toISOString(),
+        scheduledFor: o.scheduledFor?.toISOString() || null,
         confirmedAt: o.confirmedAt?.toISOString() || null,
         preparingAt: o.preparingAt?.toISOString() || null,
         readyAt: o.readyAt?.toISOString() || null,
@@ -207,7 +209,16 @@ export async function getKitchenOrders(
       };
     });
 
-    const newOrders = formattedOrders.filter((o) => o.status === OrderStatus.CONFIRMED);
+    const newOrders = formattedOrders.filter(
+      (o) =>
+        o.status === OrderStatus.CONFIRMED &&
+        isScheduledOrderReadyForKitchen(o.scheduledFor, o.targetPrepMinutes, now)
+    );
+    const upcomingOrders = formattedOrders.filter(
+      (o) =>
+        o.status === OrderStatus.CONFIRMED &&
+        !isScheduledOrderReadyForKitchen(o.scheduledFor, o.targetPrepMinutes, now)
+    );
     const preparingOrders = formattedOrders.filter((o) => o.status === OrderStatus.PREPARING);
     const readyOrders = formattedOrders.filter((o) => o.status === OrderStatus.READY);
 
@@ -216,11 +227,13 @@ export async function getKitchenOrders(
       data: {
         stats: {
           newOrdersCount: newOrders.length,
+          upcomingOrdersCount: upcomingOrders.length,
           preparingOrdersCount: preparingOrders.length,
           readyOrdersCount: readyOrders.length,
           totalActiveCount: formattedOrders.length,
         },
         newOrders,
+        upcomingOrders,
         preparingOrders,
         readyOrders,
         lastSyncedAt: now.toISOString(),
@@ -245,57 +258,77 @@ export async function startOrderPreparation(
     const user = await requirePermission(PERMISSIONS.KITCHEN_START);
     const scope = await getAuthorizedBranchScope(user);
 
-    // Fetch order with complete items and BOM
-    const order = await prisma.order.findUnique({
-      where: { id: orderId },
-      include: {
-        items: {
-          include: {
-            menuItem: {
-              include: {
-                recipeIngredients: {
-                  include: {
-                    ingredient: true,
+    type TxOutcome =
+      | { kind: 'ERROR'; error: string }
+      | { kind: 'ALREADY_PREPARING'; order: { id: string; inventoryConsumed: boolean } }
+      | {
+          kind: 'ALREADY_CONSUMED';
+          order: { id: string; orderNumber: string; branchId: string; orderType: OrderType };
+          updated: { id: string };
+        }
+      | {
+          kind: 'SHORTAGE';
+          orderId: string;
+          status: OrderStatus;
+          shortages: InsufficientStockDetail[];
+          error: string;
+        }
+      | {
+          kind: 'STARTED';
+          order: { id: string; orderNumber: string; branchId: string; orderType: OrderType };
+          updated: { id: string };
+          ingredientsDeducted: number;
+          missingRecipeItemNames: string[];
+        };
+
+    // Single atomic transaction with FOR UPDATE row lock + branch stock advisory lock
+    const txResult: TxOutcome = await prisma.$transaction(async (tx) => {
+      // 1. Lock this exact Order row exclusively to prevent double-click / concurrent start races
+      await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
+
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        include: {
+          items: {
+            include: {
+              menuItem: {
+                include: {
+                  recipeIngredients: {
+                    include: {
+                      ingredient: true,
+                    },
                   },
                 },
               },
             },
           },
         },
-      },
-    });
+      });
 
-    if (!order) {
-      return { success: false, error: 'Order not found' };
-    }
+      if (!order) {
+        return { kind: 'ERROR', error: 'Order not found' };
+      }
 
-    if (!isBranchAuthorized(scope, order.branchId)) {
-      return { success: false, error: 'Unauthorized branch access' };
-    }
+      if (!isBranchAuthorized(scope, order.branchId)) {
+        return { kind: 'ERROR', error: 'Unauthorized branch access' };
+      }
 
-    if (order.status !== OrderStatus.CONFIRMED) {
-      if (order.status === OrderStatus.PREPARING) {
+      if (order.status !== OrderStatus.CONFIRMED) {
+        if (order.status === OrderStatus.PREPARING) {
+          return {
+            kind: 'ALREADY_PREPARING',
+            order: { id: order.id, inventoryConsumed: order.inventoryConsumed },
+          };
+        }
         return {
-          success: true,
-          data: {
-            orderId: order.id,
-            status: OrderStatus.PREPARING,
-            inventoryConsumed: order.inventoryConsumed,
-            ingredientsDeducted: 0,
-            warnings: ['Order is already in preparation.'],
-          },
+          kind: 'ERROR',
+          error: `Cannot start preparation: order is currently ${order.status}. Only CONFIRMED orders can be prepared.`,
         };
       }
-      return {
-        success: false,
-        error: `Cannot start preparation: order is currently ${order.status}. Only CONFIRMED orders can be prepared.`,
-      };
-    }
 
-    // 1. Idempotency Check: if inventory has already been consumed (e.g. retry), do not deduct again
-    if (order.inventoryConsumed) {
-      const updated = await prisma.$transaction(async (tx) => {
-        const ord = await tx.order.update({
+      // 2. Idempotency Check INSIDE the transaction lock
+      if (order.inventoryConsumed) {
+        const updated = await tx.order.update({
           where: { id: order.id },
           data: {
             status: OrderStatus.PREPARING,
@@ -315,113 +348,101 @@ export async function startOrderPreparation(
           },
         });
 
-        return ord;
-      });
-
-      revalidatePath('/kitchen');
-      revalidatePath('/orders');
-      revalidatePath(`/orders/${order.id}`);
-
-      return {
-        success: true,
-        data: {
-          orderId: updated.id,
-          status: OrderStatus.PREPARING,
-          inventoryConsumed: true,
-          ingredientsDeducted: 0,
-          warnings: ['Inventory was previously consumed for this order. No duplicate deduction occurred.'],
-        },
-      };
-    }
-
-    // 2. Resolve Recipe BOM for all ordered items
-    const missingRecipeItemNames: string[] = [];
-    const requiredMap = new Map<
-      string,
-      {
-        ingredientId: string;
-        ingredientName: string;
-        baseUnit: IngredientUnit;
-        totalRequired: number;
-      }
-    >();
-
-    for (const item of order.items) {
-      const recipes = item.menuItem.recipeIngredients;
-      if (!recipes || recipes.length === 0) {
-        missingRecipeItemNames.push(item.itemName);
-        continue;
+        return {
+          kind: 'ALREADY_CONSUMED',
+          order: {
+            id: order.id,
+            orderNumber: order.orderNumber,
+            branchId: order.branchId,
+            orderType: order.orderType,
+          },
+          updated: { id: updated.id },
+        };
       }
 
-      for (const recipe of recipes) {
-        const converted = convertQuantity(
-          recipe.quantity.toNumber() * item.quantity,
-          recipe.unit,
-          recipe.ingredient.unit
+      // 3. Acquire per-branch stock advisory lock so concurrent starts on different orders serialize safely
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`kds-stock:${order.branchId}`}))`;
+
+      // 4. Resolve Recipe BOM for all ordered items
+      const missingRecipeItemNames: string[] = [];
+      const requiredMap = new Map<
+        string,
+        {
+          ingredientId: string;
+          ingredientName: string;
+          baseUnit: IngredientUnit;
+          totalRequired: number;
+        }
+      >();
+
+      for (const item of order.items) {
+        const recipes = item.menuItem.recipeIngredients;
+        if (!recipes || recipes.length === 0) {
+          missingRecipeItemNames.push(item.itemName);
+          continue;
+        }
+
+        for (const recipe of recipes) {
+          const converted = convertQuantity(
+            recipe.quantity.toNumber() * item.quantity,
+            recipe.unit,
+            recipe.ingredient.unit
+          );
+
+          const existing = requiredMap.get(recipe.ingredientId);
+          if (existing) {
+            existing.totalRequired += converted;
+          } else {
+            requiredMap.set(recipe.ingredientId, {
+              ingredientId: recipe.ingredientId,
+              ingredientName: recipe.ingredient.name,
+              baseUnit: recipe.ingredient.unit,
+              totalRequired: converted,
+            });
+          }
+        }
+      }
+
+      // 5. Verify stock availability INSIDE the transaction & lock
+      const shortages: InsufficientStockDetail[] = [];
+      for (const [ingredientId, req] of requiredMap.entries()) {
+        const currentStock = await calculateCurrentStock(
+          tx,
+          order.branchId,
+          ingredientId
         );
 
-        const existing = requiredMap.get(recipe.ingredientId);
-        if (existing) {
-          existing.totalRequired += converted;
-        } else {
-          requiredMap.set(recipe.ingredientId, {
-            ingredientId: recipe.ingredientId,
-            ingredientName: recipe.ingredient.name,
-            baseUnit: recipe.ingredient.unit,
-            totalRequired: converted,
+        const roundedReq = Math.round(req.totalRequired * 1000) / 1000;
+        if (currentStock < roundedReq) {
+          shortages.push({
+            ingredientId,
+            ingredientName: req.ingredientName,
+            requiredQuantity: roundedReq,
+            availableQuantity: currentStock,
+            unit: req.baseUnit,
           });
         }
       }
-    }
 
-    // 3. Verify stock availability for all required ingredients
-    const shortages: InsufficientStockDetail[] = [];
-    for (const [ingredientId, req] of requiredMap.entries()) {
-      const currentStock = await calculateCurrentStock(
-        prisma,
-        order.branchId,
-        ingredientId
-      );
+      if (shortages.length > 0) {
+        const shortageDetails = shortages
+          .map(
+            (s) =>
+              `${s.ingredientName} — Required: ${s.requiredQuantity} ${s.unit}, Available: ${s.availableQuantity} ${s.unit}`
+          )
+          .join('; ');
 
-      const roundedReq = Math.round(req.totalRequired * 1000) / 1000;
-      if (currentStock < roundedReq) {
-        shortages.push({
-          ingredientId,
-          ingredientName: req.ingredientName,
-          requiredQuantity: roundedReq,
-          availableQuantity: currentStock,
-          unit: req.baseUnit,
-        });
-      }
-    }
-
-    // If any ingredient is insufficient, ABORT without changing order status
-    if (shortages.length > 0) {
-      const shortageDetails = shortages
-        .map(
-          (s) =>
-            `${s.ingredientName} — Required: ${s.requiredQuantity} ${s.unit}, Available: ${s.availableQuantity} ${s.unit}`
-        )
-        .join('; ');
-
-      return {
-        success: false,
-        error: `Insufficient inventory to start this order: ${shortageDetails}`,
-        data: {
+        return {
+          kind: 'SHORTAGE',
           orderId: order.id,
           status: order.status,
-          inventoryConsumed: false,
-          ingredientsDeducted: 0,
           shortages,
-        },
-      };
-    }
+          error: `Insufficient inventory to start this order: ${shortageDetails}`,
+        };
+      }
 
-    // 4. Atomic Execution: Create consumption transactions, update order, and record audit log
-    const result = await prisma.$transaction(async (tx) => {
+      // 6. Atomic Execution: Create consumption transactions, update order, and record audit log
       const now = new Date();
-
-      // Ensure InventoryItem tracked records exist and create StockTransaction CONSUMPTION records
       for (const req of requiredMap.values()) {
         const roundedQty = Math.round(req.totalRequired * 1000) / 1000;
 
@@ -456,7 +477,6 @@ export async function startOrderPreparation(
         });
       }
 
-      // Transition order status
       const updatedOrder = await tx.order.update({
         where: { id: order.id },
         data: {
@@ -468,7 +488,6 @@ export async function startOrderPreparation(
         },
       });
 
-      // Create OrderAuditLog
       await tx.orderAuditLog.create({
         data: {
           orderId: order.id,
@@ -489,31 +508,90 @@ export async function startOrderPreparation(
         },
       });
 
-      return updatedOrder;
+      return {
+        kind: 'STARTED',
+        order: {
+          id: order.id,
+          orderNumber: order.orderNumber,
+          branchId: order.branchId,
+          orderType: order.orderType,
+        },
+        updated: { id: updatedOrder.id },
+        ingredientsDeducted: requiredMap.size,
+        missingRecipeItemNames,
+      };
     });
+
+    if (txResult.kind === 'ERROR') {
+      return { success: false, error: txResult.error };
+    }
+
+    if (txResult.kind === 'ALREADY_PREPARING') {
+      return {
+        success: true,
+        data: {
+          orderId: txResult.order.id,
+          status: OrderStatus.PREPARING,
+          inventoryConsumed: txResult.order.inventoryConsumed,
+          ingredientsDeducted: 0,
+          warnings: ['Order is already in preparation.'],
+        },
+      };
+    }
+
+    if (txResult.kind === 'ALREADY_CONSUMED') {
+      revalidatePath('/kitchen');
+      revalidatePath('/orders');
+      revalidatePath(`/orders/${txResult.order.id}`);
+
+      return {
+        success: true,
+        data: {
+          orderId: txResult.updated.id,
+          status: OrderStatus.PREPARING,
+          inventoryConsumed: true,
+          ingredientsDeducted: 0,
+          warnings: ['Inventory was previously consumed for this order. No duplicate deduction occurred.'],
+        },
+      };
+    }
+
+    if (txResult.kind === 'SHORTAGE') {
+      return {
+        success: false,
+        error: txResult.error,
+        data: {
+          orderId: txResult.orderId,
+          status: txResult.status,
+          inventoryConsumed: false,
+          ingredientsDeducted: 0,
+          shortages: txResult.shortages,
+        },
+      };
+    }
 
     revalidatePath('/kitchen');
     revalidatePath('/orders');
-    revalidatePath(`/orders/${order.id}`);
+    revalidatePath(`/orders/${txResult.order.id}`);
     revalidatePath('/inventory');
 
     // Emit real-time kitchen status update
     try {
       publishKitchenStatusChanged({
-        orderId: result.id,
-        orderNumber: order.orderNumber,
-        branchId: order.branchId,
+        orderId: txResult.updated.id,
+        orderNumber: txResult.order.orderNumber,
+        branchId: txResult.order.branchId,
         status: OrderStatus.PREPARING,
         preparedBy: user.name,
         updatedAt: new Date().toISOString(),
       });
       publishOrderStatusChanged({
-        orderId: result.id,
-        orderNumber: order.orderNumber,
-        branchId: order.branchId,
+        orderId: txResult.updated.id,
+        orderNumber: txResult.order.orderNumber,
+        branchId: txResult.order.branchId,
         fromStatus: OrderStatus.CONFIRMED,
         toStatus: OrderStatus.PREPARING,
-        orderType: order.orderType,
+        orderType: txResult.order.orderType,
         updatedAt: new Date().toISOString(),
       });
     } catch (realtimeErr) {
@@ -521,19 +599,19 @@ export async function startOrderPreparation(
     }
 
     const warnings: string[] = [];
-    if (missingRecipeItemNames.length > 0) {
+    if (txResult.missingRecipeItemNames.length > 0) {
       warnings.push(
-        `Items without recipes: ${missingRecipeItemNames.join(', ')}. No ingredients were deducted for these items.`
+        `Items without recipes: ${txResult.missingRecipeItemNames.join(', ')}. No ingredients were deducted for these items.`
       );
     }
 
     return {
       success: true,
       data: {
-        orderId: result.id,
+        orderId: txResult.updated.id,
         status: OrderStatus.PREPARING,
         inventoryConsumed: true,
-        ingredientsDeducted: requiredMap.size,
+        ingredientsDeducted: txResult.ingredientsDeducted,
         warnings: warnings.length > 0 ? warnings : undefined,
       },
     };

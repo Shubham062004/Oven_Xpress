@@ -46,10 +46,12 @@ export default async function KitchenPage() {
     ? initialDataRes.data
     : {
         newOrders: [],
+        upcomingOrders: [],
         preparingOrders: [],
         readyOrders: [],
         stats: {
           newOrdersCount: 0,
+          upcomingOrdersCount: 0,
           preparingOrdersCount: 0,
           readyOrdersCount: 0,
           totalActiveCount: 0,

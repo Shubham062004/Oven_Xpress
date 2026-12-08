@@ -3,7 +3,11 @@ import { prisma } from '@/lib/db/prisma';
 import { getCustomerPricingConfig } from '@/lib/settings/settings-service';
 import { calculateOrderPricingBreakdown } from '@/lib/customer/pricing';
 import { validateCoupon } from '@/lib/coupons/coupon-service';
-import { isBranchCurrentlyOpen, formatTime12Hour } from '@/lib/customer/branch-utils';
+import {
+  isBranchCurrentlyOpen,
+  formatTime12Hour,
+  validateScheduledForIST,
+} from '@/lib/customer/branch-utils';
 import type { Prisma } from '@prisma/client';
 
 export interface ServerOrderLineInput {
@@ -77,6 +81,22 @@ export async function prepareValidatedCustomerOrder(params: {
       success: false as const,
       error: `${branch.name} is currently closed (Opens at ${formatTime12Hour(branch.openingTime)} IST). Schedule your order or check back during opening hours.`,
     };
+  }
+
+  let validatedScheduledDate: Date | null = null;
+  if (scheduledFor) {
+    const scheduleCheck = validateScheduledForIST(
+      scheduledFor,
+      branch.openingTime,
+      branch.closingTime
+    );
+    if (!scheduleCheck.valid) {
+      return {
+        success: false as const,
+        error: scheduleCheck.error,
+      };
+    }
+    validatedScheduledDate = scheduleCheck.date;
   }
 
   const uniqueIds = [...new Set(items.map((i) => i.menuItemId))];
@@ -243,7 +263,7 @@ export async function prepareValidatedCustomerOrder(params: {
     packagingCharge: breakdown.packagingCharge,
     deliveryCharge: breakdown.deliveryFee,
     totalAmount,
-    scheduledDate: scheduledFor ? new Date(scheduledFor) : null,
+    scheduledDate: validatedScheduledDate,
     asJsonAddOns: (addOns: ValidatedOrderLine['addOns']) =>
       addOns.length > 0 ? (addOns as unknown as Prisma.InputJsonValue) : undefined,
   };

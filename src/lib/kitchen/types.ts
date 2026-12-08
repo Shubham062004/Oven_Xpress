@@ -24,6 +24,7 @@ export interface KitchenOrderCardData {
   deliveryNotes: string | null;
   notes: string | null;
   createdAt: string;
+  scheduledFor: string | null;
   confirmedAt: string | null;
   preparingAt: string | null;
   readyAt: string | null;
@@ -37,6 +38,7 @@ export interface KitchenOrderCardData {
 
 export interface KitchenStats {
   newOrdersCount: number;
+  upcomingOrdersCount: number;
   preparingOrdersCount: number;
   readyOrdersCount: number;
   totalActiveCount: number;
@@ -45,6 +47,7 @@ export interface KitchenStats {
 export interface KitchenBoardData {
   stats: KitchenStats;
   newOrders: KitchenOrderCardData[];
+  upcomingOrders: KitchenOrderCardData[];
   preparingOrders: KitchenOrderCardData[];
   readyOrders: KitchenOrderCardData[];
   lastSyncedAt: string;
