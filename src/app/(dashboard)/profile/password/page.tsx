@@ -16,5 +16,11 @@ export default async function ChangePasswordPage({
   const resolved = await searchParams;
   const forceChange = resolved?.force === '1' || Boolean(user.mustChangePassword);
 
-  return <ChangePasswordClient userName={user.name} forceChange={forceChange} />;
+  return (
+    <ChangePasswordClient
+      userName={user.name}
+      userRole={user.role}
+      forceChange={forceChange}
+    />
+  );
 }

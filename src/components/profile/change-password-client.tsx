@@ -27,12 +27,15 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { changePasswordAction } from '@/lib/profile/profile-actions';
+import { getRoleHomePath } from '@/lib/permissions/definitions';
 
 export function ChangePasswordClient({
   userName,
+  userRole = 'STAFF',
   forceChange = false,
 }: {
   userName: string;
+  userRole?: string;
   forceChange?: boolean;
 }) {
   const router = useRouter();
@@ -85,7 +88,8 @@ export function ChangePasswordClient({
       }
 
       toast.success('Password changed successfully! Other active sessions have been revoked.');
-      router.push(forceChange ? '/owner' : '/profile?tab=security');
+      const homePath = getRoleHomePath(userRole);
+      router.push(forceChange ? homePath : `${homePath}/profile?tab=security`);
       router.refresh();
     });
   };
@@ -99,7 +103,7 @@ export function ChangePasswordClient({
         >
           <p className="font-bold">Initial Security Setup Required</p>
           <p>
-            Please change your initial administrator password before accessing the Owner management console.
+            Please change your temporary password before accessing the {userRole.toLowerCase()} workspace.
           </p>
         </div>
       )}
@@ -137,7 +141,7 @@ export function ChangePasswordClient({
                 role="alert"
                 className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-300 font-medium"
               >
-                Security Notice: Please replace your initial account password before accessing owner/management dashboards.
+                Security Notice: Please replace your temporary password before accessing kitchen or management dashboards.
               </div>
             )}
             {/* Current Password */}

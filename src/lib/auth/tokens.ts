@@ -152,6 +152,8 @@ export async function consumePasswordResetToken(
       data: {
         passwordHash: newPasswordHash,
         emailVerified: user.emailVerified ?? new Date(),
+        mustChangePassword: false,
+        passwordChangedAt: new Date(),
       },
     });
 

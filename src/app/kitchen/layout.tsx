@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { requireRole } from '@/lib/auth/guards';
 import { ROLES } from '@/lib/permissions/definitions';
+import { getForcedPasswordChangeRedirectPath } from '@/lib/auth/password-policy';
 import { validateSession } from '@/lib/auth/session';
 import { AuthProvider } from '@/providers/auth-provider';
 import { SessionTimeoutWatcher } from '@/components/auth/session-timeout-watcher';
@@ -20,6 +22,10 @@ export default async function KitchenLayout({
 }) {
   // Server guard: Operational staff/manager/owner session is required
   const user = await requireRole([ROLES.STAFF, ROLES.MANAGER, ROLES.OWNER], '/kitchen');
+  const forcePasswordRedirect = getForcedPasswordChangeRedirectPath(user, '/kitchen');
+  if (forcePasswordRedirect) {
+    redirect(forcePasswordRedirect);
+  }
   const sessionResult = await validateSession();
 
   return (

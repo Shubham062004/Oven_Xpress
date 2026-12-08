@@ -19,7 +19,7 @@ interface OwnerDashboardPageProps {
 export default async function OwnerDashboardPage({ searchParams }: OwnerDashboardPageProps) {
   const user = await requireRole(ROLES.OWNER, '/owner');
   if (user.mustChangePassword) {
-    redirect('/profile/password?force=1');
+    redirect('/owner/profile/password?force=1');
   }
 
   const resolvedParams = await searchParams;

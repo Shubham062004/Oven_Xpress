@@ -435,6 +435,7 @@ export async function proxy(request: NextRequest) {
 
         const requestHeaders = new Headers(request.headers);
         requestHeaders.set('x-role-rewritten', '1');
+        requestHeaders.set('x-ox-pathname', `/${subpath}`);
         const rewriteUrl = request.nextUrl.clone();
         rewriteUrl.pathname = `/${subpath}`;
         return NextResponse.rewrite(rewriteUrl, {
@@ -489,7 +490,11 @@ export async function proxy(request: NextRequest) {
       }
     }
 
-    const response = NextResponse.next();
+    const passThroughHeaders = new Headers(request.headers);
+    passThroughHeaders.set('x-ox-pathname', pathname);
+    const response = NextResponse.next({
+      request: { headers: passThroughHeaders },
+    });
 
     if (!isPublicPath && !isApiPath && !isCustomerPublicPath) {
       response.headers.set(

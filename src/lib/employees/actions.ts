@@ -528,6 +528,7 @@ export async function createEmployee(
             roleId: roleRecord.id,
             isActive: input.employmentStatus === 'ACTIVE',
             emailVerified: new Date(),
+            mustChangePassword: true,
           },
         });
 
@@ -1295,6 +1296,7 @@ export async function resetEmployeePassword(
         data: {
           passwordHash: hashedPassword,
           passwordChangedAt: new Date(),
+          mustChangePassword: true,
         },
       }),
       // Invalidate all existing sessions according to session management policy
@@ -1430,6 +1432,7 @@ export async function createLoginAccountForExistingEmployee(
           roleId: roleRecord.id,
           isActive: employee.employmentStatus === 'ACTIVE',
           emailVerified: new Date(),
+          mustChangePassword: true,
         },
       });
 
