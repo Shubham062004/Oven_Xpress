@@ -191,12 +191,19 @@ export function ItemCustomizeModal({
 
           {/* Allergens / Calories footer */}
           {(item.allergens.length > 0 || item.calories !== null) && (
-            <div className="rounded-xl bg-muted/40 border border-border/60 p-3 text-[11px] text-muted-foreground space-y-1">
+            <div className="rounded-xl bg-muted/40 border border-border/60 p-3 text-[11px] text-muted-foreground space-y-1.5">
               {item.allergens.length > 0 && (
-                <p>
-                  <strong className="text-foreground">Allergens:</strong>{' '}
-                  {item.allergens.join(', ')}
-                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <strong className="text-foreground mr-0.5">Allergens:</strong>
+                  {item.allergens.map((allergen) => (
+                    <span
+                      key={allergen}
+                      className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25 font-semibold text-[10px]"
+                    >
+                      {allergen}
+                    </span>
+                  ))}
+                </div>
               )}
               {item.calories !== null && (
                 <p>

@@ -30,7 +30,13 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
-import { isItemVeg, type BranchMenuData, type PublicMenuItem } from '@/lib/customer/menu-utils';
+import {
+  extractAvailableAllergens,
+  isItemVeg,
+  matchesAllergenExclusions,
+  type BranchMenuData,
+  type PublicMenuItem,
+} from '@/lib/customer/menu-utils';
 import type { BranchLiveEtaInfo } from '@/lib/customer/capacity-utils';
 
 interface MenuClientProps {
@@ -111,6 +117,7 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
   const [scrollActiveCategory, setScrollActiveCategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [dietaryFilter, setDietaryFilter] = useState<DietaryFilter>('ALL');
+  const [excludedAllergens, setExcludedAllergens] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<MenuSortOption>('popular');
   const [liveEta, setLiveEta] = useState<BranchLiveEtaInfo | null>(null);
 
@@ -199,6 +206,20 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
     [allItems]
   );
 
+  // Available canonical allergen tags across menu items
+  const availableAllergens = useMemo(
+    () => extractAvailableAllergens(allItems),
+    [allItems]
+  );
+
+  const toggleExcludedAllergen = (allergen: string) => {
+    setExcludedAllergens((prev) =>
+      prev.includes(allergen)
+        ? prev.filter((a) => a !== allergen)
+        : [...prev, allergen]
+    );
+  };
+
   const filteredItems = useMemo(() => {
     const matched = allItems.filter((item) => {
       const matchesCategory =
@@ -209,32 +230,45 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
         item.name.toLowerCase().includes(q) ||
         (item.description && item.description.toLowerCase().includes(q));
 
-      return matchesCategory && matchesSearch && matchesDietaryFilter(item, dietaryFilter);
+      return (
+        matchesCategory &&
+        matchesSearch &&
+        matchesDietaryFilter(item, dietaryFilter) &&
+        matchesAllergenExclusions(item, excludedAllergens)
+      );
     });
     return sortMenuItems(matched, sortBy);
-  }, [allItems, activeCategory, searchQuery, dietaryFilter, sortBy]);
+  }, [allItems, activeCategory, searchQuery, dietaryFilter, excludedAllergens, sortBy]);
 
-  // Calculate dynamic counts per category matching the active dietary filter
+  // Calculate dynamic counts per category matching the active dietary & allergen filters
   const getCategoryCount = (categoryId: string) => {
     const items =
       categoryId === 'all'
         ? allItems
         : data.categories.find((c) => c.id === categoryId)?.items || [];
-    return items.filter((item) => matchesDietaryFilter(item, dietaryFilter)).length;
+    return items.filter(
+      (item) =>
+        matchesDietaryFilter(item, dietaryFilter) &&
+        matchesAllergenExclusions(item, excludedAllergens)
+    ).length;
   };
 
-  // Grouped by Category with dietary filtering & sorting applied per section
+  // Grouped by Category with dietary & allergen filtering & sorting applied per section
   const categoriesWithFilteredItems = useMemo(() => {
     return data.categories
       .map((category) => ({
         ...category,
         items: sortMenuItems(
-          category.items.filter((item) => matchesDietaryFilter(item, dietaryFilter)),
+          category.items.filter(
+            (item) =>
+              matchesDietaryFilter(item, dietaryFilter) &&
+              matchesAllergenExclusions(item, excludedAllergens)
+          ),
           sortBy
         ),
       }))
       .filter((category) => category.items.length > 0);
-  }, [data.categories, dietaryFilter, sortBy]);
+  }, [data.categories, dietaryFilter, excludedAllergens, sortBy]);
 
   const showGroupedView = activeCategory === 'all' && !searchQuery.trim();
 
@@ -284,6 +318,7 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
 
   const resetAllFilters = () => {
     setDietaryFilter('ALL');
+    setExcludedAllergens([]);
     setSearchQuery('');
     setActiveCategory('all');
     setSortBy('popular');
@@ -291,6 +326,7 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
 
   const hasActiveFilter =
     dietaryFilter !== 'ALL' ||
+    excludedAllergens.length > 0 ||
     Boolean(searchQuery.trim()) ||
     activeCategory !== 'all' ||
     sortBy !== 'popular';
@@ -618,6 +654,46 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
             </DropdownMenu>
           </div>
         </div>
+
+        {/* Allergen Exclusion Chips */}
+        {availableAllergens.length > 0 && (
+          <div
+            role="group"
+            aria-label="Exclude allergens"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+          >
+            <span className="text-[11px] font-bold text-muted-foreground shrink-0 mr-0.5">
+              Allergen-Free:
+            </span>
+            {availableAllergens.map((allergen) => {
+              const excluded = excludedAllergens.includes(allergen);
+              return (
+                <button
+                  key={allergen}
+                  type="button"
+                  aria-pressed={excluded}
+                  onClick={() => toggleExcludedAllergen(allergen)}
+                  className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
+                    excluded
+                      ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                      : 'bg-background border-border/80 text-muted-foreground hover:text-foreground hover:bg-muted/50'
+                  }`}
+                >
+                  {excluded ? `✓ No ${allergen}` : `No ${allergen}`}
+                </button>
+              );
+            })}
+            {excludedAllergens.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setExcludedAllergens([])}
+                className="text-[11px] font-bold text-primary hover:underline px-1.5 shrink-0 cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Categories Horizontal Sticky Tabs */}
         <nav

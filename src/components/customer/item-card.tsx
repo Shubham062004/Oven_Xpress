@@ -190,7 +190,7 @@ function ItemCardComponent({ item, priority = false }: ItemCardProps) {
                 {item.description}
               </p>
             )}
-            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[10px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px] text-muted-foreground">
               {item.isJain && (
                 <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold">
                   Jain Option
@@ -201,6 +201,24 @@ function ItemCardComponent({ item, priority = false }: ItemCardProps) {
                   <SlidersHorizontal className="size-2.5" aria-hidden="true" />
                   <span>Customizable</span>
                 </span>
+              )}
+              {item.allergens.length > 0 && (
+                <>
+                  {item.allergens.slice(0, 2).map((allergen) => (
+                    <span
+                      key={allergen}
+                      className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/20 font-medium"
+                      title={`Contains ${allergen}`}
+                    >
+                      {allergen}
+                    </span>
+                  ))}
+                  {item.allergens.length > 2 && (
+                    <span className="text-[10px] text-amber-700 dark:text-amber-400 font-semibold">
+                      +{item.allergens.length - 2} allergen{item.allergens.length - 2 > 1 ? 's' : ''}
+                    </span>
+                  )}
+                </>
               )}
             </div>
           </div>

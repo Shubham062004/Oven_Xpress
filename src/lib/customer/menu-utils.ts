@@ -179,6 +179,82 @@ export function getProductImage(
     if (nameKey.includes(key)) return img;
   }
 
-  const catKey = categoryName.toLowerCase().trim();
-  return CATEGORY_IMAGE_MAP[catKey] || '/images/menu/margherita-pizza.png';
+  return CATEGORY_IMAGE_MAP[categoryName.toLowerCase().trim()] || '/images/menu/margherita-pizza.png';
+}
+
+export function canonicalizeAllergenTag(raw: string): string {
+  const lower = raw.trim().toLowerCase();
+  if (!lower) return '';
+  if (
+    lower.includes('dairy') ||
+    lower.includes('milk') ||
+    lower.includes('cheese') ||
+    lower.includes('paneer') ||
+    lower.includes('butter') ||
+    lower.includes('cream')
+  ) {
+    return 'Dairy';
+  }
+  if (lower.includes('gluten') || lower.includes('wheat') || lower.includes('flour')) {
+    return 'Gluten';
+  }
+  if (
+    lower.includes('nut') ||
+    lower.includes('almond') ||
+    lower.includes('cashew') ||
+    lower.includes('peanut') ||
+    lower.includes('walnut')
+  ) {
+    return 'Nuts';
+  }
+  if (lower.includes('soy') || lower.includes('soya')) {
+    return 'Soy';
+  }
+  if (lower.includes('egg')) {
+    return 'Egg';
+  }
+  if (lower.includes('sesame')) {
+    return 'Sesame';
+  }
+  return raw.trim().replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function getItemCanonicalAllergens(item: {
+  allergens?: string[] | null;
+  isEgg?: boolean;
+}): string[] {
+  const set = new Set<string>();
+  for (const a of item.allergens ?? []) {
+    const c = canonicalizeAllergenTag(a);
+    if (c) set.add(c);
+  }
+  if (item.isEgg) {
+    set.add('Egg');
+  }
+  return [...set];
+}
+
+export function extractAvailableAllergens(
+  items: Array<{ allergens?: string[] | null; isEgg?: boolean }>
+): string[] {
+  const seen = new Set<string>();
+  for (const item of items) {
+    for (const tag of getItemCanonicalAllergens(item)) {
+      seen.add(tag);
+    }
+  }
+  return [...seen].sort((a, b) => a.localeCompare(b));
+}
+
+export function matchesAllergenExclusions(
+  item: { allergens?: string[] | null; isEgg?: boolean },
+  excludedAllergens: string[]
+): boolean {
+  if (excludedAllergens.length === 0) return true;
+  const excludedSet = new Set(
+    excludedAllergens.map((a) => canonicalizeAllergenTag(a)).filter(Boolean)
+  );
+  if (excludedSet.size === 0) return true;
+  const itemTags = getItemCanonicalAllergens(item);
+  return !itemTags.some((tag) => excludedSet.has(tag));
 }
