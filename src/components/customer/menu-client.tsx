@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useMemo, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   Search,
   MapPin,
@@ -34,6 +35,21 @@ import { isItemVeg, type BranchMenuData, type PublicMenuItem } from '@/lib/custo
 interface MenuClientProps {
   data: BranchMenuData;
   initialCategorySlug?: string;
+}
+
+function MenuCategoryUrlSync({
+  onCategorySlug,
+}: {
+  onCategorySlug: (slug: string | undefined) => void;
+}) {
+  const searchParams = useSearchParams();
+  const category = searchParams.get('category') ?? undefined;
+
+  useEffect(() => {
+    onCategorySlug(category);
+  }, [category, onCategorySlug]);
+
+  return null;
 }
 
 export type DietaryFilter = 'ALL' | 'VEG' | 'EGG' | 'NON_VEG';
@@ -90,6 +106,7 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
   })();
 
   const [activeCategory, setActiveCategory] = useState<string>(resolvedInitialCategoryId);
+  const [urlCategorySlug, setUrlCategorySlug] = useState<string | undefined>(initialCategorySlug);
   const [scrollActiveCategory, setScrollActiveCategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [dietaryFilter, setDietaryFilter] = useState<DietaryFilter>('ALL');
@@ -98,9 +115,10 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   // Re-sync deep-linked ?category= filter & scroll cleanly into catalog view
+  const effectiveCategorySlug = urlCategorySlug ?? initialCategorySlug;
   useEffect(() => {
-    if (!initialCategorySlug) return;
-    const target = toCategorySlug(initialCategorySlug);
+    if (!effectiveCategorySlug) return;
+    const target = toCategorySlug(effectiveCategorySlug);
     const match = data.categories.find((c) => {
       const s = toCategorySlug(c.name);
       return s === target || s.startsWith(target) || target.includes(s);
@@ -116,7 +134,7 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
     }, 0);
 
     return () => clearTimeout(timer);
-  }, [initialCategorySlug, data.categories]);
+  }, [effectiveCategorySlug, data.categories]);
 
   // Sync active branch into cart context
   useEffect(() => {
@@ -620,6 +638,9 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
       </div>
 
       {/* Items Section */}
+      <Suspense fallback={null}>
+        <MenuCategoryUrlSync onCategorySlug={setUrlCategorySlug} />
+      </Suspense>
       <div id="menu-catalog" className="scroll-mt-44 space-y-8">
         {filteredItems.length === 0 ? (
           <div className="py-14 text-center space-y-3 bg-card/50 rounded-2xl border border-dashed border-border/80">
@@ -646,7 +667,7 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
           </div>
         ) : showGroupedView ? (
           <div className="space-y-10">
-            {categoriesWithFilteredItems.map((category) => (
+            {categoriesWithFilteredItems.map((category, categoryIdx) => (
               <section
                 key={category.id}
                 ref={(el: HTMLDivElement | null) => {
@@ -654,7 +675,9 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
                 }}
                 data-category-id={category.id}
                 id={`category-${toCategorySlug(category.name)}`}
-                className="space-y-4 scroll-mt-44"
+                className={`space-y-4 scroll-mt-44 ${
+                  categoryIdx > 0 ? '[content-visibility:auto] [contain-intrinsic-size:0_540px]' : ''
+                }`}
               >
                 <div className="border-b border-border/60 pb-2 flex items-baseline justify-between">
                   <div>
@@ -674,8 +697,12 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {category.items.map((item) => (
-                    <ItemCard key={item.id} item={item} />
+                  {category.items.map((item, itemIdx) => (
+                    <ItemCard
+                      key={item.id}
+                      item={item}
+                      priority={categoryIdx === 0 && itemIdx < 2}
+                    />
                   ))}
                 </div>
               </section>
@@ -703,8 +730,8 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
               )}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredItems.map((item) => (
-                <ItemCard key={item.id} item={item} />
+              {filteredItems.map((item, idx) => (
+                <ItemCard key={item.id} item={item} priority={idx < 2} />
               ))}
             </div>
           </div>

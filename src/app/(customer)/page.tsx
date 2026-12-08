@@ -38,6 +38,8 @@ import {
 import { CustomerFooter } from '@/components/customer/customer-footer';
 
 // TODO(owner): verify kitchen baking claims (stone-deck oven temp & cheese sourcing), social handles, and sample student reviews before marketing launch
+export const revalidate = 300;
+
 export const metadata = {
   title: {
     absolute: 'Oven Xpress — Food Square, LPU Campus Kitchen',
@@ -406,7 +408,7 @@ export default async function CustomerHomePage() {
 
       {/* 6. Brand Quality Section (Verified campus kitchen highlights) */}
       {/* TODO(owner): verify oven baking temperature, dough fermentation duration, and cheese/oil sourcing certifications before adding technical claims */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 [content-visibility:auto] [contain-intrinsic-size:0_360px]">
         <div className="rounded-3xl bg-neutral-900 text-white p-6 sm:p-10 border border-white/10 shadow-xl overflow-hidden relative">
           <div className="relative z-10 max-w-2xl space-y-4">
             <span className="text-amber-400 font-extrabold text-xs uppercase tracking-widest">
@@ -457,7 +459,7 @@ export default async function CustomerHomePage() {
       </section>
 
       {/* 7. Student Reviews / Testimonials */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5 [content-visibility:auto] [contain-intrinsic-size:0_320px]">
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
@@ -500,7 +502,7 @@ export default async function CustomerHomePage() {
       </section>
 
       {/* 8. Quick FAQ Preview + Campus Connect (Instagram & WhatsApp) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-6 [content-visibility:auto] [contain-intrinsic-size:0_380px]">
         <div className="lg:col-span-7 rounded-3xl bg-card border border-border/70 p-5 sm:p-7 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg sm:text-xl font-black text-foreground flex items-center gap-2">
@@ -579,7 +581,7 @@ export default async function CustomerHomePage() {
       </section>
 
       {/* 9. Kitchen Locations & IST Hours */}
-      <section id="branches" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5 scroll-mt-24">
+      <section id="branches" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5 scroll-mt-24 [content-visibility:auto] [contain-intrinsic-size:0_340px]">
         <div>
           <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
             <MapPin className="size-3.5" />

@@ -1,5 +1,7 @@
 import 'server-only';
+import { unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
+import { CACHE_TAGS, isDummyBuildDatabase } from './cache-tags';
 import {
   DEFAULT_BRANCH_SLUG,
   isBranchCurrentlyOpen,
@@ -84,23 +86,35 @@ function mapBranchToPublic(b: {
   };
 }
 
+const getCachedActiveBranchesRaw = unstable_cache(
+  async () => {
+    if (isDummyBuildDatabase()) {
+      return [];
+    }
+
+    return prisma.branch.findMany({
+      where: {
+        status: 'ACTIVE',
+        NOT: [
+          { name: { contains: 'Test', mode: 'insensitive' } },
+          { name: { contains: 'E2E', mode: 'insensitive' } },
+          { code: { startsWith: 'E2E' } },
+          { code: { startsWith: 'CA' } },
+          { code: { startsWith: 'CB' } },
+        ],
+      },
+      orderBy: [{ slug: 'asc' }, { name: 'asc' }],
+    });
+  },
+  ['public-branches-v1'],
+  {
+    tags: [CACHE_TAGS.branches],
+    revalidate: 300,
+  }
+);
+
 export async function getPublicBranches(): Promise<PublicBranch[]> {
-  const branches = await prisma.branch.findMany({
-    where: {
-      status: 'ACTIVE',
-      NOT: [
-        { name: { contains: 'Test', mode: 'insensitive' } },
-        { name: { contains: 'E2E', mode: 'insensitive' } },
-        { code: { startsWith: 'E2E' } },
-        { code: { startsWith: 'CA' } },
-        { code: { startsWith: 'CB' } },
-      ],
-    },
-    orderBy: [
-      { slug: 'asc' },
-      { name: 'asc' },
-    ],
-  });
+  const branches = await getCachedActiveBranchesRaw();
 
   // Ensure default Food Square LPU branch sorts first when present
   const mapped = branches.map(mapBranchToPublic);
@@ -114,16 +128,33 @@ export async function getPublicBranches(): Promise<PublicBranch[]> {
 }
 
 export async function getPublicBranchBySlug(slug: string): Promise<PublicBranch | null> {
-  const branch = await prisma.branch.findFirst({
-    where: {
-      OR: [
-        { slug },
-        { code: { equals: slug, mode: 'insensitive' } },
-      ],
-      status: 'ACTIVE',
-    },
-  });
+  const normalizedSlug = slug.trim().toLowerCase();
+  if (!normalizedSlug) return null;
 
+  const getCachedBranchBySlugRaw = unstable_cache(
+    async () => {
+      if (isDummyBuildDatabase()) {
+        return null;
+      }
+
+      return prisma.branch.findFirst({
+        where: {
+          OR: [
+            { slug: normalizedSlug },
+            { code: { equals: normalizedSlug, mode: 'insensitive' } },
+          ],
+          status: 'ACTIVE',
+        },
+      });
+    },
+    ['public-branch-by-slug-v1', normalizedSlug],
+    {
+      tags: [CACHE_TAGS.branches, CACHE_TAGS.branchMenu(normalizedSlug)],
+      revalidate: 300,
+    }
+  );
+
+  const branch = await getCachedBranchBySlugRaw();
   if (!branch) return null;
   return mapBranchToPublic(branch);
 }

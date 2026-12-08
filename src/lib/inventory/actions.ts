@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
+import { revalidateMenuCaches } from '@/lib/customer/revalidate-storefront';
 import { getCache, setCache, CACHE_KEYS, invalidateStockCaches } from '@/lib/cache/cache-service';
 import { requirePermission, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
@@ -104,6 +105,7 @@ async function revalidateInventory(
   await invalidateStockCaches();
   revalidatePath('/inventory');
   revalidatePath('/manager/inventory');
+  revalidateMenuCaches();
 
   if (branchId) {
     try {

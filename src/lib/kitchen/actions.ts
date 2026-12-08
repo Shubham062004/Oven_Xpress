@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
+import { revalidateMenuCaches } from '@/lib/customer/revalidate-storefront';
 import { requirePermission, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { publishKitchenStatusChanged, publishOrderStatusChanged } from '@/lib/realtime/event-bus';
@@ -851,10 +852,7 @@ export async function toggleKitchenMenuItemStock(
     });
 
     revalidatePath('/kitchen');
-    if (branch?.slug) {
-      revalidatePath(`/b/${branch.slug}/menu`);
-    }
-    revalidatePath('/');
+    revalidateMenuCaches(branch?.slug);
 
     return { success: true };
   } catch (error) {

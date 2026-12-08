@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
+import { revalidateHomeOffersCache } from '@/lib/customer/revalidate-storefront';
 import { getCurrentUser, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
 import { hasPermission } from '@/lib/permissions/check';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
@@ -690,6 +691,7 @@ export async function createReview(
 
     revalidatePath('/reviews');
     revalidatePath('/feedback');
+    revalidateHomeOffersCache();
     if (validated.customerId) revalidatePath(`/customers/${validated.customerId}`);
     return { success: true, data: { id: review.id } };
   } catch (error) {
@@ -737,6 +739,7 @@ export async function moderateReview(
 
     revalidatePath('/reviews');
     revalidatePath('/feedback');
+    revalidateHomeOffersCache();
     return { success: true, data: { id: updated.id, status: updated.status } };
   } catch (error) {
     console.error('Error in moderateReview:', error);

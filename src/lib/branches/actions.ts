@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
+import { revalidateBranchCaches } from '@/lib/customer/revalidate-storefront';
 import { requirePermission, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { createBranchSchema, updateBranchSchema } from '@/lib/validations/branch';
@@ -416,6 +417,7 @@ export async function createBranch(
 
     revalidatePath('/branches');
     revalidatePath('/owner/branches');
+    revalidateBranchCaches(branch.slug || branch.code.toLowerCase());
 
     const createdBranch = await prisma.branch.findUnique({
       where: { id: branch.id },
@@ -566,6 +568,7 @@ export async function updateBranch(
     revalidatePath('/branches');
     revalidatePath(`/branches/${id}`);
     revalidatePath('/owner/branches');
+    revalidateBranchCaches(branch.slug || branch.code.toLowerCase());
 
     const updatedWithManager = await prisma.branch.findUnique({
       where: { id },
@@ -656,6 +659,7 @@ export async function deleteBranch(
       revalidatePath('/branches');
       revalidatePath(`/branches/${id}`);
       revalidatePath('/owner/branches');
+      revalidateBranchCaches(existing.slug || existing.code.toLowerCase());
 
       return {
         success: true,
@@ -694,6 +698,7 @@ export async function deleteBranch(
 
     revalidatePath('/branches');
     revalidatePath('/owner/branches');
+    revalidateBranchCaches(existing.slug || existing.code.toLowerCase());
 
     return {
       success: true,
@@ -759,6 +764,7 @@ export async function toggleBranchStatus(
     revalidatePath('/branches');
     revalidatePath(`/branches/${id}`);
     revalidatePath('/owner/branches');
+    revalidateBranchCaches(branch.slug || branch.code.toLowerCase());
     return { success: true, data: transformBranchWithManager(branch) };
   } catch (error) {
     if (isRedirectError(error)) throw error;

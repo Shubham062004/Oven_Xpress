@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
+import { revalidateMenuCaches } from '@/lib/customer/revalidate-storefront';
 import { requirePermission, getAuthorizedBranchScope } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import {
@@ -319,6 +320,7 @@ export async function createMenuItem(
     });
 
     revalidatePath('/menu');
+    revalidateMenuCaches();
     const result = await getMenuItemById(item.id);
     if (!result.success || !result.data) {
       return { success: false, error: 'Menu item created but failed to load record.' };
@@ -423,6 +425,7 @@ export async function updateMenuItem(
 
     revalidatePath('/menu');
     revalidatePath(`/menu/items/${id}`);
+    revalidateMenuCaches();
 
     const result = await getMenuItemById(id);
     if (!result.success || !result.data) {
@@ -464,6 +467,7 @@ export async function toggleMenuItemStatus(
 
     revalidatePath('/menu');
     revalidatePath(`/menu/items/${id}`);
+    revalidateMenuCaches();
 
     const result = await getMenuItemById(id);
     return result;
@@ -546,13 +550,14 @@ export async function updateBranchAvailability(
       },
       include: {
         branch: {
-          select: { id: true, name: true, code: true, city: true },
+          select: { id: true, name: true, code: true, city: true, slug: true },
         },
       },
     });
 
     revalidatePath('/menu');
     revalidatePath(`/menu/items/${input.menuItemId}`);
+    revalidateMenuCaches(record.branch.slug || record.branch.code.toLowerCase());
 
     return {
       success: true,

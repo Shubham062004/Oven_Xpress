@@ -9,11 +9,20 @@ import {
   toggleWishlistAction,
 } from '@/lib/customer/wishlist-actions';
 
+export interface CustomerSessionUser {
+  id: string;
+  name: string;
+  email: string;
+  role?: string;
+  avatarUrl?: string | null;
+}
+
 interface WishlistContextType {
   wishlistIds: Set<string>;
   wishlistCount: number;
   isLoading: boolean;
   isAuthenticated: boolean;
+  sessionUser: CustomerSessionUser | null;
   isInWishlist: (id: string) => boolean;
   toggleWishlist: (id: string) => Promise<boolean>;
   refreshWishlist: () => Promise<void>;
@@ -28,15 +37,32 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
   const [wishlistIds, setWishlistIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [sessionUser, setSessionUser] = useState<CustomerSessionUser | null>(null);
   const pendingTogglesRef = useRef<Set<string>>(new Set());
 
-  // Load wishlist on mount
+  // Hydrate lightweight session status via GET /api/auth/me first so anonymous hits avoid POST server actions
   const refreshWishlist = useCallback(async () => {
     try {
-      const serverRes = await getWishlistIdsAction();
+      let authUser: CustomerSessionUser | null = null;
+      try {
+        const res = await fetch('/api/auth/me', {
+          method: 'GET',
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
+        if (res.ok) {
+          const json = (await res.json()) as { user?: CustomerSessionUser | null };
+          authUser = json.user ?? null;
+        }
+      } catch {
+        authUser = null;
+      }
 
-      if (serverRes.isAuthenticated) {
+      if (authUser) {
         setIsAuthenticated(true);
+        setSessionUser(authUser);
+
+        const serverRes = await getWishlistIdsAction();
         let currentSet = new Set(serverRes.ids);
 
         // Check if there are temporary guest wishlist items to merge
@@ -58,8 +84,9 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
 
         setWishlistIds(currentSet);
       } else {
-        // Guest mode: read from localStorage
+        // Guest mode: read from localStorage cleanly without hitting Postgres
         setIsAuthenticated(false);
+        setSessionUser(null);
         try {
           const guestSaved = localStorage.getItem(GUEST_WISHLIST_KEY);
           if (guestSaved) {
@@ -187,11 +214,12 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
       wishlistCount: wishlistIds.size,
       isLoading,
       isAuthenticated,
+      sessionUser,
       isInWishlist,
       toggleWishlist,
       refreshWishlist,
     }),
-    [wishlistIds, isLoading, isAuthenticated, isInWishlist, toggleWishlist, refreshWishlist]
+    [wishlistIds, isLoading, isAuthenticated, sessionUser, isInWishlist, toggleWishlist, refreshWishlist]
   );
 
   return <WishlistContext.Provider value={value}>{children}</WishlistContext.Provider>;

@@ -1,5 +1,7 @@
 import 'server-only';
+import { unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
+import { CACHE_TAGS, isDummyBuildDatabase } from '@/lib/customer/cache-tags';
 import {
   SETTING_DEFINITIONS,
   SettingCategory,
@@ -403,49 +405,79 @@ export async function resetSetting(
  * Resolve customer-facing tax/packaging/delivery pricing settings with branch overrides.
  */
 export async function getCustomerPricingConfig(branchId?: string | null) {
-  const [
-    gstPercent,
-    packagingCharge,
-    settingDeliveryFee,
-    settingFreeDeliveryAbove,
-    settingMinOrderValue,
-    allowPayAtCounter,
-    settingDeliveryEnabled,
-    settingPickupEnabled,
-    branch,
-  ] = await Promise.all([
-    getSetting<number>('ORDER_TAX_PERCENT', branchId),
-    getSetting<number>('ORDER_PACKAGING_CHARGE', branchId),
-    getSetting<number>('ORDER_DELIVERY_FEE', branchId),
-    getSetting<number>('ORDER_FREE_DELIVERY_THRESHOLD', branchId),
-    getSetting<number>('ORDER_MIN_VALUE', branchId),
-    getSetting<boolean>('ORDER_ALLOW_PAY_AT_COUNTER', branchId),
-    getSetting<boolean>('ORDER_ENABLE_DELIVERY', branchId),
-    getSetting<boolean>('ORDER_ENABLE_TAKEAWAY', branchId),
-    branchId
-      ? prisma.branch.findUnique({
-          where: { id: branchId },
-          select: {
-            deliveryEnabled: true,
-            pickupEnabled: true,
-            deliveryFee: true,
-            freeDeliveryAbove: true,
-            minOrderValue: true,
-          },
-        })
-      : Promise.resolve(null),
-  ]);
+  const normalizedBranchId = branchId || 'global';
 
-  return {
-    gstPercent: Number.isFinite(Number(gstPercent)) ? Number(gstPercent) : 5,
-    packagingCharge: Number.isFinite(Number(packagingCharge)) ? Math.round(Number(packagingCharge)) : 15,
-    deliveryFee: branch ? branch.deliveryFee : Math.round(Number(settingDeliveryFee ?? 30)),
-    freeDeliveryAbove: branch ? branch.freeDeliveryAbove : Math.round(Number(settingFreeDeliveryAbove ?? 499)),
-    minOrderValue: branch ? branch.minOrderValue : Math.round(Number(settingMinOrderValue ?? 99)),
-    deliveryEnabled: branch ? (branch.deliveryEnabled && Boolean(settingDeliveryEnabled)) : Boolean(settingDeliveryEnabled),
-    pickupEnabled: branch ? (branch.pickupEnabled && Boolean(settingPickupEnabled)) : Boolean(settingPickupEnabled),
-    allowPayAtCounter: Boolean(allowPayAtCounter),
-  };
+  const getCachedPricingConfig = unstable_cache(
+    async () => {
+      if (isDummyBuildDatabase()) {
+        return {
+          gstPercent: 5,
+          packagingCharge: 15,
+          deliveryFee: 30,
+          freeDeliveryAbove: 499,
+          minOrderValue: 99,
+          deliveryEnabled: true,
+          pickupEnabled: true,
+          allowPayAtCounter: true,
+        };
+      }
+
+      const [
+        gstPercent,
+        packagingCharge,
+        settingDeliveryFee,
+        settingFreeDeliveryAbove,
+        settingMinOrderValue,
+        allowPayAtCounter,
+        settingDeliveryEnabled,
+        settingPickupEnabled,
+        branch,
+      ] = await Promise.all([
+        getSetting<number>('ORDER_TAX_PERCENT', branchId),
+        getSetting<number>('ORDER_PACKAGING_CHARGE', branchId),
+        getSetting<number>('ORDER_DELIVERY_FEE', branchId),
+        getSetting<number>('ORDER_FREE_DELIVERY_THRESHOLD', branchId),
+        getSetting<number>('ORDER_MIN_VALUE', branchId),
+        getSetting<boolean>('ORDER_ALLOW_PAY_AT_COUNTER', branchId),
+        getSetting<boolean>('ORDER_ENABLE_DELIVERY', branchId),
+        getSetting<boolean>('ORDER_ENABLE_TAKEAWAY', branchId),
+        branchId
+          ? prisma.branch.findUnique({
+              where: { id: branchId },
+              select: {
+                deliveryEnabled: true,
+                pickupEnabled: true,
+                deliveryFee: true,
+                freeDeliveryAbove: true,
+                minOrderValue: true,
+              },
+            })
+          : Promise.resolve(null),
+      ]);
+
+      return {
+        gstPercent: Number.isFinite(Number(gstPercent)) ? Number(gstPercent) : 5,
+        packagingCharge: Number.isFinite(Number(packagingCharge)) ? Math.round(Number(packagingCharge)) : 15,
+        deliveryFee: branch ? branch.deliveryFee : Math.round(Number(settingDeliveryFee ?? 30)),
+        freeDeliveryAbove: branch ? branch.freeDeliveryAbove : Math.round(Number(settingFreeDeliveryAbove ?? 499)),
+        minOrderValue: branch ? branch.minOrderValue : Math.round(Number(settingMinOrderValue ?? 99)),
+        deliveryEnabled: branch ? (branch.deliveryEnabled && Boolean(settingDeliveryEnabled)) : Boolean(settingDeliveryEnabled),
+        pickupEnabled: branch ? (branch.pickupEnabled && Boolean(settingPickupEnabled)) : Boolean(settingPickupEnabled),
+        allowPayAtCounter: Boolean(allowPayAtCounter),
+      };
+    },
+    ['customer-pricing-config-v1', normalizedBranchId],
+    {
+      tags: [
+        CACHE_TAGS.settings,
+        branchId ? CACHE_TAGS.branchSettings(branchId) : 'settings:global',
+        CACHE_TAGS.branches,
+      ],
+      revalidate: 300,
+    }
+  );
+
+  return getCachedPricingConfig();
 }
 
 /**

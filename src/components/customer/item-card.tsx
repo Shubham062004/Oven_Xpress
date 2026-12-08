@@ -1,24 +1,30 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { memo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { Plus, Minus, Clock, Star, Flame, Sparkles, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCart, buildCartLineKey } from '@/context/cart-context';
 import { WishlistButton } from './wishlist-button';
 import { DietarySymbol } from './dietary-symbol';
-import { ItemCustomizeModal } from './item-customize-modal';
 import { formatCurrency } from '@/lib/utils/currency';
 import { isItemVeg, type PublicMenuItem } from '@/lib/customer/menu-utils';
+
+const ItemCustomizeModal = dynamic(
+  () => import('./item-customize-modal').then((m) => m.ItemCustomizeModal),
+  { ssr: false }
+);
 
 const CARD_BLUR_DATA_URL =
   'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iMjUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjQwIiBoZWlnaHQ9IjI1IiBmaWxsPSIjMjYxODI0Ii8+PC9zdmc+';
 
 interface ItemCardProps {
   item: PublicMenuItem;
+  priority?: boolean;
 }
 
-export function ItemCard({ item }: ItemCardProps) {
+function ItemCardComponent({ item, priority = false }: ItemCardProps) {
   const { items, addItem, updateQuantity } = useCart();
   const [customizeOpen, setCustomizeOpen] = useState(false);
 
@@ -100,6 +106,7 @@ export function ItemCard({ item }: ItemCardProps) {
               src={item.imageUrl}
               alt={`${item.name} — Oven Xpress ${item.categoryName}`}
               fill
+              priority={priority}
               sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 380px"
               placeholder="blur"
               blurDataURL={CARD_BLUR_DATA_URL}
@@ -117,7 +124,7 @@ export function ItemCard({ item }: ItemCardProps) {
 
           {/* Top Left Badges: Veg/Non-Veg/Egg + Bestseller / Spicy */}
           <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-10">
-            <div className="bg-background/95 backdrop-blur-xs p-1 rounded-md shadow-xs">
+            <div className="bg-background/95 p-1 rounded-md shadow-xs">
               <DietarySymbol isVeg={isVeg} isEgg={item.isEgg} />
             </div>
             {item.isBestseller && (
@@ -153,7 +160,7 @@ export function ItemCard({ item }: ItemCardProps) {
             </div>
           ) : (
             item.prepTimeMinutes > 0 && (
-              <div className="absolute bottom-2.5 right-2.5 bg-black/75 backdrop-blur-xs text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-xs">
+              <div className="absolute bottom-2.5 right-2.5 bg-black/80 text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-xs">
                 <Clock className="size-2.5" aria-hidden="true" />
                 <span>Ready in ~{item.prepTimeMinutes} min</span>
               </div>
@@ -279,7 +286,7 @@ export function ItemCard({ item }: ItemCardProps) {
         </div>
       </article>
 
-      {hasCustomization && (
+      {hasCustomization && customizeOpen && (
         <ItemCustomizeModal
           open={customizeOpen}
           onOpenChange={setCustomizeOpen}
@@ -290,3 +297,5 @@ export function ItemCard({ item }: ItemCardProps) {
     </>
   );
 }
+
+export const ItemCard = memo(ItemCardComponent);

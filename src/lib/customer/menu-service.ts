@@ -1,6 +1,8 @@
 import 'server-only';
+import { unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
 import type { MenuItemVariant, MenuItemAddOn } from '@/lib/menu/types';
+import { CACHE_TAGS, isDummyBuildDatabase } from './cache-tags';
 import { getPublicBranchBySlug } from './branch-service';
 import {
   type PublicMenuItem,
@@ -69,81 +71,98 @@ export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMen
   const branch = await getPublicBranchBySlug(branchSlug);
   if (!branch) return null;
 
-  const categories = await prisma.menuCategory.findMany({
-    where: { status: 'ACTIVE' },
-    orderBy: { sortOrder: 'asc' },
-    include: {
-      items: {
-        where: {
-          status: 'ACTIVE',
-          NOT: [
-            { name: { contains: 'E2E', mode: 'insensitive' } },
-            { name: { contains: 'Test', mode: 'insensitive' } },
-            { name: { contains: 'CA', mode: 'insensitive' } },
-            { name: { contains: 'CB', mode: 'insensitive' } },
-          ],
-        },
-        orderBy: [{ isBestseller: 'desc' }, { name: 'asc' }],
+  const normalizedSlug = branch.slug.trim().toLowerCase();
+
+  const getCachedCategories = unstable_cache(
+    async (): Promise<PublicMenuCategory[]> => {
+      if (isDummyBuildDatabase()) {
+        return [];
+      }
+
+      const categories = await prisma.menuCategory.findMany({
+        where: { status: 'ACTIVE' },
+        orderBy: { sortOrder: 'asc' },
         include: {
-          branchAvailability: {
-            where: { branchId: branch.id },
+          items: {
+            where: {
+              status: 'ACTIVE',
+              NOT: [
+                { name: { contains: 'E2E', mode: 'insensitive' } },
+                { name: { contains: 'Test', mode: 'insensitive' } },
+                { name: { contains: 'CA', mode: 'insensitive' } },
+                { name: { contains: 'CB', mode: 'insensitive' } },
+              ],
+            },
+            orderBy: [{ isBestseller: 'desc' }, { name: 'asc' }],
+            include: {
+              branchAvailability: {
+                where: { branchId: branch.id },
+              },
+            },
           },
         },
-      },
-    },
-  });
-
-  const allItemIds = categories.flatMap((c) => c.items.map((i) => i.id));
-  const ratingMap = await getPublishedItemRatings(allItemIds);
-
-  const formattedCategories: PublicMenuCategory[] = categories
-    .map((category) => {
-      const items: PublicMenuItem[] = category.items.map((item) => {
-        const branchConfig = item.branchAvailability[0];
-        const branchAvailable = branchConfig ? branchConfig.isAvailable : true;
-        const isAvailable = Boolean(item.isAvailable && branchAvailable);
-        const basePrice = Math.round(Number(item.price));
-        const finalPrice =
-          branchConfig?.price !== null && branchConfig?.price !== undefined
-            ? Math.round(Number(branchConfig.price))
-            : basePrice;
-
-        const ratingInfo = ratingMap.get(item.id);
-
-        return {
-          id: item.id,
-          name: item.name,
-          description: item.description,
-          price: finalPrice,
-          originalPrice: finalPrice !== basePrice ? basePrice : undefined,
-          imageUrl: getProductImage(item.name, category.name, item.imageUrl),
-          categoryId: category.id,
-          categoryName: category.name,
-          isAvailable,
-          prepTimeMinutes: item.preparationTimeMinutes,
-          isVeg: item.isVeg,
-          isEgg: item.isEgg,
-          isJain: item.isJain,
-          spiceLevel: item.spiceLevel,
-          allergens: item.allergens ?? [],
-          calories: item.calories ?? null,
-          isBestseller: item.isBestseller,
-          variants: parseVariants(item.variants),
-          addOns: parseAddOns(item.addOns),
-          averageRating: ratingInfo ? ratingInfo.avg : null,
-          reviewCount: ratingInfo ? ratingInfo.count : 0,
-        };
       });
 
-      return {
-        id: category.id,
-        name: category.name,
-        description: category.description,
-        sortOrder: category.sortOrder,
-        items,
-      };
-    })
-    .filter((cat) => cat.items.length > 0);
+      const allItemIds = categories.flatMap((c) => c.items.map((i) => i.id));
+      const ratingMap = await getPublishedItemRatings(allItemIds);
+
+      return categories
+        .map((category) => {
+          const items: PublicMenuItem[] = category.items.map((item) => {
+            const branchConfig = item.branchAvailability[0];
+            const branchAvailable = branchConfig ? branchConfig.isAvailable : true;
+            const isAvailable = Boolean(item.isAvailable && branchAvailable);
+            const basePrice = Math.round(Number(item.price));
+            const finalPrice =
+              branchConfig?.price !== null && branchConfig?.price !== undefined
+                ? Math.round(Number(branchConfig.price))
+                : basePrice;
+
+            const ratingInfo = ratingMap.get(item.id);
+
+            return {
+              id: item.id,
+              name: item.name,
+              description: item.description,
+              price: finalPrice,
+              originalPrice: finalPrice !== basePrice ? basePrice : undefined,
+              imageUrl: getProductImage(item.name, category.name, item.imageUrl),
+              categoryId: category.id,
+              categoryName: category.name,
+              isAvailable,
+              prepTimeMinutes: item.preparationTimeMinutes,
+              isVeg: item.isVeg,
+              isEgg: item.isEgg,
+              isJain: item.isJain,
+              spiceLevel: item.spiceLevel,
+              allergens: item.allergens ?? [],
+              calories: item.calories ?? null,
+              isBestseller: item.isBestseller,
+              variants: parseVariants(item.variants),
+              addOns: parseAddOns(item.addOns),
+              averageRating: ratingInfo ? ratingInfo.avg : null,
+              reviewCount: ratingInfo ? ratingInfo.count : 0,
+            };
+          });
+
+          return {
+            id: category.id,
+            name: category.name,
+            description: category.description,
+            sortOrder: category.sortOrder,
+            items,
+          };
+        })
+        .filter((cat) => cat.items.length > 0);
+    },
+    ['public-branch-menu-v1', branch.id, normalizedSlug],
+    {
+      tags: [CACHE_TAGS.menus, CACHE_TAGS.branchMenu(normalizedSlug), CACHE_TAGS.branches],
+      revalidate: 300,
+    }
+  );
+
+  const formattedCategories = await getCachedCategories();
 
   return {
     branch: {
@@ -169,56 +188,71 @@ export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMen
   };
 }
 
+const getCachedFeaturedHighlights = unstable_cache(
+  async (): Promise<PublicMenuItem[]> => {
+    if (isDummyBuildDatabase()) {
+      return [];
+    }
+
+    const items = await prisma.menuItem.findMany({
+      where: {
+        status: 'ACTIVE',
+        isAvailable: true,
+        isBestseller: true,
+        NOT: [
+          { name: { contains: 'E2E', mode: 'insensitive' } },
+          { name: { contains: 'Test', mode: 'insensitive' } },
+          { name: { contains: 'CA', mode: 'insensitive' } },
+          { name: { contains: 'CB', mode: 'insensitive' } },
+        ],
+      },
+      include: {
+        category: {
+          select: { name: true },
+        },
+      },
+      orderBy: [{ price: 'asc' }, { name: 'asc' }],
+      take: 6,
+    });
+
+    const ratingMap = await getPublishedItemRatings(items.map((i) => i.id));
+
+    return items.map((item) => {
+      const ratingInfo = ratingMap.get(item.id);
+      return {
+        id: item.id,
+        name: item.name,
+        description: item.description,
+        price: Math.round(Number(item.price)),
+        imageUrl: getProductImage(item.name, item.category.name, item.imageUrl),
+        categoryId: item.categoryId,
+        categoryName: item.category.name,
+        isAvailable: item.isAvailable,
+        prepTimeMinutes: item.preparationTimeMinutes,
+        isVeg: item.isVeg,
+        isEgg: item.isEgg,
+        isJain: item.isJain,
+        spiceLevel: item.spiceLevel,
+        allergens: item.allergens ?? [],
+        calories: item.calories ?? null,
+        isBestseller: item.isBestseller,
+        variants: parseVariants(item.variants),
+        addOns: parseAddOns(item.addOns),
+        averageRating: ratingInfo ? ratingInfo.avg : null,
+        reviewCount: ratingInfo ? ratingInfo.count : 0,
+      };
+    });
+  },
+  ['featured-menu-highlights-v1'],
+  {
+    tags: [CACHE_TAGS.homeHighlights, CACHE_TAGS.menus],
+    revalidate: 300,
+  }
+);
+
 /**
  * Returns Popular Dishes for the homepage: strictly items where isBestseller = true (limit 6).
  */
 export async function getFeaturedMenuHighlights(): Promise<PublicMenuItem[]> {
-  const items = await prisma.menuItem.findMany({
-    where: {
-      status: 'ACTIVE',
-      isAvailable: true,
-      isBestseller: true,
-      NOT: [
-        { name: { contains: 'E2E', mode: 'insensitive' } },
-        { name: { contains: 'Test', mode: 'insensitive' } },
-        { name: { contains: 'CA', mode: 'insensitive' } },
-        { name: { contains: 'CB', mode: 'insensitive' } },
-      ],
-    },
-    include: {
-      category: {
-        select: { name: true },
-      },
-    },
-    orderBy: [{ price: 'asc' }, { name: 'asc' }],
-    take: 6,
-  });
-
-  const ratingMap = await getPublishedItemRatings(items.map((i) => i.id));
-
-  return items.map((item) => {
-    const ratingInfo = ratingMap.get(item.id);
-    return {
-      id: item.id,
-      name: item.name,
-      description: item.description,
-      price: Math.round(Number(item.price)),
-      imageUrl: getProductImage(item.name, item.category.name, item.imageUrl),
-      categoryId: item.categoryId,
-      categoryName: item.category.name,
-      isAvailable: item.isAvailable,
-      prepTimeMinutes: item.preparationTimeMinutes,
-      isVeg: item.isVeg,
-      isEgg: item.isEgg,
-      isJain: item.isJain,
-      spiceLevel: item.spiceLevel,
-      allergens: item.allergens ?? [],
-      calories: item.calories ?? null,
-      isBestseller: item.isBestseller,
-      variants: parseVariants(item.variants),
-      addOns: parseAddOns(item.addOns),
-      averageRating: ratingInfo ? ratingInfo.avg : null,
-      reviewCount: ratingInfo ? ratingInfo.count : 0,
-    };
-  });
+  return getCachedFeaturedHighlights();
 }

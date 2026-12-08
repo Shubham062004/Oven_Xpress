@@ -10,6 +10,7 @@ import {
   type ValidateCouponResult,
 } from './coupon-service';
 import { revalidatePath } from 'next/cache';
+import { revalidateHomeOffersCache } from '@/lib/customer/revalidate-storefront';
 import type {
   CouponDiscountType,
   CouponUserFilter,
@@ -198,6 +199,7 @@ export async function createCouponAction(input: CreateCouponInput): Promise<{
     revalidatePath('/owner/coupons');
     revalidatePath('/coupons');
     revalidatePath('/cart');
+    revalidateHomeOffersCache();
 
     return { success: true, couponId: created.id };
   } catch (error) {
@@ -224,6 +226,7 @@ export async function toggleCouponStatusAction(
     revalidatePath('/owner/coupons');
     revalidatePath('/coupons');
     revalidatePath('/cart');
+    revalidateHomeOffersCache();
 
     return { success: true };
   } catch (error) {
@@ -248,6 +251,7 @@ export async function deleteCouponAction(
     revalidatePath('/owner/coupons');
     revalidatePath('/coupons');
     revalidatePath('/cart');
+    revalidateHomeOffersCache();
 
     return { success: true };
   } catch (error) {

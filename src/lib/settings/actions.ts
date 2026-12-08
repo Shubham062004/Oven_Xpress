@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db/prisma';
 import { hasPermission } from '@/lib/permissions/check';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { revalidatePath } from 'next/cache';
+import { revalidateSettingsCaches } from '@/lib/customer/revalidate-storefront';
 import {
   getAllSettings,
   updateSetting,
@@ -138,6 +139,11 @@ export async function updateSettingAction(
 
     if (result.success) {
       revalidatePath('/settings');
+      const branch =
+        scope === 'BRANCH' && branchId
+          ? await prisma.branch.findUnique({ where: { id: branchId }, select: { slug: true } })
+          : null;
+      revalidateSettingsCaches(scope === 'BRANCH' ? branchId : null, branch?.slug);
     }
 
     return result;
@@ -196,6 +202,11 @@ export async function resetSettingAction(
 
     if (result.success) {
       revalidatePath('/settings');
+      const branch =
+        scope === 'BRANCH' && branchId
+          ? await prisma.branch.findUnique({ where: { id: branchId }, select: { slug: true } })
+          : null;
+      revalidateSettingsCaches(scope === 'BRANCH' ? branchId : null, branch?.slug);
     }
 
     return result;

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
+import { revalidateMenuCaches } from '@/lib/customer/revalidate-storefront';
 import { requirePermission } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import {
@@ -172,6 +173,7 @@ export async function saveRecipe(
 
     revalidatePath('/menu');
     revalidatePath(`/menu/items/${menuItemId}`);
+    revalidateMenuCaches();
 
     const updated = await getRecipeByMenuItemId(menuItemId);
     return {
@@ -212,6 +214,7 @@ export async function removeRecipeIngredient(
 
     revalidatePath('/menu');
     revalidatePath(`/menu/items/${record.menuItemId}`);
+    revalidateMenuCaches();
 
     return { success: true, data: { success: true } };
   } catch (error) {

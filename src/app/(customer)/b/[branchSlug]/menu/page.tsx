@@ -6,12 +6,11 @@ import { getPublicBranches } from '@/lib/customer/branch-service';
 import { MenuClient } from '@/components/customer/menu-client';
 import type { Metadata } from 'next';
 
+export const revalidate = 300;
+
 interface MenuPageProps {
   params: Promise<{
     branchSlug: string;
-  }>;
-  searchParams: Promise<{
-    category?: string;
   }>;
 }
 
@@ -32,9 +31,8 @@ export async function generateMetadata({ params }: MenuPageProps): Promise<Metad
   };
 }
 
-export default async function BranchMenuPage({ params, searchParams }: MenuPageProps) {
+export default async function BranchMenuPage({ params }: MenuPageProps) {
   const { branchSlug } = await params;
-  const resolvedSearchParams = await searchParams;
   const data = await getPublicBranchMenu(branchSlug);
 
   if (!data) {
@@ -87,7 +85,7 @@ export default async function BranchMenuPage({ params, searchParams }: MenuPageP
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
-      <MenuClient data={data} initialCategorySlug={resolvedSearchParams.category} />
+      <MenuClient data={data} />
     </div>
   );
 }

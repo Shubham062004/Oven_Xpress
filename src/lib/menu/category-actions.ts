@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
+import { revalidateMenuCaches } from '@/lib/customer/revalidate-storefront';
 import { requirePermission } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import {
@@ -151,6 +152,7 @@ export async function createCategory(
     });
 
     revalidatePath('/menu');
+    revalidateMenuCaches();
     return { success: true, data: category };
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -227,6 +229,7 @@ export async function updateCategory(
     });
 
     revalidatePath('/menu');
+    revalidateMenuCaches();
     return { success: true, data: updated };
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -270,6 +273,7 @@ export async function toggleCategoryStatus(
     });
 
     revalidatePath('/menu');
+    revalidateMenuCaches();
     return { success: true, data: updated };
   } catch (error) {
     if (isRedirectError(error)) throw error;

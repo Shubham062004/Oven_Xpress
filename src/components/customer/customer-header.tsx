@@ -36,8 +36,9 @@ export function CustomerHeader({ branches, user }: CustomerHeaderProps) {
     setOrderType,
     pricingConfig,
   } = useCart();
-  const { wishlistCount } = useWishlist();
+  const { wishlistCount, sessionUser } = useWishlist();
   const [isBranchModalOpen, setIsBranchModalOpen] = useState(false);
+  const effectiveUser = user !== undefined ? user : sessionUser;
 
   // If no branch selected yet, default to first active branch (Food Square LPU)
   const fallbackBranch = branches[0]
@@ -195,16 +196,16 @@ export function CustomerHeader({ branches, user }: CustomerHeaderProps) {
               </Link>
 
               {/* User Account / Login */}
-              {user ? (
+              {effectiveUser ? (
                 <Link
                   href="/account"
                   className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl border border-border/80 hover:bg-muted/60 transition-colors"
                 >
-                  {user.avatarUrl ? (
+                  {effectiveUser.avatarUrl ? (
                     <div className="relative size-6 sm:size-7 rounded-full overflow-hidden border border-border/80 shrink-0">
                       <Image
-                        src={user.avatarUrl}
-                        alt={user.name}
+                        src={effectiveUser.avatarUrl}
+                        alt={effectiveUser.name}
                         fill
                         sizes="28px"
                         className="object-cover"
@@ -212,11 +213,11 @@ export function CustomerHeader({ branches, user }: CustomerHeaderProps) {
                     </div>
                   ) : (
                     <div className="size-6 sm:size-7 rounded-full bg-gradient-to-br from-primary to-orange-500 text-white flex items-center justify-center text-xs font-bold shrink-0">
-                      {user.name.charAt(0).toUpperCase()}
+                      {effectiveUser.name.charAt(0).toUpperCase()}
                     </div>
                   )}
                   <span className="hidden md:inline text-xs font-semibold max-w-[90px] truncate">
-                    {user.name}
+                    {effectiveUser.name}
                   </span>
                 </Link>
               ) : (
