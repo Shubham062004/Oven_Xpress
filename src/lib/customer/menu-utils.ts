@@ -58,6 +58,9 @@ export interface BranchMenuData {
     serviceArea: string | null;
     estimatedPickupMinutes: number;
     estimatedDeliveryMinutes: number;
+    maxConcurrentOrders?: number;
+    surgeExtraMinutesPerOrders?: number;
+    slotLengthMinutes?: number;
   };
   categories: PublicMenuCategory[];
 }

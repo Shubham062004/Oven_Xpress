@@ -47,7 +47,13 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
     getAllSettings(targetBranchId),
     prisma.branch.findMany({
       where: branchWhere,
-      select: { id: true, name: true },
+      select: {
+        id: true,
+        name: true,
+        maxConcurrentOrders: true,
+        surgeExtraMinutesPerOrders: true,
+        slotLengthMinutes: true,
+      },
       orderBy: { name: 'asc' },
     }),
     getUserPreferences(user.id),

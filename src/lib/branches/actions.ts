@@ -5,7 +5,12 @@ import { prisma } from '@/lib/db/prisma';
 import { revalidateBranchCaches } from '@/lib/customer/revalidate-storefront';
 import { requirePermission, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
-import { createBranchSchema, updateBranchSchema } from '@/lib/validations/branch';
+import {
+  branchCapacitySchema,
+  createBranchSchema,
+  updateBranchSchema,
+  type BranchCapacityInput,
+} from '@/lib/validations/branch';
 import type { ActionResult } from '@/lib/auth/types';
 import type { Branch, BranchStatus } from '@prisma/client';
 import { createAuditLog } from '@/lib/audit/audit-service';
@@ -391,6 +396,9 @@ export async function createBranch(
         serviceArea: input.serviceArea || null,
         estimatedPickupMinutes: input.estimatedPickupMinutes ?? 15,
         estimatedDeliveryMinutes: input.estimatedDeliveryMinutes ?? 30,
+        maxConcurrentOrders: input.maxConcurrentOrders ?? 15,
+        surgeExtraMinutesPerOrders: input.surgeExtraMinutesPerOrders ?? 5,
+        slotLengthMinutes: input.slotLengthMinutes ?? 15,
         status: input.status || 'ACTIVE',
       },
     });
@@ -537,6 +545,15 @@ export async function updateBranch(
         ...(input.estimatedDeliveryMinutes !== undefined
           ? { estimatedDeliveryMinutes: input.estimatedDeliveryMinutes }
           : {}),
+        ...(input.maxConcurrentOrders !== undefined
+          ? { maxConcurrentOrders: input.maxConcurrentOrders }
+          : {}),
+        ...(input.surgeExtraMinutesPerOrders !== undefined
+          ? { surgeExtraMinutesPerOrders: input.surgeExtraMinutesPerOrders }
+          : {}),
+        ...(input.slotLengthMinutes !== undefined
+          ? { slotLengthMinutes: input.slotLengthMinutes }
+          : {}),
         ...(input.status ? { status: input.status } : {}),
       },
     });
@@ -585,6 +602,108 @@ export async function updateBranch(
     return {
       success: false,
       error: 'An unexpected error occurred while updating the branch. Please try again.',
+    };
+  }
+}
+
+/**
+ * Updates kitchen rush-hour capacity and slot configuration for a single branch.
+ * Accessible to OWNER and to MANAGER for their authorized branch(es).
+ */
+export async function updateBranchCapacitySettings(
+  input: BranchCapacityInput
+): Promise<ActionResult<{ branchId: string; maxConcurrentOrders: number; surgeExtraMinutesPerOrders: number; slotLengthMinutes: number }>> {
+  try {
+    const user = await requirePermission(PERMISSIONS.SETTINGS_UPDATE);
+    const branchScope = await getAuthorizedBranchScope(user);
+
+    const parsed = branchCapacitySchema.safeParse(input);
+    if (!parsed.success) {
+      const firstErr = parsed.error.issues[0]?.message ?? 'Invalid capacity settings.';
+      return { success: false, error: firstErr };
+    }
+
+    const { branchId, maxConcurrentOrders, surgeExtraMinutesPerOrders, slotLengthMinutes } = parsed.data;
+    if (!isBranchAuthorized(branchScope, branchId)) {
+      return {
+        success: false,
+        error: 'You are not authorized to update capacity settings for this branch.',
+      };
+    }
+
+    const existing = await prisma.branch.findUnique({
+      where: { id: branchId },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        code: true,
+        maxConcurrentOrders: true,
+        surgeExtraMinutesPerOrders: true,
+        slotLengthMinutes: true,
+      },
+    });
+
+    if (!existing) {
+      return { success: false, error: 'Branch not found.' };
+    }
+
+    const updated = await prisma.branch.update({
+      where: { id: branchId },
+      data: {
+        maxConcurrentOrders,
+        surgeExtraMinutesPerOrders,
+        slotLengthMinutes,
+      },
+      select: {
+        id: true,
+        slug: true,
+        code: true,
+        maxConcurrentOrders: true,
+        surgeExtraMinutesPerOrders: true,
+        slotLengthMinutes: true,
+      },
+    });
+
+    await createAuditLog({
+      actorUserId: user.id,
+      branchId: existing.id,
+      action: AUDIT_ACTIONS.BRANCH_UPDATE,
+      entityType: AUDIT_ENTITY_TYPES.BRANCH,
+      entityId: existing.id,
+      description: `Updated kitchen rush capacity for "${existing.name}"`,
+      beforeData: {
+        maxConcurrentOrders: existing.maxConcurrentOrders,
+        surgeExtraMinutesPerOrders: existing.surgeExtraMinutesPerOrders,
+        slotLengthMinutes: existing.slotLengthMinutes,
+      },
+      afterData: {
+        maxConcurrentOrders: updated.maxConcurrentOrders,
+        surgeExtraMinutesPerOrders: updated.surgeExtraMinutesPerOrders,
+        slotLengthMinutes: updated.slotLengthMinutes,
+      },
+    }).catch((e: unknown) => console.error('Failed to log capacity update:', e));
+
+    revalidatePath('/settings');
+    revalidatePath('/branches');
+    revalidatePath(`/branches/${existing.id}`);
+    revalidateBranchCaches(updated.slug || updated.code.toLowerCase());
+
+    return {
+      success: true,
+      data: {
+        branchId: updated.id,
+        maxConcurrentOrders: updated.maxConcurrentOrders,
+        surgeExtraMinutesPerOrders: updated.surgeExtraMinutesPerOrders,
+        slotLengthMinutes: updated.slotLengthMinutes,
+      },
+    };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    console.error('Failed to update branch capacity settings:', error);
+    return {
+      success: false,
+      error: 'Unable to save capacity settings. Please try again.',
     };
   }
 }

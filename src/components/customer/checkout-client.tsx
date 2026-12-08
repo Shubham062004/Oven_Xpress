@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -27,6 +27,7 @@ import {
   isBranchCurrentlyOpen,
   roundUpToNext15MinSlotIST,
 } from '@/lib/customer/branch-utils';
+import type { BranchLiveEtaInfo, CheckoutSlotItem } from '@/lib/customer/capacity-utils';
 import { createCustomerOrderAction } from '@/lib/customer/order-actions';
 import {
   initiateRazorpayOrderAction,
@@ -130,6 +131,45 @@ export function CheckoutClient({
   const [scheduledSlot, setScheduledSlot] = useState<string>(
     () => scheduleSlotOptions[0].value
   );
+  const [liveSlotsState, setLiveSlotsState] = useState<{
+    eta: BranchLiveEtaInfo;
+    slots: CheckoutSlotItem[];
+  } | null>(null);
+  const [selectedSlotDay, setSelectedSlotDay] = useState<'Today' | 'Tomorrow'>(
+    isBranchOpenNow ? 'Today' : 'Tomorrow'
+  );
+
+  useEffect(() => {
+    const slug = branch?.slug;
+    if (!slug) return;
+    let cancelled = false;
+
+    fetch(`/api/storefront/slots?branchSlug=${encodeURIComponent(slug)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (cancelled || !payload?.success || !payload?.data) return;
+        const { eta, slots } = payload.data as {
+          eta: BranchLiveEtaInfo;
+          slots: CheckoutSlotItem[];
+        };
+        setLiveSlotsState({ eta, slots });
+        if (eta.asapIsFull) {
+          setScheduleEnabled(true);
+        }
+        const firstAvailable = slots.find((s) => !s.isFull);
+        if (firstAvailable) {
+          setScheduledSlot(firstAvailable.iso);
+          setSelectedSlotDay(firstAvailable.dayLabel);
+        }
+      })
+      .catch(() => {
+        // Keep static fallback slot options on transient network failure
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [branch?.slug]);
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'UPI_QR' | 'UPI' | 'ONLINE' | 'CARD'>('UPI_QR');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittingLabel, setSubmittingLabel] = useState<string>('Placing Your Order...');
@@ -748,16 +788,25 @@ export function CheckoutClient({
             </div>
           )}
 
-          {/* Kitchen Hours / Scheduled Order Slot */}
+          {/* Kitchen Hours / Scheduled Order Slot & Live Rush ETA */}
           <div className="bg-card rounded-2xl border border-border/70 p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-bold text-sm text-foreground">
                 <Clock className="size-4 text-primary" />
                 <span>Preparation Timing</span>
+                {liveSlotsState?.eta?.surgeAddedMinutes ? (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400">
+                    High Rush • +{liveSlotsState.eta.surgeAddedMinutes}m
+                  </span>
+                ) : null}
               </div>
               {!isBranchOpenNow ? (
                 <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400">
                   CLOSED • SCHEDULED ONLY
+                </span>
+              ) : liveSlotsState?.eta?.asapIsFull ? (
+                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-400">
+                  ASAP FULL • PICK A SLOT
                 </span>
               ) : (
                 <button
@@ -770,37 +819,124 @@ export function CheckoutClient({
               )}
             </div>
 
-            {!isBranchOpenNow || scheduleEnabled ? (
-              <div className="space-y-2 text-xs">
+            {!isBranchOpenNow || scheduleEnabled || liveSlotsState?.eta?.asapIsFull ? (
+              <div className="space-y-2.5 text-xs">
                 <p className="text-muted-foreground">
                   {!isBranchOpenNow
                     ? `${branch?.name || 'This kitchen'} is currently closed (opens at ${formatTime12Hour(branch?.openingTime)} IST). Choose your scheduled preparation slot:`
+                    : liveSlotsState?.eta?.asapIsFull
+                    ? `${branch?.name || 'This kitchen'} ASAP queue is currently at full capacity (${liveSlotsState.eta.activeOrderCount}/${liveSlotsState.eta.maxConcurrentOrders} active orders). Choose an upcoming ${liveSlotsState.eta.slotLengthMinutes}-min slot:`
                     : 'Choose when you would like our kitchen to start preparing your order:'}
                 </p>
-                <div className="flex flex-wrap gap-2">
-                  {(isBranchOpenNow
-                    ? scheduleSlotOptions
-                    : scheduleSlotOptions.slice(0, 1)
-                  ).map((opt) => (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      onClick={() => setScheduledSlot(opt.value)}
-                      className={`px-3 py-1.5 rounded-xl border font-semibold transition-all cursor-pointer ${
-                        scheduledSlot === opt.value
-                          ? 'bg-primary text-primary-foreground border-primary'
-                          : 'bg-muted/40 border-border text-foreground hover:bg-muted'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+
+                {liveSlotsState && liveSlotsState.slots.length > 0 ? (
+                  (() => {
+                    const hasToday = liveSlotsState.slots.some((s) => s.dayLabel === 'Today');
+                    const hasTomorrow = liveSlotsState.slots.some((s) => s.dayLabel === 'Tomorrow');
+                    const activeDay =
+                      selectedSlotDay === 'Today' && hasToday
+                        ? 'Today'
+                        : hasTomorrow
+                        ? 'Tomorrow'
+                        : 'Today';
+                    const daySlots = liveSlotsState.slots.filter((s) => s.dayLabel === activeDay);
+
+                    return (
+                      <div className="space-y-2">
+                        {hasToday && hasTomorrow && (
+                          <div className="inline-flex rounded-lg bg-muted p-0.5 border border-border/60">
+                            {(['Today', 'Tomorrow'] as const).map((day) => (
+                              <button
+                                key={day}
+                                type="button"
+                                onClick={() => setSelectedSlotDay(day)}
+                                className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                                  activeDay === day
+                                    ? 'bg-background text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                              >
+                                {day}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1">
+                          {daySlots.map((slot) => (
+                            <button
+                              key={slot.iso}
+                              type="button"
+                              disabled={slot.isFull}
+                              onClick={() => setScheduledSlot(slot.iso)}
+                              className={`px-2.5 py-2 rounded-xl border text-left transition-all ${
+                                slot.isFull
+                                  ? 'bg-muted/30 border-border/40 text-muted-foreground/60 cursor-not-allowed line-through'
+                                  : scheduledSlot === slot.iso
+                                  ? 'bg-primary text-primary-foreground border-primary shadow-xs cursor-pointer'
+                                  : 'bg-muted/40 border-border text-foreground hover:bg-muted cursor-pointer'
+                              }`}
+                            >
+                              <div className="font-bold text-xs">{slot.timeLabel}</div>
+                              <div
+                                className={`text-[10px] ${
+                                  scheduledSlot === slot.iso
+                                    ? 'text-primary-foreground/80'
+                                    : 'text-muted-foreground'
+                                }`}
+                              >
+                                {slot.isFull
+                                  ? 'Slot full'
+                                  : slot.remaining <= 4
+                                  ? `${slot.remaining} left`
+                                  : `${slot.dayLabel}`}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {(isBranchOpenNow
+                      ? scheduleSlotOptions
+                      : scheduleSlotOptions.slice(0, 1)
+                    ).map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setScheduledSlot(opt.value)}
+                        className={`px-3 py-1.5 rounded-xl border font-semibold transition-all cursor-pointer ${
+                          scheduledSlot === opt.value
+                            ? 'bg-primary text-primary-foreground border-primary'
+                            : 'bg-muted/40 border-border text-foreground hover:bg-muted'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : (
-              <p className="text-xs text-muted-foreground">
-                Prepared immediately upon confirmation (~{orderType === 'DELIVERY' ? branch?.estimatedDeliveryMinutes ?? 30 : branch?.estimatedPickupMinutes ?? 15} mins).
-              </p>
+              <div className="text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Prepared immediately upon confirmation (~
+                  {liveSlotsState?.eta
+                    ? orderType === 'DELIVERY'
+                      ? liveSlotsState.eta.liveDeliveryEtaMinutes
+                      : liveSlotsState.eta.livePickupEtaMinutes
+                    : orderType === 'DELIVERY'
+                    ? branch?.estimatedDeliveryMinutes ?? 30
+                    : branch?.estimatedPickupMinutes ?? 15}{' '}
+                  mins live ETA).
+                </span>
+                {liveSlotsState?.eta && (
+                  <span className="text-[11px] font-mono text-muted-foreground/90">
+                    Queue: {liveSlotsState.eta.activeOrderCount}/{liveSlotsState.eta.maxConcurrentOrders}
+                  </span>
+                )}
+              </div>
             )}
           </div>
 

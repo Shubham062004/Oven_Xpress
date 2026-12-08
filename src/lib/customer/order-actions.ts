@@ -12,6 +12,14 @@ import { prepareValidatedCustomerOrder } from '@/lib/customer/order-pricing-serv
 import { getProductImage } from '@/lib/customer/menu-utils';
 import { canCustomerCancelOrderStatus } from '@/lib/orders/transitions';
 import { generateOrderNumber, formatOrderNumberDateKeyIST } from '@/lib/orders/order-number';
+import { assertBranchCapacityAvailable } from '@/lib/customer/capacity-service';
+
+class BranchCapacityExceededError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BranchCapacityExceededError';
+  }
+}
 
 export interface CheckoutOrderItem {
   menuItemId: string;
@@ -100,6 +108,7 @@ export async function createCustomerOrderAction(
     }
 
     const {
+      branch,
       validatedOrderItems,
       validatedCouponData,
       subtotal,
@@ -181,8 +190,19 @@ export async function createCustomerOrderAction(
     const paymentNumber = `PAY-${datePrefix}-${randomInt(1000, 9999)}`;
     const { token: trackingToken, tokenHash: trackingTokenHash } = generateTrackingToken();
 
-    // 7. Atomic transaction to create order, order items, audit log, and payment
+    // 7. Atomic transaction to verify rush/slot capacity, generate sequential OX orderNumber, create order & payment
     const createdOrder = await prisma.$transaction(async (tx) => {
+      // Serialize capacity check per branch + target bucket across concurrent checkout requests
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('branch-cap:' || ${branchId}))`;
+      const capacityCheck = await assertBranchCapacityAvailable(
+        tx,
+        branch,
+        scheduledDate
+      );
+      if (!capacityCheck.allowed) {
+        throw new BranchCapacityExceededError(capacityCheck.error);
+      }
+
       const orderNumber = await generateOrderNumber(tx, branchId);
 
       // Create order
@@ -313,6 +333,12 @@ export async function createCustomerOrderAction(
       trackingUrl: `/track/${createdOrder.orderNumber}?token=${trackingToken}`,
     };
   } catch (error) {
+    if (error instanceof BranchCapacityExceededError) {
+      return {
+        success: false,
+        error: error.message,
+      };
+    }
     console.error('Customer checkout error:', error);
     return {
       success: false,

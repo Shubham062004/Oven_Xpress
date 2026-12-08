@@ -183,6 +183,9 @@ export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMen
       serviceArea: branch.serviceArea,
       estimatedPickupMinutes: branch.estimatedPickupMinutes,
       estimatedDeliveryMinutes: branch.estimatedDeliveryMinutes,
+      maxConcurrentOrders: branch.maxConcurrentOrders,
+      surgeExtraMinutesPerOrders: branch.surgeExtraMinutesPerOrders,
+      slotLengthMinutes: branch.slotLengthMinutes,
     },
     categories: formattedCategories,
   };

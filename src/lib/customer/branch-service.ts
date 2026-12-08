@@ -32,6 +32,9 @@ export interface PublicBranch {
   serviceArea: string | null;
   estimatedPickupMinutes: number;
   estimatedDeliveryMinutes: number;
+  maxConcurrentOrders: number;
+  surgeExtraMinutesPerOrders: number;
+  slotLengthMinutes: number;
   status: string;
 }
 
@@ -57,6 +60,9 @@ function mapBranchToPublic(b: {
   serviceArea: string | null;
   estimatedPickupMinutes: number;
   estimatedDeliveryMinutes: number;
+  maxConcurrentOrders: number;
+  surgeExtraMinutesPerOrders: number;
+  slotLengthMinutes: number;
   status: string;
 }): PublicBranch {
   return {
@@ -82,6 +88,9 @@ function mapBranchToPublic(b: {
     serviceArea: b.serviceArea,
     estimatedPickupMinutes: b.estimatedPickupMinutes,
     estimatedDeliveryMinutes: b.estimatedDeliveryMinutes,
+    maxConcurrentOrders: b.maxConcurrentOrders,
+    surgeExtraMinutesPerOrders: b.surgeExtraMinutesPerOrders,
+    slotLengthMinutes: b.slotLengthMinutes,
     status: b.status,
   };
 }

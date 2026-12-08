@@ -31,6 +31,7 @@ import {
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
 import { isItemVeg, type BranchMenuData, type PublicMenuItem } from '@/lib/customer/menu-utils';
+import type { BranchLiveEtaInfo } from '@/lib/customer/capacity-utils';
 
 interface MenuClientProps {
   data: BranchMenuData;
@@ -111,6 +112,24 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [dietaryFilter, setDietaryFilter] = useState<DietaryFilter>('ALL');
   const [sortBy, setSortBy] = useState<MenuSortOption>('popular');
+  const [liveEta, setLiveEta] = useState<BranchLiveEtaInfo | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/storefront/slots?branchSlug=${encodeURIComponent(data.branch.slug)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (!cancelled && payload?.success && payload?.data?.eta) {
+          setLiveEta(payload.data.eta as BranchLiveEtaInfo);
+        }
+      })
+      .catch(() => {
+        // Keep cached baseline ETA when offline or transient failure
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [data.branch.slug]);
 
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -351,7 +370,7 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
                       Campus Delivery • {data.branch.serviceArea || 'Hostels & Blocks'}
                     </span>
                     <span className="font-bold text-white">
-                      ~{data.branch.estimatedDeliveryMinutes} mins • Fee{' '}
+                      ~{liveEta ? liveEta.liveDeliveryEtaMinutes : data.branch.estimatedDeliveryMinutes} mins • Fee{' '}
                       {formatCurrency(data.branch.deliveryFee)} (Min{' '}
                       {formatCurrency(data.branch.minOrderValue)})
                     </span>
@@ -360,9 +379,10 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
                   <>
                     <span className="block text-[10px] text-white/70">
                       Xpress Counter Pickup
+                      {liveEta?.surgeAddedMinutes ? ` • High Rush (+${liveEta.surgeAddedMinutes}m)` : ''}
                     </span>
                     <span className="font-bold text-white">
-                      Ready in ~{data.branch.estimatedPickupMinutes} mins • Zero Queue
+                      Ready in ~{liveEta ? liveEta.livePickupEtaMinutes : data.branch.estimatedPickupMinutes} mins • Zero Queue
                     </span>
                   </>
                 )}

@@ -8,6 +8,7 @@ import {
   formatTime12Hour,
   validateScheduledForIST,
 } from '@/lib/customer/branch-utils';
+import { assertBranchCapacityAvailable } from '@/lib/customer/capacity-service';
 import type { Prisma } from '@prisma/client';
 
 export interface ServerOrderLineInput {
@@ -88,7 +89,9 @@ export async function prepareValidatedCustomerOrder(params: {
     const scheduleCheck = validateScheduledForIST(
       scheduledFor,
       branch.openingTime,
-      branch.closingTime
+      branch.closingTime,
+      new Date(),
+      branch.slotLengthMinutes
     );
     if (!scheduleCheck.valid) {
       return {
@@ -97,6 +100,18 @@ export async function prepareValidatedCustomerOrder(params: {
       };
     }
     validatedScheduledDate = scheduleCheck.date;
+  }
+
+  const capacityCheck = await assertBranchCapacityAvailable(
+    prisma,
+    branch,
+    validatedScheduledDate
+  );
+  if (!capacityCheck.allowed) {
+    return {
+      success: false as const,
+      error: capacityCheck.error,
+    };
   }
 
   const uniqueIds = [...new Set(items.map((i) => i.menuItemId))];

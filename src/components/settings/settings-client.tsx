@@ -35,6 +35,7 @@ import {
   resetSettingAction,
   updateUserPreferencesAction,
 } from '@/lib/settings/actions';
+import { updateBranchCapacitySettings } from '@/lib/branches/actions';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -50,7 +51,13 @@ import {
 
 interface SettingsClientProps {
   initialSettings: ResolvedSettingItem[];
-  authorizedBranches: { id: string; name: string }[];
+  authorizedBranches: {
+    id: string;
+    name: string;
+    maxConcurrentOrders?: number;
+    surgeExtraMinutesPerOrders?: number;
+    slotLengthMinutes?: number;
+  }[];
   isAllBranches: boolean;
   userRole: string;
   userPermissions: string[];
@@ -102,6 +109,27 @@ export function SettingsClient({
   // Local user preferences state
   const [userPrefs, setUserPrefs] = useState(initialPrefs);
   const [isSavingPrefs, setIsSavingPrefs] = useState(false);
+
+  // Branch rush-hour capacity state (Manager & Owner per branch)
+  const selectedBranchMeta = authorizedBranches.find((b) => b.id === selectedBranchId);
+  const [capacityBranchId, setCapacityBranchId] = useState<string | null>(selectedBranchId);
+  const [maxConcurrentOrders, setMaxConcurrentOrders] = useState<number>(
+    selectedBranchMeta?.maxConcurrentOrders ?? 15
+  );
+  const [surgeExtraMinutesPerOrders, setSurgeExtraMinutesPerOrders] = useState<number>(
+    selectedBranchMeta?.surgeExtraMinutesPerOrders ?? 5
+  );
+  const [slotLengthMinutes, setSlotLengthMinutes] = useState<number>(
+    selectedBranchMeta?.slotLengthMinutes ?? 15
+  );
+  const [isSavingCapacity, setIsSavingCapacity] = useState(false);
+
+  if (selectedBranchId !== capacityBranchId) {
+    setCapacityBranchId(selectedBranchId);
+    setMaxConcurrentOrders(selectedBranchMeta?.maxConcurrentOrders ?? 15);
+    setSurgeExtraMinutesPerOrders(selectedBranchMeta?.surgeExtraMinutesPerOrders ?? 5);
+    setSlotLengthMinutes(selectedBranchMeta?.slotLengthMinutes ?? 15);
+  }
 
   // Reset confirmation dialog state
   const [resetTarget, setResetTarget] = useState<ResolvedSettingItem | null>(null);
@@ -212,6 +240,29 @@ export function SettingsClient({
       toast.error('An error occurred while saving preferences.');
     } finally {
       setIsSavingPrefs(false);
+    }
+  };
+
+  const handleSaveCapacity = async () => {
+    if (!selectedBranchId) return;
+    setIsSavingCapacity(true);
+    try {
+      const res = await updateBranchCapacitySettings({
+        branchId: selectedBranchId,
+        maxConcurrentOrders,
+        surgeExtraMinutesPerOrders,
+        slotLengthMinutes,
+      });
+      if (res.success) {
+        toast.success('Branch rush capacity & slot settings saved.');
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to update branch capacity settings.');
+      }
+    } catch {
+      toast.error('Unexpected error while saving branch capacity settings.');
+    } finally {
+      setIsSavingCapacity(false);
     }
   };
 
@@ -481,6 +532,92 @@ export function SettingsClient({
           ) : (
             /* System & Operational Settings Category */
             <div className="space-y-4">
+              {selectedBranchId && (activeCategory === 'BUSINESS' || activeCategory === 'BRANCH' || activeCategory === 'ORDERS') && (
+                <Card className="border-primary/25 bg-primary/[0.02]">
+                  <CardHeader className="pb-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <CardTitle className="text-base flex items-center gap-2">
+                          <Clock className="size-4 text-primary" />
+                          <span>Kitchen Rush Capacity &amp; Slot Throttling ({currentBranchName})</span>
+                        </CardTitle>
+                        <CardDescription className="text-xs mt-1">
+                          Cap concurrent active orders, add automatic surge prep time under heavy queue load, and set checkout slot granularity.
+                        </CardDescription>
+                      </div>
+                      <Badge variant="outline" className="text-[11px]">
+                        Live ETA &amp; Slots
+                      </Badge>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="space-y-1">
+                        <label htmlFor="cap-max-concurrent" className="text-xs font-medium text-foreground">
+                          Max Concurrent Orders
+                        </label>
+                        <Input
+                          id="cap-max-concurrent"
+                          type="number"
+                          min={1}
+                          max={200}
+                          disabled={!canUpdate || isSavingCapacity}
+                          value={maxConcurrentOrders}
+                          onChange={(e) => setMaxConcurrentOrders(Math.max(1, parseInt(e.target.value, 10) || 15))}
+                          className="h-9 text-sm font-mono"
+                        />
+                        <p className="text-[11px] text-muted-foreground">Per ASAP queue or time slot</p>
+                      </div>
+                      <div className="space-y-1">
+                        <label htmlFor="cap-surge-extra" className="text-xs font-medium text-foreground">
+                          Rush Surge (+min / 5 orders)
+                        </label>
+                        <Input
+                          id="cap-surge-extra"
+                          type="number"
+                          min={0}
+                          max={60}
+                          disabled={!canUpdate || isSavingCapacity}
+                          value={surgeExtraMinutesPerOrders}
+                          onChange={(e) => setSurgeExtraMinutesPerOrders(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                          className="h-9 text-sm font-mono"
+                        />
+                        <p className="text-[11px] text-muted-foreground">Added past 50% capacity</p>
+                      </div>
+                      <div className="space-y-1">
+                        <label htmlFor="cap-slot-len" className="text-xs font-medium text-foreground">
+                          Slot Length (minutes)
+                        </label>
+                        <select
+                          id="cap-slot-len"
+                          disabled={!canUpdate || isSavingCapacity}
+                          value={slotLengthMinutes}
+                          onChange={(e) => setSlotLengthMinutes(parseInt(e.target.value, 10) || 15)}
+                          className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm font-medium"
+                        >
+                          {[10, 15, 20, 30, 60].map((m) => (
+                            <option key={m} value={m}>{m} minutes</option>
+                          ))}
+                        </select>
+                        <p className="text-[11px] text-muted-foreground">Pre-order slot window</p>
+                      </div>
+                    </div>
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!canUpdate || isSavingCapacity}
+                        onClick={handleSaveCapacity}
+                        className="gap-1.5 h-8 text-xs"
+                      >
+                        <Save className="size-3.5" />
+                        <span>{isSavingCapacity ? 'Saving...' : 'Save Capacity Settings'}</span>
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
               {/* Category Search & Filter */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 <div className="relative flex-1">

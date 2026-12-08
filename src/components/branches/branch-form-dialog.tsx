@@ -71,6 +71,9 @@ export function BranchFormDialog({
     serviceArea: branch?.serviceArea ?? '',
     estimatedPickupMinutes: branch?.estimatedPickupMinutes ?? 15,
     estimatedDeliveryMinutes: branch?.estimatedDeliveryMinutes ?? 30,
+    maxConcurrentOrders: branch?.maxConcurrentOrders ?? 15,
+    surgeExtraMinutesPerOrders: branch?.surgeExtraMinutesPerOrders ?? 5,
+    slotLengthMinutes: branch?.slotLengthMinutes ?? 15,
     status: (branch?.status ?? 'ACTIVE') as 'ACTIVE' | 'INACTIVE',
   });
 
@@ -102,6 +105,9 @@ export function BranchFormDialog({
         serviceArea: branch.serviceArea ?? '',
         estimatedPickupMinutes: branch.estimatedPickupMinutes ?? 15,
         estimatedDeliveryMinutes: branch.estimatedDeliveryMinutes ?? 30,
+        maxConcurrentOrders: branch.maxConcurrentOrders ?? 15,
+        surgeExtraMinutesPerOrders: branch.surgeExtraMinutesPerOrders ?? 5,
+        slotLengthMinutes: branch.slotLengthMinutes ?? 15,
         status: branch.status ?? 'ACTIVE',
       });
     } else {
@@ -125,6 +131,9 @@ export function BranchFormDialog({
         serviceArea: '',
         estimatedPickupMinutes: 15,
         estimatedDeliveryMinutes: 30,
+        maxConcurrentOrders: 15,
+        surgeExtraMinutesPerOrders: 5,
+        slotLengthMinutes: 15,
         status: 'ACTIVE',
       });
     }
@@ -507,7 +516,7 @@ export function BranchFormDialog({
                   className="h-8 text-xs"
                 />
               </div>
-              <div className="space-y-1 col-span-2">
+              <div className="space-y-1">
                 <Label htmlFor="branch-freeAbove" className="text-[11px]">Free Delivery Above (₹)</Label>
                 <Input
                   id="branch-freeAbove"
@@ -518,6 +527,46 @@ export function BranchFormDialog({
                   disabled={isPending || !formData.deliveryEnabled}
                   className="h-8 text-xs"
                 />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="branch-maxConcurrent" className="text-[11px]">Max Concurrent Orders</Label>
+                <Input
+                  id="branch-maxConcurrent"
+                  type="number"
+                  min="1"
+                  max="200"
+                  value={formData.maxConcurrentOrders}
+                  onChange={(e) => updateField('maxConcurrentOrders', Math.max(1, parseInt(e.target.value, 10) || 15))}
+                  disabled={isPending}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="branch-surgeExtra" className="text-[11px]">Rush Surge +min / 5 orders</Label>
+                <Input
+                  id="branch-surgeExtra"
+                  type="number"
+                  min="0"
+                  max="60"
+                  value={formData.surgeExtraMinutesPerOrders}
+                  onChange={(e) => updateField('surgeExtraMinutesPerOrders', Math.max(0, parseInt(e.target.value, 10) || 0))}
+                  disabled={isPending}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="branch-slotLen" className="text-[11px]">Slot Length (min)</Label>
+                <select
+                  id="branch-slotLen"
+                  value={formData.slotLengthMinutes}
+                  onChange={(e) => updateField('slotLengthMinutes', parseInt(e.target.value, 10) || 15)}
+                  disabled={isPending}
+                  className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                >
+                  {[10, 15, 20, 30, 60].map((m) => (
+                    <option key={m} value={m}>{m} mins</option>
+                  ))}
+                </select>
               </div>
             </div>
 

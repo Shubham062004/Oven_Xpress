@@ -158,7 +158,8 @@ export function validateScheduledForIST(
   rawScheduledFor: string,
   openingTime: string | null | undefined,
   closingTime: string | null | undefined,
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  slotLengthMinutes: number = SLOT_MINUTES
 ): { valid: true; date: Date } | { valid: false; error: string } {
   const date = new Date(rawScheduledFor);
   if (Number.isNaN(date.getTime())) {
@@ -177,11 +178,20 @@ export function validateScheduledForIST(
     };
   }
 
+  const safeSlotMinutes =
+    Number.isFinite(slotLengthMinutes) && slotLengthMinutes >= 5 && slotLengthMinutes <= 60
+      ? Math.floor(slotLengthMinutes)
+      : SLOT_MINUTES;
+
   const ist = getISTDateParts(date);
-  if (ist.seconds !== 0 || ist.milliseconds !== 0 || ist.minutes % SLOT_MINUTES !== 0) {
+  if (
+    ist.seconds !== 0 ||
+    ist.milliseconds !== 0 ||
+    ist.dayMinutes % safeSlotMinutes !== 0
+  ) {
     return {
       valid: false,
-      error: 'Scheduled time must align with a 15-minute IST slot (:00, :15, :30, or :45).',
+      error: `Scheduled time must align with a ${safeSlotMinutes}-minute IST preparation slot.`,
     };
   }
 

@@ -106,9 +106,23 @@ export const createBranchSchema = z.object({
     .or(z.literal('')),
   estimatedPickupMinutes: z.coerce.number().int().min(5).max(120).optional().default(15),
   estimatedDeliveryMinutes: z.coerce.number().int().min(10).max(180).optional().default(30),
+  maxConcurrentOrders: z.coerce.number().int().min(1).max(200).optional().default(15),
+  surgeExtraMinutesPerOrders: z.coerce.number().int().min(0).max(60).optional().default(5),
+  slotLengthMinutes: z.coerce.number().int().min(5).max(60).optional().default(15),
   status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
   managerId: z.string().trim().nullable().optional(),
 });
+
+export const branchCapacitySchema = z.object({
+  branchId: z.string().trim().min(1, 'Branch ID is required'),
+  maxConcurrentOrders: z.coerce.number().int().min(1, 'Minimum 1 concurrent order').max(200, 'Maximum 200 concurrent orders'),
+  surgeExtraMinutesPerOrders: z.coerce.number().int().min(0, 'Cannot be negative').max(60, 'Maximum 60 extra minutes'),
+  slotLengthMinutes: z.coerce.number().int().refine((v) => [10, 15, 20, 30, 60].includes(v), {
+    message: 'Slot length must be 10, 15, 20, 30, or 60 minutes',
+  }),
+});
+
+export type BranchCapacityInput = z.infer<typeof branchCapacitySchema>;
 
 /**
  * Update schema: allows updating all supported fields including code, status, and managerId.

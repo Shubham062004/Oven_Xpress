@@ -136,9 +136,12 @@ model Branch {
   freeDeliveryAbove        Int          @default(499)
   minOrderValue            Int          @default(99)
   serviceArea              String?
-  estimatedPickupMinutes   Int          @default(15)
-  estimatedDeliveryMinutes Int          @default(30)
-  status                   BranchStatus @default(ACTIVE)
+  estimatedPickupMinutes     Int          @default(15)
+  estimatedDeliveryMinutes   Int          @default(30)
+  maxConcurrentOrders        Int          @default(15)
+  surgeExtraMinutesPerOrders Int          @default(5)
+  slotLengthMinutes          Int          @default(15)
+  status                     BranchStatus @default(ACTIVE)
   employees   Employee[]
   shifts      Shift[]
   attendances Attendance[]
