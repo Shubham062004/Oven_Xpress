@@ -44,5 +44,8 @@ jobs:
       - name: TypeScript Static Type Checking
         run: pnpm exec tsc --noEmit
 
+      - name: Run Automated Unit Tests
+        run: pnpm test
+
       - name: Next.js Production Build
         run: pnpm run build

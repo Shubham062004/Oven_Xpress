@@ -100,9 +100,9 @@ All production environment variables must be configured directly within the depl
 3. **No Drop In Production**: Never issue `DROP TABLE` or `DROP COLUMN` in automated deployment scripts.
 
 ### Execution Sequence
-1. **Review DDL Plan**: Run `npx prisma migrate diff` or validate against staging before executing against production.
-2. **Apply Migration**: Run `npx prisma db push` (or `npx prisma migrate deploy` for migration histories).
-3. **Generate Client**: Run `npx prisma generate` to synchronize TypeScript bindings.
+1. **Review DDL Plan**: Run `pnpm exec prisma migrate diff` or validate against staging before executing against production.
+2. **Apply Migration**: Run `pnpm exec prisma migrate deploy` for versioned `prisma/migrations` (or `pnpm exec prisma db push` in disposable local dev).
+3. **Generate Client**: Run `pnpm exec prisma generate` to synchronize TypeScript bindings.
 4. **Deploy Application**: Deploy Next.js build once database changes are verified active.
 
 ---
@@ -110,11 +110,11 @@ All production environment variables must be configured directly within the depl
 ## 6. End-to-End Deployment Sequence
 
 1. **Pre-Deployment Verification**:
-   - Run unit tests: `npm test` (11/11 tests must pass), TypeScript check: `npm exec tsc -- --noEmit`, and `npm run build`.
-   - Run automated UAT verification script if seeded locally (`NODE_ENV !== 'production'`): `npx tsx scripts/verify-uat.ts`.
-   - Required production secrets (configure in Vercel without committing `.env`): `DATABASE_URL`, `AUTH_SECRET`, `AUTH_COOKIE_SECRET` (for `src/proxy.ts` signed role cookies), `NEXT_PUBLIC_APP_URL`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and optional `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `AZURE_STORAGE_*`. Note: `SEED_*` bootstrap credentials are ignored when `NODE_ENV=production`.
-   - Run static checks: `npm run lint` and `npx tsc --noEmit`.
-   - Verify local production build: `npm run build`.
+   - Run unit tests: `pnpm test` (`tsx --test tests/*.test.ts`), TypeScript check: `pnpm exec tsc --noEmit`, ESLint: `pnpm run lint`, and `pnpm run build`.
+   - Run automated UAT verification script if seeded locally (`NODE_ENV !== 'production'`): `pnpm exec tsx scripts/verify-uat.ts`.
+   - Required production secrets (configure in Vercel without committing `.env`): `DATABASE_URL`, `AUTH_SECRET`, `AUTH_COOKIE_SECRET` (for `src/proxy.ts` signed role cookies), `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `NEXT_PUBLIC_APP_URL`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and optional `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `AZURE_STORAGE_*`. Note: `SEED_*` bootstrap credentials are ignored when `NODE_ENV=production`.
+   - Run static checks: `pnpm run lint` and `pnpm exec tsc --noEmit`.
+   - Verify local production build: `pnpm run build`.
 2. **Git Release Tagging**:
    - Commit all audited code to `main`.
    - Tag release: `git tag -a v1.0.0-prod -m "Production Launch v1.0.0"`.

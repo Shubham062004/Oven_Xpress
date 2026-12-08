@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Copy, Check, ShieldAlert, KeyRound, UserCheck } from 'lucide-react';
+import { Copy, Check, ShieldAlert, KeyRound } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';

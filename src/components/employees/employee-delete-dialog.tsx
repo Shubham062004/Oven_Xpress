@@ -1,7 +1,7 @@
 'use client';
 
 import { useTransition } from 'react';
-import { AlertTriangle, Trash2, Loader2, ShieldAlert } from 'lucide-react';
+import { Trash2, Loader2, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { deleteEmployee, type EmployeeItem } from '@/lib/employees/actions';

@@ -176,11 +176,11 @@ Observed from `package.json`:
 #### Phase 0 — Launch Blockers (Before Any Real Student Orders — Days 1–5)
 - Close every critical exploit and dead-end (`A1.1` through `A1.9`): remove production mock signature bypass & require payment/tracking verification, update `next.config.ts` CSP for Razorpay, remove the `'CA'` menu substring exclusion, fix UPI QR dual modal + hardcoded VPA + `CouponUsage` guest FK crash, integrate Resend transactional email for password resets, wire Razorpay refund on pre-prep cancel, provision Azure Blob + `AUTH_SECRET` in Vercel (fixing `EROFS`), and fill `[FSSAI_NO]`/`[GSTIN]`/`[LEGAL BUSINESS NAME]`/`.env.example`.
 
-#### Phase 1 — MVP Polish & Rush Reliability (Weeks 1–4)
-- Optimize storefront speed to **Lighthouse Performance $\ge 90$** (`A2.1`: remove `force-dynamic` on `(customer)/layout.tsx`, cache public menu/branches with `revalidateTag`).
-- Upgrade `rate-limit.ts` to Upstash Redis and strengthen KDS polling / Pusher bridge (`A2.2` / `B6.1`).
-- Ship reliable rush operations: fix `%` coupon UI drift (`A2.3`), atomic row-locked BOM deduction + Auto-"86" out-of-stock sync (`A2.4` / `B2.1`), valid future IST break pre-order slots + dynamic queue ETA (`B1.2` / `B2.2`), 80mm thermal KOT print (`B2.3`), Allergen chips (`B1.5`), unified advisory-lock order numbering (`A2.6`), and `mustChangePassword` enforcement (`A2.5`).
-- Wire `pnpm test` + Typecheck + ESLint cleanly into CI (`A3.1`, `A3.2`).
+#### Phase 1 — MVP Polish & Rush Reliability *(Implemented — Code Complete; Tests/Build Pending Final Verification)*
+- **Completed in git history (`A2.1–A2.6`, `B2.1`, `B1.2`, `B2.2`, `B2.3`, `B1.5`, `A3.1–A3.2`):**
+  - Storefront performance caching (`A2.1`), Upstash Redis rate limiting & ETag polling (`A2.2` / `B6.1`), percentage coupon UI sync (`A2.3`), atomic KDS stock deduction + IST `scheduledFor` validation (`A2.4`), `mustChangePassword` universal guard & unified `OX-YYYYMMDD-NNNN` order numbering (`A2.5`–`A2.6`).
+  - Auto-"86" out-of-stock triggers (`B2.1`), branch capacity throttling & surge ETA (`B1.2` / `B2.2` with Prisma baseline + `20261209023905_branch_capacity_and_eta` migrations), 80mm thermal KOT print view (`B2.3`), allergen exclusion chips & pills (`B1.5`), and CI `pnpm test` + `@prisma/client` `6.19.3` alignment + unused icon warning fixes (`A3.1`–`A3.2`).
+  - *Note:* Razorpay/payment actions, webhooks, CSP, UPI QR modal, and refunds remain deferred to Phase 0 security work (`// TODO(payments)`).
 
 #### Phase 2 — Campus Growth & Trust Loop (Months 1–2)
 - Launch Passwordless Phone OTP Login + automated WhatsApp `"Ready at Food Square Counter"` pings (`B1.1`), counter Pickup QR verification + KDS oven tray batching bar (`B2.4`).
