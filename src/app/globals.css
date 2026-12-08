@@ -245,3 +245,35 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* 80mm Thermal KOT Receipt Print Styles */
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 4mm;
+  }
+
+  body[data-printing-kot="true"] {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body[data-printing-kot="true"] > *:not(.kot-print-root) {
+    display: none !important;
+  }
+
+  body[data-printing-kot="true"] .kot-print-root {
+    display: block !important;
+    width: 72mm;
+    max-width: 72mm;
+    margin: 0 auto;
+    padding: 0;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+}

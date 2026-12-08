@@ -26,7 +26,9 @@ import {
   VolumeX,
   SlidersHorizontal,
   BellRing,
+  Printer,
 } from 'lucide-react';
+import { KotPrintReceipt } from './kot-print-receipt';
 import { toast } from 'sonner';
 import { OrderType } from '@prisma/client';
 
@@ -199,8 +201,35 @@ export function KitchenBoardClient({
     }
   };
 
-  // Fullscreen state
+  // Fullscreen & 80mm thermal KOT print state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [printKotOrder, setPrintKotOrder] = useState<KitchenOrderCardData | null>(null);
+
+  useEffect(() => {
+    const cleanupPrint = () => {
+      document.body.removeAttribute('data-printing-kot');
+      setPrintKotOrder(null);
+    };
+    window.addEventListener('afterprint', cleanupPrint);
+    return () => {
+      window.removeEventListener('afterprint', cleanupPrint);
+      document.body.removeAttribute('data-printing-kot');
+    };
+  }, []);
+
+  const handlePrintKot = useCallback((order: KitchenOrderCardData) => {
+    document.body.setAttribute('data-printing-kot', 'true');
+    setPrintKotOrder(order);
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        window.print();
+        // Safety fallback if browser/print dialog suppresses afterprint
+        setTimeout(() => {
+          document.body.removeAttribute('data-printing-kot');
+        }, 1200);
+      }, 60);
+    });
+  }, []);
 
   // Permissions
   const canStart = hasPermission(user, PERMISSIONS.KITCHEN_START);
@@ -803,9 +832,22 @@ export function KitchenBoardClient({
                           >
                             {order.orderNumber}
                           </button>
-                          <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[11px] font-bold">
-                            Slot: {scheduledDisplay} IST
-                          </Badge>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              onClick={() => handlePrintKot(order)}
+                              className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                              title="Print 80mm KOT"
+                              aria-label={`Print KOT for ${order.orderNumber}`}
+                            >
+                              <Printer className="h-3.5 w-3.5" />
+                            </Button>
+                            <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[11px] font-bold">
+                              Slot: {scheduledDisplay} IST
+                            </Badge>
+                          </div>
                         </div>
                         <div className="flex items-center gap-1.5">
                           {getOrderTypeBadge(order)}
@@ -878,15 +920,28 @@ export function KitchenBoardClient({
                             >
                               {order.orderNumber}
                             </button>
-                            <span
-                              className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${getElapsedUrgencyStyle(
-                                order.elapsedMinutes,
-                                order.targetPrepMinutes
-                              )}`}
-                            >
-                              <Clock className="h-3 w-3 inline mr-1 -mt-0.5" />
-                              {getElapsedString(order.createdAt)}
-                            </span>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                onClick={() => handlePrintKot(order)}
+                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                title="Print 80mm KOT"
+                                aria-label={`Print KOT for ${order.orderNumber}`}
+                              >
+                                <Printer className="h-3.5 w-3.5" />
+                              </Button>
+                              <span
+                                className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${getElapsedUrgencyStyle(
+                                  order.elapsedMinutes,
+                                  order.targetPrepMinutes
+                                )}`}
+                              >
+                                <Clock className="h-3 w-3 inline mr-1 -mt-0.5" />
+                                {getElapsedString(order.createdAt)}
+                              </span>
+                            </div>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -1025,6 +1080,17 @@ export function KitchenBoardClient({
                               {order.orderNumber}
                             </button>
                             <div className="flex items-center gap-1.5">
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                onClick={() => handlePrintKot(order)}
+                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                title="Print 80mm KOT"
+                                aria-label={`Print KOT for ${order.orderNumber}`}
+                              >
+                                <Printer className="h-3.5 w-3.5" />
+                              </Button>
                               <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-purple-500/15 text-purple-700 dark:text-purple-400 border border-purple-500/30">
                                 Prep: {prepElapsed}
                               </span>
@@ -1141,9 +1207,22 @@ export function KitchenBoardClient({
                             >
                               {order.orderNumber}
                             </button>
-                            <Badge className="bg-emerald-500 text-white font-bold text-[10px] px-2">
-                              READY
-                            </Badge>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                onClick={() => handlePrintKot(order)}
+                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                title="Print 80mm KOT"
+                                aria-label={`Print KOT for ${order.orderNumber}`}
+                              >
+                                <Printer className="h-3.5 w-3.5" />
+                              </Button>
+                              <Badge className="bg-emerald-500 text-white font-bold text-[10px] px-2">
+                                READY
+                              </Badge>
+                            </div>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -1333,12 +1412,20 @@ export function KitchenBoardClient({
                 </div>
               </div>
 
-              <DialogFooter>
+              <DialogFooter className="flex-row gap-2">
+                <Button
+                  type="button"
+                  onClick={() => handlePrintKot(detailOrder)}
+                  className="flex-1 text-xs gap-1.5"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Print KOT (80mm)
+                </Button>
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setDetailOrder(null)}
-                  className="w-full text-xs"
+                  className="flex-1 text-xs"
                 >
                   Close Ticket
                 </Button>
@@ -1391,6 +1478,8 @@ export function KitchenBoardClient({
           )}
         </DialogContent>
       </Dialog>
+
+      <KotPrintReceipt order={printKotOrder} />
     </div>
   );
 }
