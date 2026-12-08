@@ -19,8 +19,8 @@ This module defines 17 granular permissions under the `menu.*` namespace:
 | Edit ingredients | `menu.ingredient.update` | ✅ | ✅ | ❌ | ❌ |
 | Toggle ingredient status | `menu.ingredient.deactivate` | ✅ | ✅ | ❌ | ❌ |
 | View menu items | `menu.item.read` | ✅ | ✅ | ✅ | ✅ |
-| Create menu items | `menu.item.create` | ✅ | ✅ | ❌ | ❌ |
-| Edit menu items | `menu.item.update` | ✅ | ✅ | ❌ | ❌ |
+| Create menu items | `menu.item.create` | ✅ | ✅ | ✅* | ❌ |
+| Edit menu items | `menu.item.update` | ✅ | ✅ | ✅* | ❌ |
 | Toggle menu item status | `menu.item.deactivate` | ✅ | ✅ | ❌ | ❌ |
 | View branch availability/pricing | `menu.branch.read` | ✅ | ✅ | ✅ | ✅ |
 | Update branch availability/pricing | `menu.branch.update` | ✅ | ✅ | ✅* | ❌ |
@@ -28,7 +28,7 @@ This module defines 17 granular permissions under the `menu.*` namespace:
 | Configure/update recipes | `menu.recipe.update` | ✅ | ✅ | ❌ | ❌ |
 | Delete recipes/ingredients | `menu.recipe.delete` | ✅ | ✅ | ❌ | ❌ |
 
-*\*Note on Branch Scoping*: `MANAGER` can only update branch availability and pricing for their assigned branch (`employee.branchId`). `OWNER` and `ADMIN` can update across all branches.
+*\*Note on Role Model & Branch Scoping*: Legacy `ADMIN` was consolidated into `OWNER`. `MANAGER` can manage categories, ingredients, menu items, and branch availability/pricing overrides for their assigned branch (`employee.branchId`). `OWNER` operates across all branches.
 
 ## Data Models
 
@@ -64,7 +64,7 @@ This module defines 17 granular permissions under the `menu.*` namespace:
 | `name` | `String` | Yes | 1–150 characters |
 | `description` | `String?` | No | Up to 1000 characters |
 | `categoryId` | `String` | Yes | Foreign key to `MenuCategory` |
-| `price` | `Float` | Yes | Base selling price (must be > 0) |
+| `price` | `Int` | Yes | Base selling price in whole INR rupees (₹) |
 | `preparationTimeMinutes` | `Int` | Yes | Estimated prep time (>= 0 minutes) |
 | `imageUrl` | `String?` | No | Optional URL to dish photo |
 | `status` | `MenuStatus` | Auto | `ACTIVE` (default) or `INACTIVE` |
@@ -79,7 +79,7 @@ This module defines 17 granular permissions under the `menu.*` namespace:
 | `branchId` | `String` | Yes | Foreign key to `Branch` |
 | `menuItemId` | `String` | Yes | Foreign key to `MenuItem` |
 | `isAvailable` | `Boolean` | Auto | Default `true` |
-| `price` | `Float?` | No | Nullable custom price override; falls back to `menuItem.price` if null |
+| `price` | `Int?` | No | Nullable custom whole-rupee INR override; falls back to `menuItem.price` if null |
 | `createdAt` | `DateTime` | Auto | |
 | `updatedAt` | `DateTime` | Auto | |
 
@@ -138,4 +138,21 @@ Cross-family conversions are rejected by server-side validation.
    - Categories and ingredients have unique names (case-insensitive deduplication).
 5. **Branch Overrides & Multi-Tenancy**:
    - If a branch has no `BranchMenuItem` row, the dish defaults to available at base price.
-   - When configured, `price = null` denotes "use default menu price", while any numeric value represents a localized branch price.
+   - When configured, `price = null` denotes "use default menu price", while any numeric value represents a localized branch price in whole INR (₹).
+
+---
+
+## Campus Storefront Menu Schema & Photo Uploads (Phases 1–6)
+
+1. **Whole-Rupee INR Pricing & Catalog Scale**:
+   - All catalog prices (`MenuItem.price`, `BranchMenuItem.price`, variants, add-ons) are stored as integer whole rupees (`Int`) and rendered via `formatCurrency()` (`en-IN`, `INR`).
+   - Seed catalog contains **33+ beef-free items** across 7 storefront categories: **Pizzas**, **Breads**, **Burgers**, **Sides**, **Beverages**, **Desserts**, and **Combos & Deals** (Food Square, LPU Phagwara — `fs-lpu`).
+2. **Extended `MenuItem` Attributes (`prisma/schema.prisma`)**:
+   - `preparationTimeMinutes` (`Int`, default `15`)
+   - `imageUrl` (`String?`, unique item image uploaded via `/api/uploads/menu` or curated catalog asset)
+   - `isVeg` (`Boolean`), `isEgg` (`Boolean`), `isJain` (`Boolean`), `spiceLevel` (`Int` 0–3)
+   - `allergens` (`String[]`), `calories` (`Int?`), `isBestseller` (`Boolean`), `isAvailable` (`Boolean`)
+   - `variants` (`Json?` — e.g. Small / Medium / Large size pricing) & `addOns` (`Json?` — e.g. Extra Cheese, Jalapeños, Dips)
+   - `wishlistedBy` (`CustomerWishlist[]`)
+3. **Photo Uploads (`/api/uploads/menu` & `/api/uploads/menu/[filename]`)**:
+   - Supports authenticated `OWNER` and `MANAGER` image uploads validated server-side with magic-byte checks and stored safely for dashboard and storefront consumption.

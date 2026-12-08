@@ -135,7 +135,7 @@ Dedicated append-only log capturing all status transitions:
 ## UI Components & Design System
 
 - **Dedicated KDS Interface**: Hosted at `/kitchen` with a focused, dark-mode/high-contrast display optimized for kitchen tablet and desktop displays.
-- **Top Bar**: Branch selector (for multi-branch admins), order type filter (Dine-In, Takeaway, Delivery), real-time 15s auto-refresh countdown with pause toggle, manual sync button, fullscreen toggle, operator info, and quick exit/logout.
+- **Top Bar**: Branch selector (for `OWNER` multi-branch switching), order type filter (Dine-In, Takeaway/Pickup, Delivery), real-time SSE sync + 15s fallback countdown, Web Audio chime Mute/Unmute toggle, fullscreen toggle, Quick **86 Stock** trigger, operator info, and quick exit/logout.
 - **Order Cards**:
   - Prominent order number and type badge.
   - Contextual details (Table number for Dine-In, pickup context for Takeaway, delivery marker for Delivery).
@@ -144,3 +144,8 @@ Dedicated append-only log capturing all status transitions:
   - Live elapsed time ticker and prep-duration indicators.
   - Action buttons with loading spinners and disabled state while mutations run.
 - **Insufficient Stock Modal**: High-contrast dialog displaying the required quantity vs available branch stock when shortages prevent preparation from starting.
+- **Incoming Order Audio & Flash Alerts**: Real-time SSE updates (`/api/realtime/stream`) flash an incoming-order banner and play a synthesized Web Audio kitchen chime whenever new orders arrive (mutable from the KDS header).
+- **Order Ticket Detail Modal**: Clicking any KDS ticket opens a focused modal with full item variants, add-ons, spice levels, delivery hostel/block address (if Delivery), and customer special instructions.
+- **Quick 86 Out-of-Stock Toggle (`getKitchenBranchStock` / `toggleKitchenMenuItemStock`)**: Allows kitchen staff (`STAFF` / `MANAGER` / `OWNER`) to toggle branch item availability (`BranchMenuItem.isAvailable` / `KitchenStockItem`) straight from the KDS header without leaving the board.
+- **Customer Ready Alerts (`NotificationType.ORDER_READY`)**: Advancing a ticket to `READY` dispatches a live SSE event and creates an `ORDER_READY` notification for the customer tracker (`/track/[orderNumber]`).
+- **Role Scope Note**: Legacy `ADMIN` role was consolidated into `OWNER`; live kitchen portals operate under `OWNER`, `MANAGER`, and `STAFF` roles.

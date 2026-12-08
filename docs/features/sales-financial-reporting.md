@@ -86,15 +86,15 @@ The module introduces 6 fine-grained permissions:
 
 | Permission Code | Description | Role Assignments |
 |-----------------|-------------|------------------|
-| `report.sales.read` | View sales overview, daily sales, order-type and payment breakdowns | `OWNER`, `ADMIN`, `MANAGER` |
-| `report.sales.export` | Download sales reports as CSV | `OWNER`, `ADMIN` |
-| `report.finance.read` | View P&L statements, expense and salary cost breakdowns | `OWNER`, `ADMIN` |
-| `report.finance.export` | Download financial and P&L reports as CSV | `OWNER`, `ADMIN` |
-| `report.branch.read` | Compare multi-branch performance | `OWNER`, `ADMIN`, `MANAGER` |
-| `report.product.read` | View menu item velocity and category revenue shares | `OWNER`, `ADMIN`, `MANAGER` |
+| `report.sales.read` | View sales overview, daily sales, order-type and payment breakdowns | `OWNER`, `MANAGER` |
+| `report.sales.export` | Download sales reports as CSV | `OWNER` |
+| `report.finance.read` | View P&L statements, expense and salary cost breakdowns | `OWNER` |
+| `report.finance.export` | Download financial and P&L reports as CSV | `OWNER` |
+| `report.branch.read` | Compare multi-branch performance | `OWNER`, `MANAGER` |
+| `report.product.read` | View menu item velocity and category revenue shares | `OWNER`, `MANAGER` |
 
 ### Multi-Branch Scoping:
-- **`OWNER` & `ADMIN`**: Access cross-branch performance summaries, or filter dynamically by any branch.
+- **`OWNER`**: Access cross-branch performance summaries across all branches, or filter dynamically by any branch. Note: legacy `ADMIN` role was consolidated into `OWNER`.
 - **`MANAGER` & `STAFF`**: Scoped strictly at the database query level (`WHERE branchId = ...`) to their assigned branch. Attempts to query unauthorized branches return a 403 Forbidden error.
 
 ---

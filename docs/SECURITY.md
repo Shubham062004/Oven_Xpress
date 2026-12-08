@@ -2,7 +2,7 @@
 
 ## 1. Security Philosophy & Threat Model
 
-Oven Xpress is engineered with **defense-in-depth** principles. The application operates in a multi-branch restaurant environment where multiple staff members, managers, and corporate administrators interact with sensitive financial, employee, inventory, and customer data.
+Oven Xpress is engineered with **defense-in-depth** principles. The application operates both a public campus customer storefront and an internal multi-branch restaurant operations portal where customers, staff members, branch managers, and the business owner interact with sensitive financial, employee, inventory, and customer data.
 
 The core security tenets are:
 1. **Never Trust the Client**: Hiding a UI component is for user experience, not security. All authorization, permission evaluation, and input sanitization happen on the server.
@@ -35,11 +35,11 @@ The core security tenets are:
 
 ## 3. Role-Based Access Control (RBAC)
 
-The system defines four hierarchical roles:
-1. **OWNER**: Complete system authority across all branches, financial rollups, user management, and system configuration.
-2. **ADMIN**: Administrative authority equivalent to OWNER, excluding corporate ownership transfer.
-3. **MANAGER**: Operational authority restricted strictly to their assigned branch. Cannot view or mutate other branches' records.
-4. **STAFF**: Tactical POS and KDS operations. Financial metrics, compensation data, and administrative settings are completely masked.
+The system defines four strict roles (legacy `ADMIN` was consolidated into `OWNER`, with `/admin/*` requests redirected/mapped to `/owner/*` in `src/proxy.ts`):
+1. **OWNER**: Complete system authority across all branches, financial rollups, coupons, bug reports, user management, and global/branch settings.
+2. **MANAGER**: Operational authority restricted strictly to their assigned branch (`employee.branchId`). Can manage branch menu items, inventory, staff attendance, coupons, and branch settings, but cannot view or mutate other branches' records.
+3. **STAFF**: Tactical POS and KDS operations. Financial metrics, compensation data, and administrative settings are masked.
+4. **CUSTOMER**: Public storefront ordering (`/b/[branchSlug]/menu`, `/cart`, `/checkout`, `/track/[orderNumber]`) and self-service portal (`/account`, `/account/orders`, `/account/wishlist`, `/account/profile`), completely blocked from internal operational routes by `src/proxy.ts`.
 
 ### Server-Side Permission Verification
 All mutations and queries invoke `hasPermission(user, PERMISSION)` or `hasAnyPermission(user, [PERMISSIONS])` defined in `src/lib/permissions/definitions.ts`.
@@ -57,7 +57,7 @@ if (!hasPermission(user, PERMISSIONS.EXPENSE_APPROVE)) {
 
 Branch isolation is enforced centrally via `getAuthorizedBranchScope(user, requestedBranchId)` and `isBranchAuthorized(scope, targetBranchId)` in `src/lib/auth/guards.ts`:
 
-- **For OWNER & ADMIN**: Allowed to access all branches or filter to a specific branch.
+- **For OWNER**: Allowed to access all branches or filter to a specific branch.
 - **For MANAGER & STAFF**: Forcibly restricted to `user.branchId`. Any `branchId` passed in query parameters, form bodies, or headers is overridden or validated against the server-authoritative scope.
 - **Inactive Employees**: If an employee is not `ACTIVE`, all branch access is rejected.
 
@@ -97,7 +97,7 @@ All server actions validate incoming payloads using strict **Zod** schemas:
 - **Authoritative Server Calculations**:
   - The client is never trusted to calculate totals, discounts, taxes, or line-item subtotals.
   - The server computes subtotal = sum(item.price * item.quantity), calculates discount based on verified coupon rules, computes tax according to branch rate settings, and derives authoritative totals.
-- **No Floating Point Drift**: Financial calculations follow integer-cents or rounded decimal arithmetic (`Math.round(cents * 100) / 100`).
+- **No Floating Point Drift**: Storefront and POS order pricing stores menu/cart prices in whole-rupee integers (`Int` INR) or rounded decimal arithmetic for financial ledgers, preventing floating-point rounding discrepancies.
 - **Idempotency & Double-Processing Protection**:
   - Purchase receiving checks current PO status inside the transaction. If already received, redundant submissions abort immediately.
   - Payment refunds verify that cumulative refunds do not exceed the original payment amount.
@@ -107,7 +107,7 @@ All server actions validate incoming payloads using strict **Zod** schemas:
 
 ## 8. File Upload Security
 
-The receipt and document upload pipeline (`/api/uploads/receipt` and `src/lib/storage/receipts.ts`) enforces multiple layers of defense:
+The upload pipelines (`/api/uploads/receipt`, `/api/uploads/menu`, `/api/uploads/avatar`, and bug report attachments) and storage helpers (`src/lib/storage/receipts.ts`, `src/lib/storage/azure-blob.ts`) enforce multiple layers of defense:
 1. **Authentication & Authorization**: Handlers verify active user session and enforce `EXPENSE_CREATE/UPDATE` or `PURCHASE_CREATE/UPDATE` permissions.
 2. **Magic Byte Verification**: Content is not trusted by client-provided MIME type. Binary file signatures are verified against real magic bytes:
    - PDF: `%PDF-` (`0x25 0x50 0x44 0x46 0x2D`)
@@ -122,7 +122,7 @@ The receipt and document upload pipeline (`/api/uploads/receipt` and `src/lib/st
 
 ## 9. Security Headers & Network Controls
 
-Configured in `next.config.ts` and `middleware.ts`:
+Configured in `next.config.ts` and `src/proxy.ts` (Next.js 16 request proxy + signed `ox_user_role` HMAC cookie gate + CSRF `Origin` checks):
 - **Content-Security-Policy (CSP)**:
   - `default-src 'self'`: Restricts resource fetching to origin.
   - `script-src 'self' 'unsafe-eval' 'unsafe-inline'`: Restricted to local Next.js bundles and hydration scripts.
@@ -145,7 +145,8 @@ Configured in `next.config.ts` and `middleware.ts`:
 
 ## 11. Rate Limiting Architecture
 
-- **Login Endpoint**: 5 attempts per 15 minutes per email address (`src/lib/security/rate-limit.ts`).
+- **Customer & Staff Login Endpoints (`/login`, `/staff/login`)**: Sliding-window attempt limiter & temporary lockout per identifier (`src/lib/security/rate-limit.ts`).
+- **Public Bug Report Endpoint (`/report-bug` / `/api/bug-reports`)**: IP rate limited (5 submissions / 15 minutes) plus hidden honeypot bot trap; returns sanitized error messages without stack traces.
 - **File Uploads**: 20 uploads per minute per authenticated user ID.
 - **Design**: In-memory sliding-window log with automatic cleanup of expired timestamps. Suitable for single-instance or containerized deployments without adding external infrastructure dependencies like Redis.
 
@@ -190,10 +191,11 @@ Configured in `next.config.ts` and `middleware.ts`:
 
 ## 16. Production Security Checklist
 
-- [ ] Ensure `NODE_ENV=production` is set in the runtime environment.
+- [ ] Ensure `NODE_ENV=production` is set (`SEED_*` dev bootstrap scripts are strictly skipped when `NODE_ENV=production`).
 - [ ] Ensure `DATABASE_URL` uses SSL (`?sslmode=require`).
-- [ ] Ensure `AUTH_SECRET` is generated using a secure 256-bit random hex key (`openssl rand -hex 32`).
-- [ ] Ensure Cloudinary / S3 credentials have restricted bucket permissions.
+- [ ] Ensure `AUTH_SECRET` and `AUTH_COOKIE_SECRET` are generated using secure 256-bit random hex keys (`openssl rand -hex 32`), and change the Owner initial password (`mustChangePassword`) on first login.
+- [ ] Ensure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` are configured for payment signature & webhook HMAC verification.
+- [ ] Ensure Azure Blob / Cloudinary / S3 credentials have restricted bucket permissions.
 - [ ] Verify that `.env` is never committed to source control.
 - [ ] Verify database user has least-privilege permissions (no `SUPERUSER` in production).
 - [ ] Enable automated daily backups with 30-day retention.

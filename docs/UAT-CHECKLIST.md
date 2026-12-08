@@ -20,14 +20,14 @@
 |---|---|---|
 | Branch creation & metadata | Stores legal name, branch code, GSTIN, opening hours, and location | **PASS** |
 | Branch status toggle | `ACTIVE` / `INACTIVE` toggles update store availability in real-time | **PASS** |
-| Branch context switching | Owners/Admins switch branches; Managers/Staff restricted to home branch | **PASS** |
+| Branch context switching | `OWNER` switches branches; `MANAGER`/`STAFF` restricted to home branch (`FS-LPU`) | **PASS** |
 | Anti-tamper branch scoping | Server rejects query params requesting data outside assigned branch | **PASS** |
 
 ## 3. Roles & RBAC Boundaries
 | Scenario / Verification Item | Expected Result | Result |
 |---|---|---|
-| Owner role access | Complete visibility across all branches, reports, settings, and audits | **PASS** |
-| Admin role access | Full operational management across all system modules | **PASS** |
+| Owner role access | Complete visibility across all branches, reports, settings, coupons, bug reports, and audits | **PASS** |
+| Customer role access | Storefront ordering (`/b/fs-lpu/menu`), wishlist, checkout, live SSE tracking (`/track/[orderNumber]`) | **PASS** |
 | Manager role access | Scoped management strictly to assigned branch; no cross-branch data | **PASS** |
 | Staff role access | Operational views only; blocked from salaries, bonuses, settings, audits | **PASS** |
 

@@ -32,10 +32,10 @@ Welcome to **Oven Xpress**, your multi-branch restaurant operations platform. Th
 
 ## 1. General Concepts & Navigation
 
-- **Role-Based Access Control (RBAC):** Your user role (`OWNER`, `ADMIN`, `MANAGER`, `STAFF`) determines the navigation menus, reports, and actions you can see and perform.
-- **Branch Scope:** If you are assigned to a single branch (e.g. Branch A), the system automatically filters orders, stock, attendance, and revenue to your branch. Only Owners and Admins have global multi-branch rollup access.
+- **Role-Based Access Control (RBAC):** Your user role (`OWNER`, `MANAGER`, `STAFF`, or `CUSTOMER`) determines the portal, navigation menus, reports, and actions you can see and perform.
+- **Branch Scope:** If you are assigned to a single branch (e.g. `FS-LPU` Food Square, Phagwara), the system automatically filters orders, stock, attendance, and revenue to your branch. Only the `OWNER` role has global multi-branch rollup access.
 - **Top Navigation Bar:**
-  - **Branch Selector:** Allows switching branch context (available to Owner/Admin).
+  - **Branch Selector:** Allows switching branch context (available to `OWNER`).
   - **Notifications Bell:** Displays real-time operational alerts (low stock, pending approvals, order delays).
   - **User Profile / Logout:** View assigned role and terminate session securely.
 
@@ -76,7 +76,7 @@ Welcome to **Oven Xpress**, your multi-branch restaurant operations platform. Th
 ### 2.5 Immutability & Audit Logs
 - **Access:** Navigate to **Audit Logs**.
 - **Tamper-Evident Trail:** Every sensitive operation (price change, refund, branch creation, setting modification) is logged with exact actor ID, user email, timestamp, IP address, and before/after values.
-- **Security Guarantee:** Audit log records are append-only; no user, manager, or administrator can alter or delete historical audit entries.
+- **Security Guarantee:** Audit log records are append-only; no owner, manager, or staff member can alter or delete historical audit entries.
 
 ### 2.6 Global & Branch Settings
 - **Access:** Navigate to **Settings**.
@@ -157,7 +157,9 @@ Welcome to **Oven Xpress**, your multi-branch restaurant operations platform. Th
 - *Important:* Attempting to clock in twice on the same day will show an error message; notify your manager if a punch time correction is needed.
 
 ### 4.2 Kitchen Display System (KDS)
-- **Access:** Open **Kitchen Display** on the kitchen wall-mounted tablet or touchscreen monitor.
+- **Access:** Open **Kitchen Display** on the kitchen wall-mounted tablet or touchscreen monitor via `/staff` -> **Kitchen Display** (`/kitchen`).
+- **Audio & Visual Alerts:** The KDS triggers a Web Audio synthesized chime (with a header Mute/Unmute toggle) and an incoming-order visual flash banner whenever real-time SSE events push new orders to the queue.
+- **Quick 86 Out-of-Stock Toggle & Ticket Details:** Click any order card to open the Order Ticket Detail modal (items, spice/variant/add-on modifiers, customer/delivery instructions) or toggle individual menu items out of stock via the **86 Stock** panel without leaving the kitchen screen. Moving an order to `READY` emits a real-time customer notification (`NotificationType.ORDER_READY`).
 - **Order Cards:**
   - **NEW / CONFIRMED (Yellow):** Incoming orders waiting for preparation.
   - **PREPARING (Blue):** Chef clicks **Start Preparing**. This step automatically consumes recipe ingredients from the branch inventory.
@@ -199,3 +201,32 @@ Welcome to **Oven Xpress**, your multi-branch restaurant operations platform. Th
 
 ### Q4: How do I handle a customer return or partial refund?
 *Answer:* Open **Orders** $\rightarrow$ select the completed order $\rightarrow$ click **Refund Tender**. Enter the amount to refund (must not exceed the original tender amount) and select the reason. The refund is processed atomically and recorded in the daily cash reconciliation report.
+
+
+---
+
+## 6. Customer Storefront & Campus Ordering Guide
+
+Oven Xpress provides a fast, mobile-first public storefront tailored for students and campus visitors at **Food Square (LPU, Phagwara — slug `fs-lpu`)**.
+
+### 6.1 Choosing Pickup vs Campus Delivery
+- Use the **Pickup / Delivery toggle** in the storefront header to choose how you want your order fulfilled.
+- **Pickup:** Displays estimated preparation time (e.g. "Ready in ~15 min") and pickup counter instructions for quick stops between classes.
+- **Delivery:** When enabled on the active branch (`deliveryEnabled`), checkout collects your hostel/block/room or campus address and displays applicable delivery fee and free-delivery threshold progress.
+- Open/closed status is evaluated automatically in **Asia/Kolkata (IST)** against the branch's operating hours.
+
+### 6.2 Browsing Menu, Filters & Customization
+- Visit `/b/fs-lpu/menu` (or deep-link by category such as `/b/fs-lpu/menu?category=pizzas`) to browse whole-rupee **INR (₹)** menu items across **Pizzas, Breads, Burgers, Sides, Beverages, Desserts, and Combos & Deals**.
+- Filter by **Search**, **Veg Only** toggle, sort options (Popularity, Price Low → High, Prep Time), and dietary indicators (**Veg**, **Egg**, **Non-Veg**, Jain option, Spice Level 0–3).
+- Items with **Size Variants** (e.g. Small / Medium / Large) or **Add-Ons** (extra cheese, jalapeños, dips) open a customization modal before adding to cart; other items convert immediately to a `− qty +` stepper.
+- Signed-in customers can bookmark dishes to `/account/wishlist`; guests clicking the wishlist heart are redirected through `/login` with return-to-origin continuation.
+
+### 6.3 Cart, Coupons & Checkout
+- Open `/cart` or `/checkout` to view a transparent INR breakdown: **Subtotal**, **GST (default 5%)**, **Packaging Charge**, **Delivery Fee** (if delivery and below threshold), **Coupon Discount** (e.g. `FIRST50`, `BIRTHDAY`), and **Final Total**.
+- Customers can sign in at `/login` (email/phone + password or OTP, Google sign-in, or Forgot Password) **or** complete **Guest Checkout** without creating a password.
+- Supported checkout tenders include **Razorpay Online (UPI QR, Cards, Netbanking)** and **Pay at Counter / Cash** (controlled by `ORDER_ALLOW_PAY_AT_COUNTER`).
+
+### 6.4 Live Tracking, Pre-Prep Cancellation & Bug Reports
+- After placing an order, customers are routed to `/track/[orderNumber]`, which updates in real time via SSE (`/api/realtime/stream`) as kitchen staff advance `CONFIRMED` → `PREPARING` → `READY` → `COMPLETED`.
+- Customers may cancel orders before kitchen preparation starts (within `ORDER_CANCELLATION_WINDOW_MINUTES`), view itemized receipts, save addresses, earn loyalty points, and track past orders at `/account/orders`.
+- Anyone encountering a storefront issue can submit feedback or a screenshot at `/report-bug`.

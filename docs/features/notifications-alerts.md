@@ -2,7 +2,7 @@
 
 ## 1. Overview & Architecture
 
-The **Notifications & Alerts** feature provides a production-grade, in-app notification and operational alert system for the Oven Xpress multi-branch restaurant platform. It enables managers, administrators, and owners to maintain total visibility over time-sensitive operational conditions across permitted restaurant branches.
+The **Notifications & Alerts** feature provides a production-grade, in-app notification and operational alert system for the Oven Xpress multi-branch restaurant platform. It enables staff, managers, and the business owner to maintain total visibility over time-sensitive operational conditions across permitted restaurant branches, plus notify customers when storefront orders transition to `READY`.
 
 ### Core Distinctions
 - **Business Alert**: An operational condition detected by the system (e.g., ingredient stock falling at/below reorder thresholds, unapproved expenses, pending salary records, or failed payment transactions).
@@ -64,6 +64,7 @@ model Notification {
   - `UNPAID_ORDER`
   - `ATTENDANCE_ALERT`
   - `OPERATIONAL_EXCEPTION`
+  - `ORDER_READY` (Customer-facing order readiness alert emitted when KDS transitions order to `READY`)
 - **`NotificationSeverity`**:
   - `INFO` (Neutral operational information)
   - `WARNING` (Urgent attention recommended, e.g. low stock, pending expense approval)
@@ -77,16 +78,17 @@ Notifications are strictly permission-aware and branch-scoped server-side:
 
 | Notification Type | Required Permission | Recipient Eligibility & Branch Scope |
 | :--- | :--- | :--- |
-| `LOW_STOCK` | `inventory.read` | Owner/Admin (all branches), Managers & Staff (assigned branch only) |
-| `OUT_OF_STOCK` | `inventory.read` | Owner/Admin (all branches), Managers & Staff (assigned branch only) |
-| `STOCK_VARIANCE` | `inventory.reconcile` | Owner/Admin (all branches), Managers (assigned branch only) |
-| `HIGH_WASTAGE` | `inventory.wastage` | Owner/Admin (all branches), Managers (assigned branch only) |
-| `PENDING_EXPENSE_APPROVAL`| `expense.approve` | Owner/Admin (all branches), Managers (assigned branch only) |
-| `PENDING_BONUS_APPROVAL` | `bonus.approve` | Owner/Admin only (all branches) |
-| `PENDING_SALARY_REVIEW` | `salary.approve` | Owner/Admin only (all branches) |
-| `FAILED_PAYMENT` | `payment.read` | Owner/Admin (all branches), Managers & Staff (assigned branch only) |
-| `UNPAID_ORDER` | `order.read` | Owner/Admin (all branches), Managers & Staff (assigned branch only) |
-| `ATTENDANCE_ALERT` | `attendance.read` | Owner/Admin (all branches), Managers (assigned branch only) |
+| `LOW_STOCK` | `inventory.read` | `OWNER` (all branches), `MANAGER` & `STAFF` (assigned branch only) |
+| `OUT_OF_STOCK` | `inventory.read` | `OWNER` (all branches), `MANAGER` & `STAFF` (assigned branch only) |
+| `STOCK_VARIANCE` | `inventory.reconcile` | `OWNER` (all branches), `MANAGER` (assigned branch only) |
+| `HIGH_WASTAGE` | `inventory.wastage` | `OWNER` (all branches), `MANAGER` (assigned branch only) |
+| `PENDING_EXPENSE_APPROVAL`| `expense.approve` | `OWNER` (all branches), `MANAGER` (assigned branch only) |
+| `PENDING_BONUS_APPROVAL` | `bonus.approve` | `OWNER` only (all branches) |
+| `PENDING_SALARY_REVIEW` | `salary.approve` | `OWNER` only (all branches) |
+| `FAILED_PAYMENT` | `payment.read` | `OWNER` (all branches), `MANAGER` & `STAFF` (assigned branch only) |
+| `UNPAID_ORDER` | `order.read` | `OWNER` (all branches), `MANAGER` & `STAFF` (assigned branch only) |
+| `ATTENDANCE_ALERT` | `attendance.read` | `OWNER` (all branches), `MANAGER` (assigned branch only) |
+| `ORDER_READY` | Authenticated customer / order owner | Targeted customer `userId` for their storefront order |
 
 ### Authorization Guards
 - **Server-Side Enforcement**: All queries and mutations in `actions.ts` authenticate the caller and verify RBAC permissions.
@@ -131,7 +133,7 @@ When an underlying entity transitions to a terminal state (e.g., an Expense is a
 - Status filter tabs: `All`, `Unread`, `Read`, `Dismissed History`.
 - Severity filter (`All`, `Critical`, `Warning`, `Info`).
 - Category filter across all notification types.
-- Branch filter for multi-branch administrators.
+- Branch filter for `OWNER` multi-branch scoping.
 - Search input across titles and message bodies.
 - Pagination controls with responsive loading and empty states.
 

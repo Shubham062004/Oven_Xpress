@@ -2,7 +2,7 @@
 
 ## 1. Overview & Purpose
 
-The **Attendance & Shift Management** module enables multi-branch restaurant administrators and branch managers to organize work schedules, define operational shifts per branch, record daily staff attendance (Present, Absent, Half-Day, Approved Leave), track late arrivals and early departures, perform authorized historical corrections, and monitor attendance metrics across branches.
+The **Attendance & Shift Management** module enables the business owner and branch managers to organize work schedules, define operational shifts per branch, record daily staff attendance (Present, Absent, Half-Day, Approved Leave), track late arrivals and early departures, perform authorized historical corrections, and monitor attendance metrics across branches.
 
 In the restaurant industry, shift schedules vary significantly by branch (e.g., bakery morning preparation shifts, peak dining rush shifts, overnight kitchen cleaning shifts). This module models shifts on a per-branch basis, links employees to shifts without permanently rewriting historical records, and provides precise operational attendance logging.
 
@@ -101,15 +101,15 @@ model Attendance {
 
 The module extends the system's role-based access control matrix with seven granular permissions:
 
-| Permission Code | Description | OWNER | ADMIN | MANAGER | STAFF |
-|---|---|:---:|:---:|:---:|:---:|
-| `attendance.read` | View attendance directory, logs, and summaries | ✅ | ✅ | ✅ | ❌ |
-| `attendance.create` | Mark attendance, record check-in/out | ✅ | ✅ | ✅ | ❌ |
-| `attendance.update` | Correct attendance entries, update remarks | ✅ | ✅ | ✅ | ❌ |
-| `shift.read` | View branch shifts and schedules | ✅ | ✅ | ✅ | ❌ |
-| `shift.create` | Create new branch work shifts | ✅ | ✅ | ✅ | ❌ |
-| `shift.update` | Update shift timings and names | ✅ | ✅ | ✅ | ❌ |
-| `shift.deactivate` | Activate or deactivate branch shifts | ✅ | ✅ | ❌ | ❌ |
+| Permission Code | Description | OWNER | MANAGER | STAFF |
+|---|---|:---:|:---:|:---:|
+| `attendance.read` | View attendance directory, logs, and summaries | ✅ | ✅ | ❌ |
+| `attendance.create` | Mark attendance, record check-in/out | ✅ | ✅ | ❌ |
+| `attendance.update` | Correct attendance entries, update remarks | ✅ | ✅ | ❌ |
+| `shift.read` | View branch shifts and schedules | ✅ | ✅ | ❌ |
+| `shift.create` | Create new branch work shifts | ✅ | ✅ | ❌ |
+| `shift.update` | Update shift timings and names | ✅ | ✅ | ❌ |
+| `shift.deactivate` | Activate or deactivate branch shifts | ✅ | ❌ | ❌ |
 
 > [!NOTE]
 > - `attendance.delete` is deliberately excluded. Attendance records are permanent historical audit business records.
@@ -125,7 +125,7 @@ Every server action executes the strict 5-stage pipeline:
    ↓
 2. Permission Check (requirePermission guard)
    ↓
-3. Branch Scope Resolution (Owner/Admin = universal; Manager = strictly scoped to assigned branch)
+3. Branch Scope Resolution (`OWNER` = universal; `MANAGER` = strictly scoped to assigned branch)
    ↓
 4. Cross-Entity Validation (Employee.branchId === branchId && Shift.branchId === branchId)
    ↓

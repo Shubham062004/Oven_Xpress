@@ -50,7 +50,7 @@ The Salary, Bonus & Increment Management module provides an immutable, transpare
 2. **Deterministic Live Calculation & Previews**: When opening a period, the system dynamically queries the active base salary for that employee during the date span, pulls all `APPROVED` bonuses and incentives within the period, and aggregates them into `grossAmount = baseSalary + bonusAmount + incentiveAmount + adjustmentAmount`.
 3. **Informational Attendance Integration**: The system queries `Attendance` logs across the selected period to present Present days, Half days, Leaves, and Absent days directly to the reviewer. This gives managers full operational context without automatically deducting compensation.
 4. **Sequential Numbering with Concurrency Locks**: Salary record numbers (`SAL-YYYY-000001`) are generated server-side within atomic database transactions protected by PostgreSQL advisory locks (`pg_advisory_xact_lock`), preventing sequence collision or gaps.
-5. **Maker-Checker Bonus Approval Workflow**: Bonuses can be initiated as `DRAFT` or `PENDING_APPROVAL`. Authorized managers or administrators can approve or reject bonuses (requiring a documented rejection reason). Rejected bonuses are never counted toward a salary record's gross calculation.
+5. **Maker-Checker Bonus Approval Workflow**: Bonuses can be initiated as `DRAFT` or `PENDING_APPROVAL`. The authorized `OWNER` role can approve or reject bonuses (requiring a documented rejection reason). Rejected bonuses are never counted toward a salary record's gross calculation.
 6. **Period Overlap & Duplicate Prevention**: An employee cannot have overlapping or duplicate active salary records for the exact same period, preventing double-compensation across overlapping runs.
 7. **Strict Immutability on Approval**: Once approved, a salary record transitions to `APPROVED` and locks all linked bonus records. Approved records cannot be edited. If an approved record was generated in error, authorized users may cancel it by documenting an audit reason, releasing linked bonuses.
 8. **Branch Tenancy & Privacy**: Compensation data is protected by dedicated permissions (`salary.*`, `bonus.*`, `increment.*`). Branch managers can only inspect and manage compensation for staff assigned to their branch.
@@ -61,21 +61,21 @@ The Salary, Bonus & Increment Management module provides an immutable, transpare
 
 This module defines 13 granular permissions across salaries, bonuses, and increments:
 
-| Permission | Code | OWNER | ADMIN | MANAGER | STAFF |
-|------------|------|:-----:|:-----:|:-------:|:-----:|
-| View salary records & history | `salary.read` | ✅ | ✅ | ✅ (Branch) | ❌ |
-| Generate salary period/record | `salary.create` | ✅ | ✅ | ✅ (Branch) | ❌ |
-| Update draft salary record | `salary.update` | ✅ | ✅ | ✅ (Branch) | ❌ |
-| Approve salary record | `salary.approve` | ✅ | ✅ | ❌ | ❌ |
-| Cancel salary record | `salary.cancel` | ✅ | ✅ | ❌ | ❌ |
-| View bonuses & incentives | `bonus.read` | ✅ | ✅ | ✅ (Branch) | ❌ |
-| Propose bonus/incentive | `bonus.create` | ✅ | ✅ | ✅ (Branch) | ❌ |
-| Update draft bonus | `bonus.update` | ✅ | ✅ | ✅ (Branch) | ❌ |
-| Approve / reject bonus | `bonus.approve` | ✅ | ✅ | ❌ | ❌ |
-| Cancel pending bonus | `bonus.cancel` | ✅ | ✅ | ✅ (Branch) | ❌ |
-| View salary increment ledger | `increment.read` | ✅ | ✅ | ✅ (Branch) | ❌ |
-| Revise salary / record increment | `increment.create` | ✅ | ✅ | ❌ | ❌ |
-| Update increment notes | `increment.update` | ✅ | ✅ | ❌ | ❌ |
+| Permission | Code | OWNER | MANAGER | STAFF |
+|------------|------|:-----:|:-------:|:-----:|
+| View salary records & history | `salary.read` | ✅ | ✅ (Branch) | ❌ |
+| Generate salary period/record | `salary.create` | ✅ | ✅ (Branch) | ❌ |
+| Update draft salary record | `salary.update` | ✅ | ✅ (Branch) | ❌ |
+| Approve salary record | `salary.approve` | ✅ | ❌ | ❌ |
+| Cancel salary record | `salary.cancel` | ✅ | ❌ | ❌ |
+| View bonuses & incentives | `bonus.read` | ✅ | ✅ (Branch) | ❌ |
+| Propose bonus/incentive | `bonus.create` | ✅ | ✅ (Branch) | ❌ |
+| Update draft bonus | `bonus.update` | ✅ | ✅ (Branch) | ❌ |
+| Approve / reject bonus | `bonus.approve` | ✅ | ❌ | ❌ |
+| Cancel pending bonus | `bonus.cancel` | ✅ | ✅ (Branch) | ❌ |
+| View salary increment ledger | `increment.read` | ✅ | ✅ (Branch) | ❌ |
+| Revise salary / record increment | `increment.create` | ✅ | ❌ | ❌ |
+| Update increment notes | `increment.update` | ✅ | ❌ | ❌ |
 
 ---
 
@@ -158,7 +158,7 @@ This module defines 13 granular permissions across salaries, bonuses, and increm
 1. Navigate to `/salary/bonuses`.
 2. Click **Award Bonus / Incentive**.
 3. Select employee, category (Bonus or Incentive), amount, date, and reason.
-4. If submitted as `PENDING_APPROVAL`, an Admin or Owner reviews it on the bonus queue.
+4. If submitted as `PENDING_APPROVAL`, the `OWNER` reviews it on the bonus queue.
 5. Approving the bonus makes it eligible for inclusion in the next salary period. Rejecting it requires entering a reason and prevents inclusion.
 
 ---

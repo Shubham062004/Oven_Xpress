@@ -1,24 +1,28 @@
 # Oven Xpress
 
-Multi-branch restaurant management system for centralized operations, staff, inventory, orders, and analytics.
+Full-stack customer food-ordering storefront and multi-branch kitchen operations ERP built for **Oven Xpress — Food Square, Lovely Professional University (`fs-lpu`), Phagwara, Punjab, India**.
+
+---
 
 ## Tech Stack
 
-- **Framework**: [Next.js 16](https://nextjs.org/) (App Router)
-- **Language**: TypeScript (strict mode)
-- **Database & ORM**: PostgreSQL with [Prisma ORM](https://www.prisma.io/)
-- **Authentication**: HTTP-only Cookie Sessions + [bcryptjs](https://github.com/dcodeIO/bcrypt.js)
-- **Styling**: [Tailwind CSS v4](https://tailwindcss.com/)
-- **Components**: [shadcn/ui](https://ui.shadcn.com/) (base-nova)
-- **Icons**: [Lucide React](https://lucide.dev/)
-- **Theme**: [next-themes](https://github.com/pacocoursey/next-themes)
-- **Package Manager**: [pnpm](https://pnpm.io/)
+- **Framework**: [Next.js 16](https://nextjs.org/) (App Router, Turbopack, `src/proxy.ts`)
+- **Language**: TypeScript 5 (strict mode) & React 19
+- **Database & ORM**: PostgreSQL (Neon) + [Prisma ORM 6](https://www.prisma.io/)
+- **Auth & Security**: HTTP-only DB sessions (`ox_session`), HMAC-signed role routing cookie (`ox_user_role`), `bcryptjs` (12 rounds), Google OAuth, rate limiting, CSRF origin guard
+- **Payments**: [Razorpay](https://razorpay.com/) (UPI QR, UPI, Cards/NetBanking) + Pay at Counter / Cash
+- **Styling & UI**: [Tailwind CSS v4](https://tailwindcss.com/), shadcn/ui (`@base-ui/react`), [Lucide React](https://lucide.dev/), Recharts, Sonner, `next-themes`
+- **Tests**: Node.js built-in test runner (`tsx --test tests/*.test.ts`)
+
+---
 
 ## Prerequisites
 
-- Node.js 18.18+
-- pnpm 8+
-- Docker (optional, for running local PostgreSQL)
+- Node.js 20.x or 22.x LTS
+- `pnpm` 9+ (or `npm`)
+- Managed PostgreSQL / Neon (or local Docker PostgreSQL via `docker compose up -d`)
+
+---
 
 ## Installation & Setup
 
@@ -28,88 +32,56 @@ Multi-branch restaurant management system for centralized operations, staff, inv
    ```
 
 2. **Environment Variables**:
-   Copy `.env.example` to `.env`:
+   Copy `.env.example` to `.env` and fill in `DATABASE_URL`, `AUTH_COOKIE_SECRET`, Razorpay keys, and dev-only `SEED_*` values (never commit `.env`):
    ```bash
    cp .env.example .env
    ```
 
-3. **Database Setup (PostgreSQL)**:
-   Start local PostgreSQL with Docker:
+3. **Database Schema & Development Seed**:
    ```bash
-   docker compose up -d
+   npx prisma db push
+   npx prisma db seed   # Seeds users ONLY when NODE_ENV !== 'production'
    ```
-   Push the database schema:
-   ```bash
-   pnpm prisma db push
-   ```
-   Seed development accounts and permissions:
-   ```bash
-   pnpm prisma db seed
-   ```
+   > **Note**: In production (`NODE_ENV=production`), `prisma/seed.ts` refuses/skips demo account creation. In local dev, initial `OWNER` logins with `mustChangePassword: true` force a password change on first login (`/profile/password?force=1`).
 
-## Development
+---
+
+## Development, Testing & Verification
 
 ```bash
-pnpm dev
+npm run dev                 # Start development server at http://localhost:3000
+npm test                    # Run unit tests (tsx --test tests/*.test.ts)
+npm run lint                # Run ESLint across repository
+.\node_modules\.bin\tsc.cmd --noEmit   # Strict TypeScript verification
+npm run build               # Prisma generate + Next.js production build
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+---
 
-### Test Accounts
+## System Roles & Portals
 
-| Role | Email | Password | Scope |
-|------|-------|----------|-------|
-| **Owner** | `owner@ovenxpress.com` | `Owner123!` | Universal access across all modules |
-| **Admin** | `admin@ovenxpress.com` | `Admin123!` | System settings & user management |
-| **Manager** | `manager@ovenxpress.com` | `Manager123!` | Branch oversight & reporting |
-| **Staff** | `staff@ovenxpress.com` | `Staff123!` | Operational dashboard only |
-| **Inactive** | `inactive@ovenxpress.com` | `Inactive123!` | Blocked / deactivated test account |
+| Role | Entry Point | Default Destination | Access Scope |
+| :--- | :--- | :--- | :--- |
+| **`CUSTOMER`** | `/login` / `/register` | `/account` (or `callbackUrl`) | Storefront ordering, saved addresses, wishlist, live tracking (`/track/[orderNumber]`), pre-prep cancellation & receipts. Guest Checkout enabled at `/checkout`. |
+| **`STAFF`** | `/staff/login` | `/staff` | POS order entry, attendance clock-in/out, Kitchen Display (`/kitchen`), and 86/out-of-stock item toggles. |
+| **`MANAGER`** | `/staff/login` | `/manager` | Scoped branch operations: orders, kitchen, menu editing & photo uploads, coupons, inventory, procurement, staff, attendance, and reports. |
+| **`OWNER`** | `/staff/login` | `/owner` | Cross-branch executive analytics (Recharts), branches, user/role administration, financial & P&L reports, system settings, and immutable audit logs. |
 
-## Build & Verify
+---
 
-```bash
-pnpm lint          # Run ESLint
-pnpm exec tsc --noEmit # Strict TypeScript verification
-pnpm build         # Production Next.js build
-```
+## Project Architecture Highlights
 
-## Project Structure
+- **Customer Storefront (`src/app/(customer)/`)**: Homepage (`/`), dynamic branch menus (`/b/[branchSlug]/menu`), persistent cart (`/cart`), Pickup/Hostel Delivery checkout (`/checkout`), live SSE tracking (`/track/[orderNumber]`), legal/FSSAI pages (`/about`, `/contact`, `/faq`, `/privacy`, `/terms`, `/refund-policy`, `/food-safety`), and `/report-bug`.
+- **Operations & KDS (`src/app/(dashboard)/`, `src/app/kitchen/`)**: Protected role workspaces with real-time SSE streams (`/api/realtime/stream`), atomic BOM inventory consumption, daily settlements, payroll, and immutable audit diffs.
+- **Security Perimeter (`src/proxy.ts`, `src/lib/auth/`)**: Next.js 16 Proxy, Web Crypto HMAC-signed role cookies, dual-layer login/register throttling, honeypot traps, and server-side RBAC guards (`requireRole`, `requirePermission`, `getAuthorizedBranchScope`).
 
-```
-src/
-├── app/
-│   ├── (auth)/                 # Unauthenticated routes
-│   │   ├── login/              # Login page with show/hide password & validation
-│   │   └── unauthorized/       # 403 Forbidden Access Denied page
-│   ├── (dashboard)/            # Authenticated application shell routes
-│   │   ├── layout.tsx          # Server guard enforcing requireAuthentication()
-│   │   ├── page.tsx            # Dashboard overview & active session badge
-│   │   ├── settings/           # Protected settings (requires settings.read)
-│   │   └── users/              # Staff & user list (requires users.read)
-│   ├── globals.css             # Tailwind v4 theme tokens
-│   └── layout.tsx              # Root HTML, ThemeProvider, Toaster
-├── components/
-│   ├── auth/                   # Authentication forms (login-form.tsx)
-│   ├── layout/                 # Application shell (header, sidebar, mobile-sidebar)
-│   ├── ui/                     # 16 accessible shadcn/ui components
-│   └── theme-toggle.tsx        # Dark / Light / System theme toggle
-├── config/
-│   └── navigation.ts           # Navigation items with requiredPermission metadata
-├── lib/
-│   ├── auth/                   # Session, password hashing, actions, and guards
-│   ├── permissions/            # Granular permission codes, role mappings, check helpers
-│   ├── validations/            # Zod validation schemas
-│   ├── db/                     # Prisma singleton client
-│   └── utils.ts                # Class merging utility
-└── providers/
-    ├── auth-provider.tsx       # Client authentication context
-    ├── sidebar-provider.tsx    # Sidebar collapse & drawer state
-    └── theme-provider.tsx      # next-themes wrapper
-```
+---
 
 ## Documentation
 
-- [docs/PROJECT-CONTEXT.md](docs/PROJECT-CONTEXT.md) — Multi-branch vision, tech stack, and principles
-- [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md) — Milestone tracker & completed tasks
-- [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md) — Comprehensive Authentication & RBAC guide
-- [docs/AI-PROMPTS.md](docs/AI-PROMPTS.md) — Reusable prompt templates
+Browse the full documentation suite starting from [docs/README.md](docs/README.md):
+- [Changelog](CHANGELOG.md) — Phase 1–8 Campus & Security upgrades
+- [Project Context](docs/PROJECT-CONTEXT.md) · [Project Status](docs/PROJECT-STATUS.md)
+- [Authentication & RBAC](docs/AUTHENTICATION.md) · [Security Architecture](docs/SECURITY.md)
+- [Deployment Runbook](docs/DEPLOYMENT.md) · [User Guide](docs/USER-GUIDE.md)
+- [Feature Specifications](docs/README.md#feature-specifications-docsfeatures) (23 documented modules)

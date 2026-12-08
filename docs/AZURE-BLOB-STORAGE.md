@@ -78,7 +78,7 @@ AZURE_STORAGE_CONTAINER_NAME="restaurant-files"
 
 ## 4. Centralized Storage Layer
 
-The storage abstraction is centralized in [`src/lib/storage/azure-blob.ts`](file:///c:/Users/shubh/OneDrive/Desktop/Work/Oven_Xpress/src/lib/storage/azure-blob.ts), exposing reusable, server-safe operations:
+The storage abstraction is centralized in [`src/lib/storage/azure-blob.ts`](../src/lib/storage/azure-blob.ts), exposing reusable, server-safe operations:
 
 | Function | Description |
 | :--- | :--- |
@@ -152,7 +152,7 @@ Because the Azure container is **private** and has no anonymous access:
 
 ## 8. Verification & Testing
 
-An automated verification test suite is provided at [`scripts/verify-azure-storage.ts`](file:///c:/Users/shubh/OneDrive/Desktop/Work/Oven_Xpress/scripts/verify-azure-storage.ts).
+An automated verification test suite is provided at [`scripts/verify-azure-storage.ts`](../scripts/verify-azure-storage.ts).
 
 Run verification:
 ```bash

@@ -147,8 +147,8 @@ Unchanged fields are excluded to maintain clean, focused diffs in the inspector 
 ## 6. Server-Side Branch Isolation & Permissions
 
 ### Permissions:
-- `PERMISSIONS.AUDIT_READ = 'audit.read'`: Required to view `/audit-logs`, retrieve records, and inspect single audit entries. Granted to `OWNER` and `ADMIN`.
-- `PERMISSIONS.AUDIT_EXPORT = 'audit.export'`: Required to download RFC-4180 audit logs CSV files. Granted to `OWNER` and `ADMIN`.
+- `PERMISSIONS.AUDIT_READ = 'audit.read'`: Required to view `/audit-logs`, retrieve records, and inspect single audit entries. Granted to `OWNER` (legacy `ADMIN` was consolidated into `OWNER`).
+- `PERMISSIONS.AUDIT_EXPORT = 'audit.export'`: Required to download RFC-4180 audit logs CSV files. Granted to `OWNER`.
 
 ### Server-Side Branch Isolation Algorithm:
 1. `getAuthorizedBranchScope(user)` resolves whether the user has universal access (`isAllBranches: true`) or is locked to specific branches (`branchIds: [...]`).

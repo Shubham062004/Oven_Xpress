@@ -62,11 +62,16 @@ All major improvements implemented across Phases 1–8 to align Oven Xpress for 
 
 ## Phase 8 — Tests, Build & Deployment Notes
 
-### Automated Verification Commands
-- Unit Tests: `npm test` (`tsx --test tests/*.test.ts`) — covers INR currency formatting, Pickup/Delivery pricing breakdown, Asia/Kolkata IST hours & phone formatting, role/permission guards & HMAC role cookies, and order status transitions.
-- TypeScript Check: `.\node_modules\.bin\tsc.cmd --noEmit`
-- Linter: `npm run lint` (`eslint .`)
-- Production Build: `npm run build` (`prisma generate && next build`)
+### Automated Verification Commands & Verified Results
+- Unit Tests: `npm test` (`tsx --test tests/*.test.ts`) — **11/11 tests passed** across 5 suites (`Currency formatting & normalization (INR)`, `Pricing breakdown calculation (Pickup vs Delivery)`, `IST Operating Hours & Indian Phone Formatting`, `Role Guards, Redirects & Signed Role Cookies`, `Order Lifecycle State Machine Transitions`).
+- TypeScript Check: `.\node_modules\.bin\tsc.cmd --noEmit` — **Passed (0 errors)**.
+- Linter: `npm run lint` (`eslint .`) — **0 errors** (2 pre-existing unused-icon warnings in untouched employee dialogs); updated UI files checked directly with `0 errors, 0 warnings`.
+- Production Build: `npm run build` (`prisma generate && next build`) — **Passed (exit 0, 30 static routes generated + dynamic/API/Proxy routes)**.
+- Live Route Verification (`next start`): HTTP `200` on `/`, `/b/fs-lpu/menu`, `/b/invalid-branch-xyz/menu` (`Branch Not Found` UI), `/cart`, `/checkout`, `/login`, `/staff/login`, `/about`, `/contact`, `/faq`, `/privacy`, `/terms`, `/food-safety`, `/refund-policy`, `/sitemap.xml`, `/robots.txt`; HTTP `307` redirects on unauthenticated `/staff`, `/manager`, `/owner`, `/kitchen`, `/account`; HTTP `401` on unauthenticated `/api/staff/dashboard`, `/api/staff/kitchen/orders`, `/api/manager/orders`, `/api/owner/dashboard`.
+- Headless Lighthouse Results (local `next start` against remote Neon Postgres):
+  - Home (`/`): **Performance 42**, **Accessibility 96**, **Best Practices 100**, **SEO 100** (`aria-prohibited-attr` passed; primary perf bottleneck was ~6.9s cold SSR/Neon DB TTFB under `force-dynamic`, and minor white-on-terracotta micro-badge contrast edge).
+  - Branch Menu (`/b/fs-lpu/menu`): **Performance 53**, **Accessibility 96**, **Best Practices 100**, **SEO 92** (dynamic `loading.tsx` streams metadata inside Next 16 Suspense).
+- Browser UI Subagent Note: `chrome_devtools` MCP browser tools were not declared in this runtime environment, so interactive visual viewport walkthroughs via `chrome_devtools` could not be executed; live Chromium execution was verified via headless Lighthouse CLI and direct HTTP inspection instead.
 
 ### Environment Variables (`.env.example`)
 - Required in production: `DATABASE_URL`, `AUTH_COOKIE_SECRET`, `NEXT_PUBLIC_APP_URL`

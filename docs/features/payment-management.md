@@ -51,8 +51,9 @@ The Payments & Payment Reconciliation module provides an immutable, audit-traile
 4. **Concurrency-Safe Sequence Generation**: Payment numbers (`PAY-YYYY-000001`) and Refund numbers (`REF-YYYY-000001`) are generated server-side using PostgreSQL transaction-level advisory locks (`pg_advisory_xact_lock`), eliminating race conditions under concurrent checkouts.
 5. **Strict Overpayment Rejection**: Every payment transaction re-reads current successful payments inside an atomic `$transaction` to ensure `existingPaid + newAmount <= orderTotal`. Any attempt to overpay is rejected with an operational error.
 6. **Failed Payment Preservation**: When a payment fails (e.g. UPI timeout or card decline), the transaction is preserved in the ledger with status `FAILED` and recorded in audit logs. It contributes ₹0 to the order's net paid total while maintaining full audit visibility.
-7. **Strict Refund Governance**: Refunds can only be issued against `SUCCESS` payments and are capped at `payment.amount - existingRefunds`. Permissions to issue refunds (`payment.refund`) are strictly restricted to `OWNER` and `ADMIN` roles.
-8. **Neutral Daily Reconciliation**: The daily cash reconciliation module computes `Variance = Actual Cash - System Cash`. Differences are presented objectively without automated presumption of theft or error, capturing manager explanations in permanent audit records.
+7. **Strict Refund Governance**: Refunds can only be issued against `SUCCESS` payments and are capped at `payment.amount - existingRefunds`. Permissions to issue refunds (`payment.refund`) are strictly restricted to the `OWNER` role (legacy `ADMIN` role was consolidated into `OWNER`).
+8. **Razorpay Online Checkout & Webhook Verification**: Customer storefront `ONLINE` payments integrate with Razorpay (UPI QR, Cards, Netbanking) using server-side order creation and HMAC SHA-256 webhook signature verification (`/api/webhooks/razorpay` -> `verifyRazorpayWebhookSignature`). Captured webhooks update `Payment.status = 'SUCCESS'`, record coupon usage (`recordCouponUsage`), and emit real-time `publishPaymentUpdated` SSE events idempotently.
+9. **Neutral Daily Reconciliation**: The daily cash reconciliation module computes `Variance = Actual Cash - System Cash`. Differences are presented objectively without automated presumption of theft or error, capturing manager explanations in permanent audit records.
 
 ---
 
@@ -60,16 +61,16 @@ The Payments & Payment Reconciliation module provides an immutable, audit-traile
 
 This module introduces 6 dedicated permissions under the `payment.*` namespace:
 
-| Permission | Code | OWNER | ADMIN | MANAGER | STAFF |
-|------------|------|:-----:|:-----:|:-------:|:-----:|
-| View payments & ledgers | `payment.read` | ✅ | ✅ | ✅ | ✅ |
-| Record new payment | `payment.create` | ✅ | ✅ | ✅ | ✅ |
-| Update payment details/notes | `payment.update` | ✅ | ✅ | ✅ | ❌ |
-| Process payment refund | `payment.refund` | ✅ | ✅ | ❌ | ❌ |
-| Perform daily tender reconciliation | `payment.reconcile` | ✅ | ✅ | ✅* | ❌ |
-| Cancel pending payment attempt | `payment.cancel` | ✅ | ✅ | ✅ | ❌ |
+| Permission | Code | OWNER | MANAGER | STAFF | CUSTOMER |
+|------------|------|:-----:|:-------:|:-----:|:--------:|
+| View payments & ledgers | `payment.read` | ✅ | ✅ | ✅ | Own receipts only |
+| Record new payment | `payment.create` | ✅ | ✅ | ✅ | Checkout payment / Pay at Counter |
+| Update payment details/notes | `payment.update` | ✅ | ✅ | ❌ | ❌ |
+| Process payment refund | `payment.refund` | ✅ | ❌ | ❌ | Pre-prep cancel only |
+| Perform daily tender reconciliation | `payment.reconcile` | ✅ | ✅* | ❌ | ❌ |
+| Cancel pending payment attempt | `payment.cancel` | ✅ | ✅ | ❌ | ❌ |
 
-*\*Branch Scoping Rule*: `MANAGER` and `STAFF` operate strictly within their assigned branch (`employee.branchId`). `OWNER` and `ADMIN` hold cross-branch authority.
+*\*Branch Scoping Rule*: `MANAGER` and `STAFF` operate strictly within their assigned branch (`employee.branchId`). `OWNER` holds cross-branch authority.
 
 ---
 

@@ -26,8 +26,8 @@ Supplier (Master Vendor Catalog) ──► PurchaseOrder (Scoped to Branch)
 
 ### Key Architectural Principles:
 
-1. **Supplier Independence (Master Entity)**: Suppliers are not owned by any single branch. A single vendor (e.g. *Metro Dairy & Cheese*) can supply multiple restaurant locations (Downtown, Bandra West, Andheri Hub) without duplicate records.
-2. **Branch-Scoped Purchase Orders**: Every purchase order is strictly bound to a single receiving `Branch`. Managers are isolated to their assigned branch (`employee.branchId`), while Owners and Admins operate across all branches.
+1. **Supplier Independence (Master Entity)**: Suppliers are not owned by any single branch. A single vendor (e.g. *Metro Dairy & Cheese*) can supply multiple restaurant locations (Food Square LPU `FS-LPU`, BH-1 Campus Hub, Block-32 Kiosk) without duplicate records.
+2. **Branch-Scoped Purchase Orders**: Every purchase order is strictly bound to a single receiving `Branch`. Managers are isolated to their assigned branch (`employee.branchId`), while the `OWNER` operates across all branches.
 3. **Double-Entry Stock Ledger Integration**: The receiving workflow never directly alters arbitrary stock numbers on inventory records. Instead, receiving creates immutable `StockTransaction` entries of type `RECEIPT` with positive quantities, referencing the purchase order and receiving batch ID.
 4. **Strict Non-Overdelivery Invariant**: Received quantities cannot exceed ordered quantities (`receivedQuantity + receivedNow <= orderedQuantity`). If an over-delivery occurs, it is rejected rather than silently creating unbudgeted inventory.
 5. **Idempotent Atomic Transactions**: Receiving stock updates item received counts, records a `PurchaseReceiving` audit batch, upserts branch `InventoryItem` tracking, writes the `StockTransaction` receipt, and updates the purchase order status all within a single database transaction (`prisma.$transaction`).
@@ -39,19 +39,19 @@ Supplier (Master Vendor Catalog) ──► PurchaseOrder (Scoped to Branch)
 
 This module extends the RBAC permission matrix with 9 granular permissions under `supplier.*` and `purchase.*`:
 
-| Permission | Code | OWNER | ADMIN | MANAGER | STAFF |
-|------------|------|:-----:|:-----:|:-------:|:-----:|
-| View suppliers & details | `supplier.read` | ✅ | ✅ | ✅ | ✅ |
-| Create new vendor | `supplier.create` | ✅ | ✅ | ✅ | ❌ |
-| Update vendor details | `supplier.update` | ✅ | ✅ | ✅ | ❌ |
-| Activate / deactivate vendor | `supplier.deactivate` | ✅ | ✅ | ❌ | ❌ |
-| View purchase orders | `purchase.read` | ✅ | ✅ | ✅* | ✅* |
-| Create purchase order | `purchase.create` | ✅ | ✅ | ✅* | ❌ |
-| Update draft purchase order | `purchase.update` | ✅ | ✅ | ✅* | ❌ |
-| Receive stock into inventory | `purchase.receive` | ✅ | ✅ | ✅* | ❌ |
-| Cancel purchase order | `purchase.cancel` | ✅ | ✅ | ✅* | ❌ |
+| Permission | Code | OWNER | MANAGER | STAFF |
+|------------|------|:-----:|:-------:|:-----:|
+| View suppliers & details | `supplier.read` | ✅ | ✅ | ✅ |
+| Create new vendor | `supplier.create` | ✅ | ✅ | ❌ |
+| Update vendor details | `supplier.update` | ✅ | ✅ | ❌ |
+| Activate / deactivate vendor | `supplier.deactivate` | ✅ | ❌ | ❌ |
+| View purchase orders | `purchase.read` | ✅ | ✅* | ✅* |
+| Create purchase order | `purchase.create` | ✅ | ✅* | ❌ |
+| Update draft purchase order | `purchase.update` | ✅ | ✅* | ❌ |
+| Receive stock into inventory | `purchase.receive` | ✅ | ✅* | ❌ |
+| Cancel purchase order | `purchase.cancel` | ✅ | ✅* | ❌ |
 
-*\*Branch Scoping Rule*: `MANAGER` is strictly isolated to their assigned branch (`employee.branchId`). They cannot view, create, receive, or cancel purchase orders for other branches. `OWNER` and `ADMIN` can operate across all branches.
+*\*Branch Scoping Rule*: `MANAGER` is strictly isolated to their assigned branch (`employee.branchId`). They cannot view, create, receive, or cancel purchase orders for other branches. `OWNER` operates across all branches.
 
 ---
 

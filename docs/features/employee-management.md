@@ -2,7 +2,7 @@
 
 ## 1. Overview & Purpose
 
-The **Employee Management** module provides multi-branch restaurant administrators with the tools to onboard, organize, track, and maintain physical restaurant personnel across different branches.
+The **Employee Management** module provides the business owner and branch managers with tools to onboard, organize, track, and maintain physical restaurant personnel across branches.
 
 Staff members in a restaurant include kitchen staff, head chefs, servers, cleaners, cashiers, delivery drivers, and branch managers. 
 
@@ -80,12 +80,12 @@ model Employee {
 
 The module extends the system's role-based access control matrix with four granular permissions:
 
-| Permission Code | Description | OWNER | ADMIN | MANAGER | STAFF |
-|---|---|:---:|:---:|:---:|:---:|
-| `employee.read` | View employee directory and staff profiles | ✅ | ✅ | ✅ | ❌ |
-| `employee.create` | Onboard new staff members | ✅ | ✅ | ✅ | ❌ |
-| `employee.update` | Edit staff personal, job, and compensation details | ✅ | ✅ | ✅ | ❌ |
-| `employee.deactivate` | Activate or deactivate employees | ✅ | ✅ | ❌ | ❌ |
+| Permission Code | Description | OWNER | MANAGER | STAFF |
+|---|---|:---:|:---:|:---:|
+| `employee.read` | View employee directory and staff profiles | ✅ | ✅ | ❌ |
+| `employee.create` | Onboard new staff members | ✅ | ✅ | ❌ |
+| `employee.update` | Edit staff personal, job, and compensation details | ✅ | ✅ | ❌ |
+| `employee.deactivate` | Activate or deactivate employees | ✅ | ❌ | ❌ |
 
 ---
 

@@ -21,7 +21,7 @@ Dynamic Current Stock Calculation:
 ```
 
 ### Key Architectural Principles:
-1. **Branch-Specific Stock**: The same ingredient maintains independent stock levels at each branch (e.g. Tomato Sauce: 18 L at Downtown, 7 L at Bandra, 24 L at Andheri). Stock is never stored as a single global quantity on `Ingredient`.
+1. **Branch-Specific Stock**: The same ingredient maintains independent stock levels at each branch (e.g. Tomato Sauce: 18 L at Food Square LPU `FS-LPU`, 12 L at BH-1 Campus Hub, 15 L at Block-32 Kiosk). Stock is never stored as a single global quantity on `Ingredient`.
 2. **Immutable Stock Ledger**: Stock balances are never directly updated via arbitrary write operations. Instead, all stock changes are recorded as append-only `StockTransaction` rows with positive quantities, where the transaction type determines whether stock is credited or debited.
 3. **Non-Negative Stock Invariant**: Operations that debit stock validate available inventory inside a database transaction, preventing negative stock levels.
 4. **Soft Deactivation**: Deactivating an `InventoryItem` preserves all historical stock transactions and ledger auditability.
@@ -32,18 +32,18 @@ Dynamic Current Stock Calculation:
 
 This module defines 8 granular permissions under the `inventory.*` namespace:
 
-| Permission | Code | OWNER | ADMIN | MANAGER | STAFF |
-|------------|------|:-----:|:-----:|:-------:|:-----:|
-| View inventory & ledger | `inventory.read` | ✅ | ✅ | ✅ | ✅ |
-| Configure item / opening stock | `inventory.create` | ✅ | ✅ | ❌ | ❌ |
-| Update thresholds & settings | `inventory.update` | ✅ | ✅ | ✅* | ❌ |
-| Manual count adjustment | `inventory.adjust` | ✅ | ✅ | ✅* | ❌ |
-| Inter-branch transfer | `inventory.transfer` | ✅ | ✅ | ✅* | ❌ |
-| Log damage & wastage | `inventory.wastage` | ✅ | ✅ | ✅* | ❌ |
-| Physical count reconciliation | `inventory.reconcile` | ✅ | ✅ | ✅* | ❌ |
-| Toggle active/inactive status | `inventory.deactivate` | ✅ | ✅ | ❌ | ❌ |
+| Permission | Code | OWNER | MANAGER | STAFF |
+|------------|------|:-----:|:-------:|:-----:|
+| View inventory & ledger | `inventory.read` | ✅ | ✅ | ✅ |
+| Configure item / opening stock | `inventory.create` | ✅ | ❌ | ❌ |
+| Update thresholds & settings | `inventory.update` | ✅ | ✅* | ❌ |
+| Manual count adjustment | `inventory.adjust` | ✅ | ✅* | ❌ |
+| Inter-branch transfer | `inventory.transfer` | ✅ | ✅* | ❌ |
+| Log damage & wastage | `inventory.wastage` | ✅ | ✅* | ❌ |
+| Physical count reconciliation | `inventory.reconcile` | ✅ | ✅* | ❌ |
+| Toggle active/inactive status | `inventory.deactivate` | ✅ | ❌ | ❌ |
 
-*\*Branch Scoping Rule*: `MANAGER` is strictly isolated to their assigned branch (`employee.branchId`). They cannot view or manipulate stock, transfers, adjustments, or wastage for other branches. `OWNER` and `ADMIN` can operate across all branches.
+*\*Branch Scoping Rule*: `MANAGER` is strictly isolated to their assigned branch (`employee.branchId`). They cannot view or manipulate stock, transfers, adjustments, or wastage for other branches. `OWNER` can operate across all branches.
 
 ---
 

@@ -22,8 +22,8 @@
 
 | Role | User Persona | Scoped Access Verified |
 |---|---|---|
-| **OWNER** | Vikram Malhotra (Franchise Owner) | Unrestricted multi-branch executive dashboard, all 14 reports, audit trails, expense/bonus approvals, global & branch settings |
-| **ADMIN** | Ananya Sharma (Operations Director) | Complete system administration, store management, inventory audits, and RBAC assignments |
+| **OWNER** | Vikram Malhotra (Franchise Owner) | Unrestricted multi-branch executive dashboard, all 14 reports, coupons, bug reports, audit trails, expense/bonus approvals, global & branch settings |
+| **CUSTOMER** | LPU Campus Student / Guest | Public storefront ordering (`/b/fs-lpu/menu`), INR cart breakdown, Razorpay/Counter checkout, live SSE tracker |
 | **MANAGER** | Rajesh Verma (Branch Manager - Koramangala) | Scoped strictly to Branch A; employee management, branch inventory, PO receiving, branch orders, expenses, branch reports |
 | **STAFF** | Ramesh Rao (Kitchen Chef / Cashier) | Operational views only; KDS order display, POS order entry, split tender collection, clock-in/out attendance |
 

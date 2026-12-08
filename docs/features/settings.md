@@ -4,7 +4,7 @@
 
 The **Settings & System Configuration** module (`/settings`) provides a centralized, typed, audit-backed configuration system for the Oven Xpress multi-branch restaurant management system.
 
-The system allows authorized administrators and branch managers to configure business parameters, operational behavior, ordering policies, and alert thresholds **without changing source code**, while maintaining strict boundary integrity:
+The system allows the business owner and branch managers to configure business parameters, operational behavior, ordering policies, and alert thresholds **without changing source code**, while maintaining strict boundary integrity:
 
 1. **Structured & Typed Configuration Model:** Generic, unstructured key-value dumps are strictly prohibited. Every supported setting is predefined in `SETTING_DEFINITIONS` with explicit data types, permitted scopes, validation constraints, and safe defaults. Clients cannot invent setting keys.
 2. **Hierarchical 3-Tier Resolution Engine:**
@@ -22,7 +22,7 @@ The system allows authorized administrators and branch managers to configure bus
 5. **Server-Side Authorization & Branch Isolation:**
    - Viewing settings requires `settings.read`.
    - Updating settings requires `settings.update`.
-   - Global settings can only be modified by universal administrators (`OWNER`, `ADMIN`).
+   - Global settings can only be modified by the universal owner role (`OWNER`; legacy `ADMIN` role was consolidated into `OWNER`).
    - Branch settings can be modified by branch managers only for their assigned branch. Non-permitted staff are blocked at the server boundary.
 
 ---
@@ -180,7 +180,7 @@ Shift grace periods and half-day working rules.
 The settings screen features a responsive, high-density layout:
 
 - **Top Context Bar:**
-  - **Branch Scope Selector:** Allows universal administrators to switch between Global configuration and specific branch scopes. Branch managers are automatically locked to their assigned branch.
+  - **Branch Scope Selector:** Allows the `OWNER` role to switch between Global configuration and specific branch scopes (e.g. `FS-LPU` Food Square, LPU). Branch managers are automatically locked to their assigned branch.
   - **Audit Trail Shortcut:** Direct link to `/audit-logs?entityType=SYSTEM_SETTING`.
   - **Scope Indicator Banner:** Clarifies whether changes affect the entire organization or override values for the selected branch.
 - **Left Navigation Pane:**
@@ -200,11 +200,11 @@ The settings screen features a responsive, high-density layout:
 ## 5. Security & Access Control
 
 - **Authentication & RBAC:**
-  - `SETTINGS_READ`: Required to view the `/settings` page and execute `getSettingsAction`. Granted to `OWNER`, `ADMIN`, and `MANAGER`.
-  - `SETTINGS_UPDATE`: Required to mutate or reset settings. Granted to `OWNER`, `ADMIN`, and `MANAGER` (manager mutations are scoped to their assigned branch).
+  - `SETTINGS_READ`: Required to view the `/settings` page and execute `getSettingsAction`. Granted to `OWNER` and `MANAGER`.
+  - `SETTINGS_UPDATE`: Required to mutate or reset settings. Granted to `OWNER` and `MANAGER` (manager mutations are scoped to their assigned branch).
   - Staff members have neither permission and are blocked at the server boundary with a 403 Access Denied redirect.
 - **Scope Authorization:**
-  - Global settings mutations (`scope: 'GLOBAL'`) strictly require universal administrative privileges (`isAllBranches: true`). Branch managers cannot modify or reset global settings.
+  - Global settings mutations (`scope: 'GLOBAL'`) strictly require `OWNER` global privileges (`isAllBranches: true`). Branch managers cannot modify or reset global settings.
   - Branch settings mutations (`scope: 'BRANCH'`) verify that the target `branchId` is within the actor's authorized branch scope.
 - **Tamper Resistance:**
   - Setting keys must exist in `SETTING_DEFINITIONS`.
@@ -239,3 +239,21 @@ The module is verified via `scripts/verify-settings.ts` (26 automated test asser
 6. **Scope Integrity:** Rejection of branch overrides on global-only settings.
 7. **User Preferences:** Personal preference persistence and retrieval verified.
 8. **Catalog Completeness:** 100% of defined settings resolve valid effective values.
+
+
+---
+
+## 6. Customer Storefront & Checkout Pricing Settings (Phases 1–6)
+
+Six global/branch-overridable configuration keys under `ORDERS` govern customer cart calculations, whole-rupee INR checkout breakdown, and tender availability (configurable via `/owner` -> **Settings** or `/manager` -> **Settings**):
+
+| Setting Key | Data Type | Default | Scope | Description |
+|---|---|---|---|---|
+| `ORDER_TAX_PERCENT` | `NUMBER` | `5` | `GLOBAL`, `BRANCH` | Default GST rate applied to storefront orders (configurable 0%–28%) |
+| `ORDER_PACKAGING_CHARGE` | `NUMBER` | `15` | `GLOBAL`, `BRANCH` | Flat packaging charge in INR (₹) per customer order (`0–200`) |
+| `ORDER_DELIVERY_FEE` | `NUMBER` | `30` | `GLOBAL`, `BRANCH` | Base campus delivery fee in INR (₹) when delivery is selected (`0–500`) |
+| `ORDER_FREE_DELIVERY_THRESHOLD` | `NUMBER` | `499` | `GLOBAL`, `BRANCH` | Order subtotal in INR (₹) at or above which delivery fee becomes ₹0 (`0–10000`) |
+| `ORDER_MIN_VALUE` | `NUMBER` | `99` | `GLOBAL`, `BRANCH` | Minimum cart subtotal in INR (₹) required to place a customer order (`0–5000`) |
+| `ORDER_ALLOW_PAY_AT_COUNTER` | `BOOLEAN` | `true` | `GLOBAL`, `BRANCH` | Allows customers to submit orders using Pay at Counter / Cash in addition to Razorpay online checkout |
+
+Note: At **Food Square, LPU (`fs-lpu`)**, branch-level fulfillment fields (`deliveryEnabled`, `pickupEnabled`, `deliveryFee`, `freeDeliveryAbove`, `minOrderValue`, `serviceArea`, `estimatedPickupMinutes`, `estimatedDeliveryMinutes`) also sync cleanly with storefront checkout via `/api/storefront/config`.

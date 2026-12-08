@@ -14,7 +14,7 @@ Per project governance guidelines:
 | CR ID | Title | Priority | Target Release | Status |
 |---|---|---|---|---|
 | **CR-01** | Third-Party Courier & Aggregator Dispatch API Integration | Medium | v2.1.0 | Under Evaluation |
-| **CR-02** | Automated Customer Loyalty Milestones & SMS Incentives | Medium | v2.1.0 | Scope Approved |
+| **CR-02** | Automated Customer Loyalty Milestones & SMS Incentives | Medium | v2.1.0 | Coupons & Loyalty Shipped; SMS Deferred |
 | **CR-03** | Scheduled Nightly PDF Executive Summary via WhatsApp/Email | High | v2.0.1 | Architecture Planned |
 
 ---

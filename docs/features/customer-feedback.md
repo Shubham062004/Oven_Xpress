@@ -73,19 +73,19 @@ The Customer Management, Reviews & Operational Feedback module delivers a compre
 
 This module introduces 11 granular permissions integrated into the existing Oven Xpress RBAC matrix:
 
-| Permission | Code | OWNER | ADMIN | MANAGER | STAFF |
-|------------|------|:-----:|:-----:|:-------:|:-----:|
-| View customer profiles & history | `customer.read` | ✅ | ✅ | ✅ (Branch) | ✅ (Branch) |
-| Register customer profile | `customer.create` | ✅ | ✅ | ✅ (Branch) | ✅ (Branch) |
-| Update customer profile | `customer.update` | ✅ | ✅ | ✅ (Branch) | ❌ |
-| Deactivate customer profile | `customer.deactivate` | ✅ | ✅ | ❌ | ❌ |
-| View reviews & feedback dashboards | `review.read` | ✅ | ✅ | ✅ (Branch) | ✅ (Branch) |
-| Moderate review status (publish/hide) | `review.moderate` | ✅ | ✅ | ✅ (Branch) | ❌ |
-| View operational complaint tickets | `issue.read` | ✅ | ✅ | ✅ (Branch) | ✅ (Branch) |
-| Log customer complaint/issue | `issue.create` | ✅ | ✅ | ✅ (Branch) | ✅ (Branch) |
-| Update issue details/priority | `issue.update` | ✅ | ✅ | ✅ (Branch) | ❌ |
-| Assign issue to branch staff | `issue.assign` | ✅ | ✅ | ✅ (Branch) | ❌ |
-| Resolve issue (mandatory note) | `issue.resolve` | ✅ | ✅ | ✅ (Branch) | ❌ |
+| Permission | Code | OWNER | MANAGER | STAFF | CUSTOMER |
+|------------|------|:-----:|:-------:|:-----:|:--------:|
+| View customer profiles & history | `customer.read` | ✅ | ✅ (Branch) | ✅ (Branch) | Own profile (`/account`) |
+| Register customer profile | `customer.create` | ✅ | ✅ (Branch) | ✅ (Branch) | Self-registration / Guest checkout |
+| Update customer profile | `customer.update` | ✅ | ✅ (Branch) | ❌ | Own profile (`/account/profile`) |
+| Deactivate customer profile | `customer.deactivate` | ✅ | ❌ | ❌ | ❌ |
+| View reviews & feedback dashboards | `review.read` | ✅ | ✅ (Branch) | ✅ (Branch) | Public published reviews |
+| Moderate review status (publish/hide) | `review.moderate` | ✅ | ✅ (Branch) | ❌ | ❌ |
+| View operational complaint tickets | `issue.read` | ✅ | ✅ (Branch) | ✅ (Branch) | ❌ |
+| Log customer complaint/issue | `issue.create` | ✅ | ✅ (Branch) | ✅ (Branch) | Storefront bug/issue feedback |
+| Update issue details/priority | `issue.update` | ✅ | ✅ (Branch) | ❌ | ❌ |
+| Assign issue to branch staff | `issue.assign` | ✅ | ✅ (Branch) | ❌ | ❌ |
+| Resolve issue (mandatory note) | `issue.resolve` | ✅ | ✅ (Branch) | ❌ | ❌ |
 
 ---
 

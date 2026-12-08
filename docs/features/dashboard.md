@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-The Executive Dashboard provides restaurant owners, administrators, and general managers with a centralized, real-time command center for observing and analyzing the operational state of the Oven Xpress multi-branch restaurant business.
+The Executive Dashboard provides restaurant owners and general managers with a centralized, real-time command center for observing and analyzing the operational state of the Oven Xpress multi-branch restaurant business (with role-isolated views at `/owner`, `/manager`, and `/staff`, plus `/dashboard` parity).
 
 From a single interface, decision-makers can answer critical operational questions without manually navigating into individual sub-modules:
 - **Sales & Volume**: How much revenue did the business generate, and how many orders were fulfilled?
@@ -27,10 +27,10 @@ The dashboard is mounted at the root dashboard route with full `/dashboard` pari
 
 | Role | Accessible Scope | Financial KPIs & Reports | Branch Filter |
 | :--- | :--- | :--- | :--- |
-| **OWNER** | Cross-Branch Rollup (All Branches) | Full Access (Sales, Expenses, Salary, P&L) | Can switch between All Branches and any individual branch |
-| **ADMIN** | Cross-Branch Rollup (All Branches) | Full Access (Sales, Expenses, Salary, P&L) | Can switch between All Branches and any individual branch |
-| **MANAGER** | Assigned Branch Only (`employee.branchId`) | Full Access for assigned branch | Locked to their single branch; cross-branch tampering rejected server-side |
-| **STAFF** | Assigned Branch Only (`employee.branchId`) | **Masked / Restricted** (Financial cards hidden/labeled Restricted) | Locked to their assigned branch; operational metrics only |
+| **OWNER** | Cross-Branch Rollup (All Branches) | Full Access (Sales, Expenses, Salary, P&L, `OwnerAnalyticsCharts`) | Can switch between All Branches and any individual branch (`/owner`) |
+| **MANAGER** | Assigned Branch Only (`employee.branchId`) | Full Access for assigned branch | Locked to their single branch; cross-branch tampering rejected server-side (`/manager`) |
+| **STAFF** | Assigned Branch Only (`employee.branchId`) | **Masked / Restricted** (Financial cards hidden/labeled Restricted) | Locked to their assigned branch; operational metrics only (`/staff`) |
+| **CUSTOMER** | Own Customer Account (`/account`) | Not Applicable | Blocked from internal dashboards via `src/proxy.ts` |
 
 ---
 
@@ -85,12 +85,12 @@ All financial KPI calculations strictly follow the Step 14 reporting formulas de
 
 ## 5. Dashboard Sections
 
-### 1. Sales & Order Velocity Trend
-- Visualizes revenue and order volume concurrently via Recharts.
+### 1. Sales & Top-Products Analytics Charts (`OwnerAnalyticsCharts` & Report Charts)
+- Renders responsive Recharts visualizations via `OwnerAnalyticsCharts` (`src/components/dashboard/owner-analytics-charts.tsx`) and trend charts formatted in whole-rupee INR (`formatCurrency()`).
 - Uses dynamic grouping:
   - **Hourly (8 AM - 11 PM)** for 1-day ranges (Today, Yesterday).
   - **Daily** for multi-day periods.
-- Dual-axis display: Net Sales area gradient on the primary axis, Order Count bars on the secondary axis.
+- Displays Sales Trend and Top 6 Best-Selling Products charts alongside live SSE dashboard updates.
 - Uses hydration-safe `useSyncExternalStore` mounting to prevent SSR mismatches.
 
 ### 2. Live Activity Stream

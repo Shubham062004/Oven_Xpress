@@ -148,7 +148,7 @@ Reusable prompt templates for development tasks. Copy and adapt as needed.
 - Module: [e.g., Inventory / Branch Management]
 - Target Route / Action: [e.g., /branches, createBranchAction]
 - Required Permission(s): [e.g., branches.read, branches.create]
-- Permitted Roles: [e.g., OWNER, ADMIN]
+- Permitted Roles: [e.g., OWNER, MANAGER]
 
 ## Requirements
 - Enforce server guard: `requirePermission('[permission.code]')` at Server Component / Server Action boundary
@@ -188,7 +188,7 @@ Reusable prompt templates for development tasks. Copy and adapt as needed.
 - [entity].create — Create new records
 - [entity].update — Edit existing records
 - [entity].deactivate — Toggle status (if applicable)
-- Assign to roles: OWNER (all), ADMIN (read/create/update), MANAGER (read), STAFF (read)
+- Assign to roles: OWNER (all), MANAGER (branch-scoped read/create/update), STAFF (read)
 - Add to seed.ts, definitions.ts, navigation.ts
 
 ## Validation (Zod schemas in src/lib/validations/[entity].ts)
@@ -272,7 +272,7 @@ All actions return ActionResult<T>. Re-throw Next.js redirect errors.
 ## RBAC & Security
 - Permissions: attendance.read, attendance.create, attendance.update, shift.read, shift.create, shift.update, shift.deactivate
 - Strict exclusion: NO attendance.delete (attendance is historical business data)
-- Server-side branch scoping: OWNER/ADMIN have global access; MANAGER is strictly scoped to assigned branch
+- Server-side branch scoping: OWNER has global access; MANAGER is strictly scoped to assigned branch
 - Cross-entity validation: employee.branchId === branchId && shift.branchId === branchId
 - STAFF cannot view or modify other staff attendance
 ```
@@ -299,7 +299,7 @@ All actions return ActionResult<T>. Re-throw Next.js redirect errors.
 
 ## RBAC & Security
 - Permissions: inventory.read, inventory.create, inventory.update, inventory.adjust, inventory.transfer, inventory.wastage, inventory.reconcile, inventory.deactivate
-- Server-side branch scoping: MANAGER restricted to assigned branch (employee.branchId); OWNER/ADMIN global
+- Server-side branch scoping: MANAGER restricted to assigned branch (employee.branchId); OWNER global
 - Flow: Authentication → Permission → Branch Scoping → Input Validation → Transaction → Database
 ```
 
@@ -330,7 +330,7 @@ All actions return ActionResult<T>. Re-throw Next.js redirect errors.
 
 ## RBAC & Security
 - Permissions: supplier.read, supplier.create, supplier.update, supplier.deactivate, purchase.read, purchase.create, purchase.update, purchase.receive, purchase.cancel
-- Branch Scoping: OWNER/ADMIN have global view; MANAGER is strictly restricted to assigned branch (employee.branchId)
+- Branch Scoping: OWNER has global view; MANAGER is strictly restricted to assigned branch (employee.branchId)
 - Server-side validation: Never trust client-sent subtotals, unit prices, or branch IDs
 ```
 
@@ -358,7 +358,7 @@ All actions return ActionResult<T>. Re-throw Next.js redirect errors.
 
 ## RBAC & Security
 - Permissions: kitchen.read, kitchen.start, kitchen.ready, kitchen.complete
-- Branch Scoping: STAFF and MANAGER restricted strictly to assigned branch (employee.branchId); OWNER/ADMIN multi-branch
+- Branch Scoping: STAFF and MANAGER restricted strictly to assigned branch (employee.branchId); OWNER multi-branch
 - Defense-in-depth: Server actions validate branch access and status transitions server-side
 ```
 
@@ -385,7 +385,7 @@ All actions return ActionResult<T>. Re-throw Next.js redirect errors.
 
 ## RBAC & Security
 - Permissions: salary.read, salary.create, salary.update, salary.approve, salary.cancel, bonus.read, bonus.create, bonus.update, bonus.approve, bonus.cancel, increment.read, increment.create, increment.update
-- Branch Tenancy: Managers operate strictly within employee.branchId; Owners & Admins retain cross-branch management
+- Branch Tenancy: Managers operate strictly within employee.branchId; Owner retains cross-branch management
 - Privacy: Compensation ledgers and revision history are restricted from operational staff
 ```
 
@@ -413,7 +413,7 @@ All actions return ActionResult<T>. Re-throw Next.js redirect errors.
 - Exclusions: Cancelled orders, in-flight orders, and failed payment attempts are excluded from revenue
 - Historical Pricing: Product sales aggregate OrderItem.unitPrice, preserving pricing integrity across menu changes
 - Safe Division: All ratios (AOV, percentages) return 0 when denominator is zero, eliminating NaN/Infinity errors
-- Multi-Branch Tenancy: OWNER/ADMIN view cross-branch rollups or filter dynamically; MANAGER/STAFF are scoped at query level to their assigned branch
+- Multi-Branch Tenancy: OWNER views cross-branch rollups or filters dynamically; MANAGER/STAFF are scoped at query level to their assigned branch
 
 ## RBAC & Security
 - Permissions: report.sales.read, report.sales.export, report.finance.read, report.finance.export, report.branch.read, report.product.read
@@ -462,8 +462,8 @@ All actions return ActionResult<T>. Re-throw Next.js redirect errors.
 - Real-time Alert Evaluator: Scans inventory thresholds, approval queues, payment failures, and reconciliation records idempotently.
 
 ## RBAC & Security
-- Permissions: notification.read, notification.dismiss (assigned to OWNER, ADMIN, MANAGER, STAFF).
-- Scoping: OWNER/ADMIN receive cross-branch operational alerts; MANAGER/STAFF are strictly isolated to their active assigned branch.
+- Permissions: notification.read, notification.dismiss (assigned to OWNER, MANAGER, STAFF; plus customer ORDER_READY alerts).
+- Scoping: OWNER receives cross-branch operational alerts; MANAGER/STAFF are strictly isolated to their active assigned branch.
 - Sensitive Data Isolation: Salary, bonus, and expense approval alerts are never routed to users lacking the required approval permission.
 ```
 
@@ -473,19 +473,19 @@ All actions return ActionResult<T>. Re-throw Next.js redirect errors.
 # Feature: Role-Based Routing, Dashboards & Scoped APIs
 
 ## Architecture
-- Page Namespaces: /owner, /admin, /manager, /staff
+- Page Namespaces: /owner, /manager, /staff, and customer storefront /b/[branchSlug]/menu + /account
 - Landing Dashboards: Distinct, tailored dashboard per role
-  - /owner: Multi-branch executive KPIs, revenue, P&L, branch performance, system health
-  - /admin: Administrative control, system users, audit logs, configuration
+  - /owner: Multi-branch executive KPIs, revenue, P&L, branch performance, system health, users, coupons, bug reports, audit logs, settings
   - /manager: Single-branch operational metrics, live shift orders, branch attendance, stock alerts, KDS queue
   - /staff: Shift terminal, quick actions (New POS Order, KDS, Shift Clock, Menu, Petty Cash), live shift orders
-- API Namespaces: /api/owner/*, /api/admin/*, /api/manager/*, /api/staff/*
-- Route Rewriting: Middleware intercepts /:role/:subpath and transparently rewrites to internal route /:subpath while preserving browser URL
+  - /account: Customer storefront orders, wishlist, addresses, loyalty points, profile
+- API Namespaces: /api/owner/*, /api/manager/*, /api/staff/*
+- Route Rewriting: Next.js proxy (`src/proxy.ts`) intercepts /:role/:subpath using HMAC-signed `ox_user_role` cookies and transparently rewrites to internal route /:subpath while preserving browser URL (legacy `/admin/*` maps to `/owner/*`)
 - Role Isolation: Cross-role intrusions redirected to user's dedicated dashboard; unauthorized subpaths blocked
 
 ## Security Rules
 1. Server-authoritative role resolution from database session; never trust client headers or storage
-2. Multi-tier validation: Edge middleware gate -> Route Handler role check -> Domain service permission + branch scope
+2. Multi-tier validation: `src/proxy.ts` gate -> Route Handler role check -> Domain service permission + branch scope
 3. Zero permission or schema modifications; reuse existing RBAC models and centralized guards
 ```
 

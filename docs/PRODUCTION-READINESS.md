@@ -4,7 +4,7 @@
 
 Oven Xpress is an enterprise multi-branch restaurant management system engineered with Next.js 16 (Turbopack, App Router, React 19), Prisma ORM 6, and PostgreSQL.
 
-This document confirms the system's operational readiness following **Step 21 — Production Hardening & Final System Verification**. It details the audit results across all 27 core modules, the role-based permission matrix, branch isolation mechanisms, performance optimizations, deployment specifications, database requirements, disaster recovery assumptions, and operational limitations.
+This document confirms the system's operational readiness across the customer storefront, campus ordering workflows, and multi-branch internal portals. It details audited capabilities across core modules, the 4-role RBAC permission matrix, branch isolation mechanisms, performance optimizations, deployment specifications, database requirements, disaster recovery assumptions, and operational limitations.
 
 ---
 
@@ -14,7 +14,8 @@ Every module has been inspected and hardened across UI, server actions, database
 
 1. **Authentication & Session Management**: Secure cookie-based HTTP-only session management, Bcrypt password hashing (12 salt rounds), automatic session expiration checks, constant-time validation, sensitive credential redaction from all client responses.
 2. **Role-Based Access Control (RBAC)**: 140+ granular permissions, server-side `hasPermission` and `hasAnyPermission` guards protecting all API routes and server actions. UI controls conditionally rendered; backend actions strictly verified.
-3. **Branch Authorization & Scoping**: Centralized `getAuthorizedBranchScope()` resolver ensuring automatic scoping for branch managers/staff, preventing cross-branch data access. Universal multi-branch rollup strictly restricted to OWNER and ADMIN.
+3. **Branch Authorization & Scoping**: Centralized `getAuthorizedBranchScope()` resolver ensuring automatic scoping for branch managers/staff, preventing cross-branch data access. Universal multi-branch rollup strictly restricted to `OWNER`.
+   - Note: Also enforces strict 4-role segmentation (`OWNER`, `MANAGER`, `STAFF`, `CUSTOMER`) across `src/proxy.ts` and API handlers; public storefront checkout, coupons, bug reports, Razorpay webhook verification, and SSE streams run with explicit server-side authorization checks.
 4. **User & Identity Management**: Non-destructive deactivation, duplicate email prevention, role assignment validation, staff-to-branch allocation integrity.
 5. **Branches & Store Infrastructure**: Multi-branch tenancy, postal code/tax rate/operating hours management, branch-specific status toggling.
 6. **Employees & Staffing**: Role assignment, hourly/fixed salary structures, branch affiliation validation, employee profile management.
@@ -47,9 +48,9 @@ Every module has been inspected and hardened across UI, server actions, database
 | Role | User Management | Branch Config | POS & Orders | Inventory & Recipes | Expenses & Salary | Reports & Analytics | Audit Logs | Settings |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **OWNER** | Full (Read, Create, Update, Deactivate) | Full (Universal across all branches) | Full | Full | Full (Approve, Pay, Cancel) | Full (Universal Rollups & Exports) | Full (Read & Export) | Full (Global & Branch Override) |
-| **ADMIN** | Full (Read, Create, Update, Deactivate) | Full (Universal across all branches) | Full | Full | Full (Approve, Pay, Cancel) | Full (Universal Rollups & Exports) | Full (Read & Export) | Full (Global & Branch Override) |
-| **MANAGER** | Read staff within assigned branch | Read assigned branch only | Full within assigned branch | Full within assigned branch | Submit & Review; cannot approve self | Read & Export assigned branch only | Denied | Branch Override only (Scoped) |
-| **STAFF** | Denied | Denied | Create/Update Orders (POS/KDS) | Read assigned branch only | Denied | Denied (Operational counts only) | Denied | Denied |
+| **MANAGER** | Read staff within assigned branch | Read/manage assigned branch delivery/hours | Full within assigned branch | Full within assigned branch (incl. menu items & coupons) | Submit & Review; cannot approve self | Read & Export assigned branch only | Denied | Branch Override only (Scoped) |
+| **STAFF** | Denied | Denied | Create/Update Orders (POS/KDS & 86 Stock Toggle) | Read assigned branch only | Denied | Denied (Operational counts only) | Denied | Denied |
+| **CUSTOMER** | Own `/account/profile` only | Public branch info only | Place storefront orders, pre-prep cancel, view `/account/orders` | Public menu view & `/account/wishlist` | Denied | Denied | Denied | Denied |
 
 ---
 
@@ -57,7 +58,7 @@ Every module has been inspected and hardened across UI, server actions, database
 
 Branch isolation is enforced server-side through `getAuthorizedBranchScope()` and verified across all mutations and queries:
 
-- **Query Isolation**: Non-owner/non-admin users have their `branchId` automatically set to their active branch assignment. Incoming URL parameters or form payloads attempting to request another branch's data are ignored or rejected.
+- **Query Isolation**: Non-owner internal users (`MANAGER`, `STAFF`) have their `branchId` automatically set to their active branch assignment, and `CUSTOMER` queries are restricted to their own `customerId` / `userId`. Incoming URL parameters or form payloads attempting to request another branch's or user's data are ignored or rejected.
 - **Entity Relationship Validation**: Any mutation linking entities (e.g., assigning an Order to a Table, assigning an Employee to an Attendance record, receiving a Purchase Order) verifies that all participating entities belong to the authorized branch before committing.
 - **IDOR Protection**: Direct object access by ID (e.g., `/orders/[id]`, `/purchases/[id]`, `/employees/[id]`) evaluates the entity's owner branch against the authenticated user's authorized branch scope. If the entity belongs to another branch, access is denied with a safe error message.
 
@@ -88,9 +89,11 @@ Query performance has been optimized with focused compound and foreign-key index
 | Variable | Description | Production Requirement |
 | :--- | :--- | :--- |
 | `DATABASE_URL` | PostgreSQL connection string | Deployed managed database URL with SSL enabled (`sslmode=require`) |
-| `AUTH_SECRET` | Secret key for session encryption & JWT signing | Minimum 32-character high-entropy cryptographic string |
-| `NODE_ENV` | Runtime environment | Set to `production` |
-| `NEXT_PUBLIC_APP_URL` | Public application URL | FQDN of the production application (e.g., `https://pos.ovenxpress.com`) |
+| `AUTH_SECRET` | Secret key for session encryption & token signing | Minimum 32-character high-entropy cryptographic string |
+| `AUTH_COOKIE_SECRET` | Secret key for HMAC-signed `ox_user_role` proxy cookies | Minimum 32-character cryptographic secret used in `src/proxy.ts` |
+| `NODE_ENV` | Runtime environment | Set to `production` (disables `SEED_*` development scripts) |
+| `NEXT_PUBLIC_APP_URL` | Public application URL | FQDN of the production deployment (e.g., `https://ovenxpress.vercel.app`) |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` / `RAZORPAY_WEBHOOK_SECRET` | Online payment gateway credentials | Live Razorpay key pair and webhook HMAC secret (optional Pay-at-Counter fallback works without keys) |
 
 > [!CAUTION]
 > Never commit `.env` or `.env.local` files into source control. All production values must be provisioned through secure platform environment secret managers (e.g., AWS Secrets Manager, Vercel Environment Variables, Doppler).
@@ -138,6 +141,6 @@ Before opening the system to live production traffic, perform these verification
 - [x] All 57 report and export tests pass (`scripts/verify-reports.ts`).
 - [x] All 8 dashboard rollup tests pass (`scripts/verify-dashboard.ts`).
 - [x] All 10 notification evaluation tests pass (`scripts/verify-notifications.ts`).
-- [x] 0 ESLint errors or warnings (`npm run lint`).
-- [x] 0 TypeScript compiler errors (`npx tsc --noEmit`).
-- [x] Production build succeeds across all 52 routes (`npm run build`).
+- [x] Unit test suite passes (`npm test` — 11/11 tests).
+- [x] 0 TypeScript compiler errors (`npm exec tsc -- --noEmit`).
+- [x] Production build succeeds across all 93 page routes and 24 API routes (`npm run build`).

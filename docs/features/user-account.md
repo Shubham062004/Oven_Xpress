@@ -2,7 +2,7 @@
 
 ## 1. Overview & Architecture
 
-The **User Account & Profile Experience** provides a secure, self-service account management hub for authenticated users across all organizational roles (Owner, Admin, Manager, Staff). It extends the existing multi-branch RBAC architecture without modifying core authentication primitives, providing a seamless user-facing account management layer.
+The **User Account & Profile Experience** provides a secure, self-service account management hub for authenticated users across internal portal roles (`OWNER`, `MANAGER`, `STAFF`), complemented by customer self-service at `/account/profile`. It extends the existing multi-branch RBAC architecture without modifying core authentication primitives, providing a seamless user-facing account management layer.
 
 ### Core Architecture Principles:
 1. **Zero Trust / Strict Server-Side Authority**:
@@ -23,7 +23,7 @@ The **User Account & Profile Experience** provides a secure, self-service accoun
 
 ### Header Account Menu (`src/components/layout/header.tsx`)
 The application header features a contextual account menu:
-- **Trigger**: Displays user avatar (with fallback to calculated 2-letter initials), full name, user role badge (`OWNER`, `ADMIN`, `MANAGER`, `STAFF`), and operational branch context.
+- **Trigger**: Displays user avatar (with fallback to calculated 2-letter initials), full name, user role badge (`OWNER`, `MANAGER`, `STAFF`, or `CUSTOMER` on storefront), and operational branch context.
 - **Dropdown Options**:
   - **Profile** (`/profile`): Complete profile overview and personal identity details.
   - **Account Settings** (`/profile?tab=account`): Quick link to account metadata and profile settings.
@@ -43,7 +43,7 @@ The Profile page provides 4 dedicated tabs:
 
 ### A. Profile Overview
 - **Personal Information**: First name, last name, email (read-only with security notice), contact phone number.
-- **Employment Context**: If linked to an Employee record, displays Employee Code (`EMP-XXXXX`), Designation, Assigned Branch, and Joining Date. For Corporate Administrators (Owner/Admin without employee link), indicates Universal Multi-Branch Authority.
+- **Employment Context**: If linked to an Employee record, displays Employee Code (`EMP-XXXXX`), Designation, Assigned Branch, and Joining Date. For the business `OWNER` (without employee link), indicates Universal Multi-Branch Authority.
 - **Account Identity & Status**: Account created date, last updated timestamp, password last changed date, and active session count.
 
 ### B. Edit Profile (`updateProfileAction`)
@@ -70,7 +70,8 @@ The Profile page provides 4 dedicated tabs:
   - New password must differ from current password.
   - Confirmation password must match exactly.
 - **Cryptographic Security**: Hashed using `bcryptjs` with 12 salt rounds.
-- **Session Revocation**: Automatically terminates all other active sessions across devices while preserving the current session.
+- **Mandatory First-Login Owner Rotation (`mustChangePassword`)**: If the Owner account is flagged `mustChangePassword=true` after initial provisioning, login redirects to `/profile/password` until the password is changed.
+- **Session Revocation**: Automatically terminates all other active sessions across devices while preserving the current session, and clears `mustChangePassword` upon completion.
 - **Audit Logging**: Emits `PASSWORD_CHANGED` with `revokedOtherSessions` count. Plaintext passwords or hashes are never logged.
 
 ### D. Active Sessions & Device Management (`revokeOtherSessionsAction`)
@@ -94,10 +95,10 @@ The Profile page provides 4 dedicated tabs:
 Logout is enforced strictly server-side:
 1. Validates current session token from the secure HTTP-only `ox_session` cookie.
 2. Inactivates/deletes the session record in PostgreSQL (`prisma.session.deleteMany`).
-3. Deletes the `ox_session` cookie in the client response.
+3. Deletes the `ox_session` and `ox_user_role` cookies in the client response.
 4. Records structured audit event `AUTH_LOGOUT`.
-5. Redirects to `/login`.
-6. Subsequent navigation or page refresh will fail middleware session checks and force redirect to `/login`.
+5. Redirects internal roles to `/staff/login` and customers to `/login` (with `/` public storefront accessible).
+6. Subsequent navigation to protected pages fails `src/proxy.ts` session checks and forces login redirect.
 
 ---
 

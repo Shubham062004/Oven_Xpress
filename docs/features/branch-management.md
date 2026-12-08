@@ -6,16 +6,16 @@ The Branch Management module allows authorized users to manage restaurant branch
 
 ## User Roles & Permissions
 
-| Permission | Code | OWNER | ADMIN | MANAGER | STAFF |
-|------------|------|-------|-------|---------|-------|
-| View branches | `branch.read` | ✅ | ✅ | ✅ | ✅ |
-| Create branches | `branch.create` | ✅ | ✅ | ❌ | ❌ |
-| Edit branches | `branch.update` | ✅ | ✅ | ❌ | ❌ |
+| Permission | Code | OWNER | MANAGER | STAFF | CUSTOMER |
+|------------|------|-------|---------|-------|----------|
+| View branches | `branch.read` | ✅ | ✅ | ✅ | Public view (`ACTIVE` only) |
+| Create branches | `branch.create` | ✅ | ❌ | ❌ | ❌ |
+| Edit branches & delivery/pickup settings | `branch.update` | ✅ | ✅* | ❌ | ❌ |
 | Activate/deactivate | `branch.deactivate` | ✅ | ❌ | ❌ | ❌ |
 
-- **OWNER** has universal bypass and all branch permissions.
-- **ADMIN** can manage branches but cannot deactivate them.
-- **MANAGER / STAFF** have read-only access.
+- **OWNER** has universal bypass across all branches and all branch permissions (via `/owner/branches` and `/api/owner/branches`).
+- **MANAGER** can view and update fulfillment/delivery settings (`deliveryEnabled`, `pickupEnabled`, `deliveryFee`, `freeDeliveryAbove`, `minOrderValue`, `serviceArea`, estimated prep/delivery times) for their assigned branch only (`employee.branchId`). Note: legacy `ADMIN` role was consolidated into `OWNER`.
+- **STAFF / CUSTOMER**: `STAFF` has read-only operational visibility; `CUSTOMER` views public storefront branch details (`/b/[branchSlug]`, e.g. `fs-lpu`).
 
 ## Data Model
 
@@ -25,16 +25,25 @@ The Branch Management module allows authorized users to manage restaurant branch
 |-------|------|----------|-------|
 | `id` | `String (cuid)` | Auto | Primary key |
 | `name` | `String` | Yes | 1–100 characters |
-| `code` | `String` | Yes | Unique, 1–20 chars, alphanumeric + hyphens. **Immutable after creation.** |
+| `code` | `String` | Yes | Unique, 1–20 chars (e.g. `FS-LPU`), alphanumeric + hyphens. **Immutable after creation.** |
+| `slug` | `String?` | No | Unique public storefront slug (e.g. `fs-lpu` for Food Square, Lovely Professional University) |
 | `description` | `String?` | No | Up to 500 characters |
 | `address` | `String` | Yes | Up to 250 characters |
 | `city` | `String` | Yes | Up to 100 characters |
 | `state` | `String?` | No | Up to 100 characters |
 | `postalCode` | `String?` | No | Up to 20 characters |
-| `phone` | `String?` | No | International format accepted |
+| `phone` | `String?` | No | International format accepted (e.g. `+91 80054 97014`) |
 | `email` | `String?` | No | Valid email format |
-| `openingTime` | `String?` | No | `HH:mm` (24-hour) format |
-| `closingTime` | `String?` | No | `HH:mm` (24-hour) format |
+| `openingTime` | `String?` | No | `HH:mm` (24-hour, evaluated in `Asia/Kolkata` IST) format |
+| `closingTime` | `String?` | No | `HH:mm` (24-hour, evaluated in `Asia/Kolkata` IST) format |
+| `deliveryEnabled` | `Boolean` | Auto | Default `true` — enables campus/hostel delivery mode on storefront |
+| `pickupEnabled` | `Boolean` | Auto | Default `true` — enables counter pickup ("Order Ahead") mode on storefront |
+| `deliveryFee` | `Int` | Auto | Default `30` (whole INR ₹ per delivery order below free threshold) |
+| `freeDeliveryAbove` | `Int` | Auto | Default `499` (whole INR ₹ subtotal qualifying for ₹0 delivery fee) |
+| `minOrderValue` | `Int` | Auto | Default `99` (minimum order value in INR ₹ for delivery) |
+| `serviceArea` | `String?` | No | Campus delivery zone description (e.g. LPU Hostels & Academic Blocks) |
+| `estimatedPickupMinutes` | `Int` | Auto | Default `15` (minutes until pickup ready) |
+| `estimatedDeliveryMinutes` | `Int` | Auto | Default `30` (minutes for delivery ETA) |
 | `status` | `BranchStatus` | Auto | `ACTIVE` (default) or `INACTIVE` |
 | `createdAt` | `DateTime` | Auto | |
 | `updatedAt` | `DateTime` | Auto | |
@@ -196,10 +205,9 @@ ActionResult<T> Response
 - [ ] Status badge updates correctly
 
 ### Authorization
-- [ ] Owner can create, edit, deactivate
-- [ ] Admin can create, edit, cannot deactivate
-- [ ] Manager can only view
-- [ ] Staff can only view
+- [x] Owner can create, edit, deactivate (and manage managers/settings via `/owner/branches`)
+- [x] Manager can view and edit fulfillment/delivery settings on assigned branch only
+- [x] Staff can only view assigned branch; invalid public slugs show "Branch not found" with branch selector
 - [ ] Direct unauthorized server action → rejected
 
 ### Responsive

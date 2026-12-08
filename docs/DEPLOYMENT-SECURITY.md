@@ -11,13 +11,14 @@ This document specifies the operational configuration and security requirements 
 - The edge reverse proxy MUST terminate TLS (TLS 1.2 or TLS 1.3 only; legacy SSLv3, TLS 1.0, and TLS 1.1 must be disabled).
 - Reverse proxies forward the original protocol via the `X-Forwarded-Proto` header.
 
-### 1.2 Application Middleware Enforcement
-- [`middleware.ts`](file:///c:/Users/shubh/OneDrive/Desktop/Work/Oven_Xpress/middleware.ts) inspects incoming requests in production:
+### 1.2 Application Proxy Gate Enforcement
+- [`src/proxy.ts`](../src/proxy.ts) inspects incoming requests in production and enforces role workspace boundaries via HMAC-signed `ox_user_role` cookies (`AUTH_COOKIE_SECRET`):
   - If `x-forwarded-proto === 'http'`, the application logs an `HTTP_DOWNGRADE_ATTEMPT` security event and immediately redirects with HTTP `308 Permanent Redirect` to the canonical `https://` origin.
   - Cross-site tracing methods (`TRACE`, `TRACK`) are rejected with HTTP `405 Method Not Allowed`.
+  - Enforces strict role-portal barriers (`/owner/*`, `/manager/*`, `/staff/*`, `/account/*`, with legacy `/admin/*` mapped to `/owner/*`).
 
 ### 1.3 HTTP Security Headers
-The following defense-in-depth headers are delivered on every response via [`next.config.ts`](file:///c:/Users/shubh/OneDrive/Desktop/Work/Oven_Xpress/next.config.ts) and [`middleware.ts`](file:///c:/Users/shubh/OneDrive/Desktop/Work/Oven_Xpress/middleware.ts):
+The following defense-in-depth headers are delivered on every response via [`next.config.ts`](../next.config.ts) and [`src/proxy.ts`](../src/proxy.ts):
 - **Strict-Transport-Security (HSTS)**: `max-age=63072000; includeSubDomains; preload` (enforces 2-year HTTPS pin).
 - **Content-Security-Policy (CSP)**: Includes `upgrade-insecure-requests` to instruct modern browsers to automatically upgrade any remaining HTTP links to HTTPS.
 - **X-Content-Type-Options**: `nosniff`
@@ -37,12 +38,14 @@ Production secrets must never be committed to Git or embedded in container image
   - **GCP**: Google Cloud Secret Manager
   - **Vercel / Cloudflare**: Encrypted Environment Variables
 
-### 2.2 Entropy Invariants & Pre-Flight Validation
-[`src/lib/security/env-validation.ts`](file:///c:/Users/shubh/OneDrive/Desktop/Work/Oven_Xpress/src/lib/security/env-validation.ts) validates runtime configuration on server boot:
-- **`AUTH_SECRET`**:
-  - Minimum 32 characters (256 bits of cryptographic entropy).
+### 2.2 Entropy Invariants, Secrets & Seed Safeguards
+[`src/lib/security/env-validation.ts`](../src/lib/security/env-validation.ts) validates runtime configuration on server boot:
+- **`AUTH_SECRET` & `AUTH_COOKIE_SECRET`**:
+  - Minimum 32 characters (256 bits of cryptographic entropy). `AUTH_COOKIE_SECRET` signs edge-verified `ox_user_role` proxy cookies.
   - Explicitly rejects known placeholders (`secret`, `password`, `changeme`, `12345678901234567890123456789012`).
   - Production crashes immediately with fatal configuration error if entropy check fails.
+- **Payment & OAuth Secrets**: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and optional `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` are strictly server-only (`RAZORPAY_KEY_ID` is exposed safely via server order creation / checkout config).
+- **Non-Production Seeding Only**: `prisma/seed.ts` aborts immediately when `NODE_ENV === 'production'`, reads initial bootstrap passwords solely from `.env` `SEED_*` variables, and marks the Owner account `mustChangePassword=true`.
 - **Frontend Leak Prevention**:
   - Scans all `NEXT_PUBLIC_*` environment variables.
   - Rejects variables containing sensitive tokens (`DATABASE`, `SECRET`, `PASSWORD`, `PRIVATE_KEY`, `CREDENTIAL`, `TOKEN`).
@@ -82,7 +85,7 @@ Direct access to the PostgreSQL database from the public internet MUST be blocke
 ## 4. Security Event Logging & Threat Detection
 
 ### 4.1 Architecture
-The application uses structured JSON logging via [`src/lib/security/security-logger.ts`](file:///c:/Users/shubh/OneDrive/Desktop/Work/Oven_Xpress/src/lib/security/security-logger.ts):
+The application uses structured JSON logging via [`src/lib/security/security-logger.ts`](../src/lib/security/security-logger.ts):
 - Every log entry is a single JSON line on `stdout`/`stderr` with standard fields:
   - `timestamp`: ISO-8601 UTC timestamp
   - `level`: `INFO`, `WARN`, `ERROR`, `SECURITY`
@@ -130,7 +133,8 @@ npx tsx scripts/verify-idor-hardening.ts
 # 3. Verify Authentication Security
 npx tsx scripts/test-auth-hardening.ts
 
-# 4. Verify TypeScript & Lint Compliance
-pnpm exec tsc --noEmit
-pnpm run lint
+# 4. Verify Unit Tests, TypeScript & Lint Compliance
+npm test
+npm exec tsc -- --noEmit
+npm run lint
 ```

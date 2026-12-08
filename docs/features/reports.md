@@ -65,7 +65,7 @@ All reports share a standardized filter control bar (`ReportViewContainer`):
   - `Current month`
   - `Custom range` (bounded: start date $\le$ end date, maximum window $\le 366$ days)
 - **Branch Selector:**
-  - Shows "All Branches" (for Owner/Admin) or single assigned branch (for Manager/Staff).
+  - Shows "All Branches" (for `OWNER`) or single assigned branch (for `MANAGER`/`STAFF`).
   - Client parameter changes update URL query string for shareability.
 - **Module-Specific Filters:**
   - Order Type (`DINE_IN`, `TAKEAWAY`, `DELIVERY`)
@@ -112,34 +112,34 @@ Branch access verification is enforced at two distinct layers:
 
 | Permission Code | Description | Default Roles |
 | :--- | :--- | :--- |
-| `report.sales.read` | View sales and revenue reports | OWNER, ADMIN, MANAGER |
-| `report.sales.export` | Export sales reports to CSV | OWNER, ADMIN |
-| `report.orders.read` | View orders reports | OWNER, ADMIN, MANAGER |
-| `report.orders.export` | Export orders reports to CSV | OWNER, ADMIN |
-| `report.product.read` | View product velocity reports | OWNER, ADMIN, MANAGER |
-| `report.product.export` | Export product reports to CSV | OWNER, ADMIN |
-| `report.branch.read` | View multi-branch operational benchmarks | OWNER, ADMIN |
-| `report.branch.export` | Export branch benchmarks to CSV | OWNER, ADMIN |
-| `report.payment.read` | View payment reconciliation reports | OWNER, ADMIN, MANAGER |
-| `report.payment.export` | Export payment reports to CSV | OWNER, ADMIN |
-| `report.expense.read` | View operating expense reports | OWNER, ADMIN, MANAGER |
-| `report.expense.export` | Export expense reports to CSV | OWNER, ADMIN |
-| `report.inventory.read` | View inventory and ledger movements | OWNER, ADMIN, MANAGER |
-| `report.inventory.export` | Export inventory reports to CSV | OWNER, ADMIN |
-| `report.purchase.read` | View procurement and purchase reports | OWNER, ADMIN, MANAGER |
-| `report.purchase.export` | Export purchase reports to CSV | OWNER, ADMIN |
-| `report.wastage.read` | View wastage and damage reports | OWNER, ADMIN, MANAGER |
-| `report.wastage.export` | Export wastage reports to CSV | OWNER, ADMIN |
-| `report.attendance.read`| View employee attendance and punctuality | OWNER, ADMIN, MANAGER |
-| `report.attendance.export`| Export attendance reports to CSV | OWNER, ADMIN |
-| `report.compensation.read`| View confidential salary and payroll facts | OWNER, ADMIN |
-| `report.compensation.export`| Export compensation reports to CSV | OWNER, ADMIN |
-| `report.customer.read` | View customer frequency and lifetime spend | OWNER, ADMIN, MANAGER |
-| `report.customer.export` | Export customer reports to CSV | OWNER, ADMIN |
-| `report.review.read` | View customer reviews and star ratings | OWNER, ADMIN, MANAGER |
-| `report.review.export` | Export reviews reports to CSV | OWNER, ADMIN |
-| `report.finance.read` | View operational Profit & Loss statements | OWNER, ADMIN |
-| `report.finance.export` | Export financial statements to CSV | OWNER, ADMIN |
+| `report.sales.read` | View sales and revenue reports | `OWNER`, `MANAGER` |
+| `report.sales.export` | Export sales reports to CSV | `OWNER` |
+| `report.orders.read` | View orders reports | `OWNER`, `MANAGER` |
+| `report.orders.export` | Export orders reports to CSV | `OWNER` |
+| `report.product.read` | View product velocity reports | `OWNER`, `MANAGER` |
+| `report.product.export` | Export product reports to CSV | `OWNER` |
+| `report.branch.read` | View multi-branch operational benchmarks | `OWNER` |
+| `report.branch.export` | Export branch benchmarks to CSV | `OWNER` |
+| `report.payment.read` | View payment reconciliation reports | `OWNER`, `MANAGER` |
+| `report.payment.export` | Export payment reports to CSV | `OWNER` |
+| `report.expense.read` | View operating expense reports | `OWNER`, `MANAGER` |
+| `report.expense.export` | Export expense reports to CSV | `OWNER` |
+| `report.inventory.read` | View inventory and ledger movements | `OWNER`, `MANAGER` |
+| `report.inventory.export` | Export inventory reports to CSV | `OWNER` |
+| `report.purchase.read` | View procurement and purchase reports | `OWNER`, `MANAGER` |
+| `report.purchase.export` | Export purchase reports to CSV | `OWNER` |
+| `report.wastage.read` | View wastage and damage reports | `OWNER`, `MANAGER` |
+| `report.wastage.export` | Export wastage reports to CSV | `OWNER` |
+| `report.attendance.read`| View employee attendance and punctuality | `OWNER`, `MANAGER` |
+| `report.attendance.export`| Export attendance reports to CSV | `OWNER` |
+| `report.compensation.read`| View confidential salary and payroll facts | `OWNER` |
+| `report.compensation.export`| Export compensation reports to CSV | `OWNER` |
+| `report.customer.read` | View customer frequency and lifetime spend | `OWNER`, `MANAGER` |
+| `report.customer.export` | Export customer reports to CSV | `OWNER` |
+| `report.review.read` | View customer reviews and star ratings | `OWNER`, `MANAGER` |
+| `report.review.export` | Export reviews reports to CSV | `OWNER` |
+| `report.finance.read` | View operational Profit & Loss statements | `OWNER` |
+| `report.finance.export` | Export financial statements to CSV | `OWNER` |
 
 ---
 

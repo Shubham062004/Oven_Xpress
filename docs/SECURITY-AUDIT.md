@@ -19,11 +19,11 @@ All identified vulnerabilities across P0 (Critical), P1 (High), P2 (Medium), and
 
 | Domain | Files / Paths Inspected |
 | :--- | :--- |
-| **Authentication & Sessions** | `src/lib/auth/actions.ts`, `src/lib/auth/session.ts`, `src/lib/auth/guards.ts`, `src/middleware.ts` |
+| **Authentication & Sessions** | `src/lib/auth/actions.ts`, `src/lib/auth/session.ts`, `src/lib/auth/guards.ts`, `src/proxy.ts` |
 | **Server Actions & RBAC** | `src/lib/employees/actions.ts`, `src/lib/attendance/actions.ts`, `src/lib/orders/actions.ts`, `src/lib/payments/actions.ts`, `src/lib/inventory/actions.ts`, `src/lib/expenses/actions.ts`, `src/lib/salary/actions.ts`, `src/lib/customers/actions.ts` |
 | **Database & Concurrency** | Prisma queries and advisory locks across `src/lib/*/actions.ts`, `prisma/schema.prisma` |
 | **File Storage & Uploads** | `src/app/api/uploads/receipt/route.ts`, `src/lib/storage/receipts.ts` |
-| **Network & Security Headers**| `next.config.ts`, `src/middleware.ts` |
+| **Network & Security Headers**| `next.config.ts`, `src/proxy.ts` |
 | **Secrets & Environment** | `.env`, `.env.example`, `.gitignore`, configuration files, Git commit history |
 | **Dependencies & Supply Chain**| `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `pnpm audit` |
 
@@ -103,7 +103,7 @@ All identified vulnerabilities across P0 (Critical), P1 (High), P2 (Medium), and
 
 ### [SEC-P2-01] Open Redirect Vulnerability in Login Callback
 - **Severity**: P2 (Medium)
-- **Location**: `src/lib/auth/actions.ts`, `src/middleware.ts`
+- **Location**: `src/lib/auth/actions.ts`, `src/proxy.ts`
 - **Problem**: The login workflow redirected to user-supplied `callbackUrl` search parameters with naive checks (`callbackUrl.startsWith('/')`). An attacker could provide protocol-relative URLs (`//evil.com`) or backslash URLs (`/\evil.com`) to redirect authenticated users to phishing sites.
 - **Risk**: Credential theft and phishing attacks.
 - **Fix**: Created `src/lib/security/url-validation.ts` (`sanitizeRedirectUrl`) that strips invalid leading slashes, rejects backslashes and control characters, and mandates that redirect paths resolve strictly within the application origin.
@@ -136,10 +136,10 @@ All identified vulnerabilities across P0 (Critical), P1 (High), P2 (Medium), and
 
 ### [SEC-P2-04] Missing HTTP Security Headers
 - **Severity**: P2 (Medium)
-- **Location**: `next.config.ts`, `src/middleware.ts`
+- **Location**: `next.config.ts`, `src/proxy.ts`
 - **Problem**: Application lacked modern HTTP security headers including Content-Security-Policy (CSP), Strict-Transport-Security (HSTS), X-Frame-Options, and Permissions-Policy.
 - **Risk**: Susceptibility to clickjacking, MIME-sniffing, XSS framing, and insecure protocol downgrades.
-- **Fix**: Configured comprehensive security headers in `next.config.ts` and layered defense headers in `src/middleware.ts`.
+- **Fix**: Configured comprehensive security headers in `next.config.ts` and layered defense headers in `src/proxy.ts`.
 - **Verification**: Validated headers configuration against Next.js build compilation.
 - **Status**: FIXED
 
@@ -179,7 +179,7 @@ All identified vulnerabilities across P0 (Critical), P1 (High), P2 (Medium), and
 ### [SEC-P1-05] Missing Password Recovery & Expiring Token Infrastructure
 - **Severity**: P1 (High)
 - **Location**: `prisma/schema.prisma`, `src/lib/auth/tokens.ts`, `src/lib/auth/actions.ts`, `src/app/(auth)/forgot-password/`, `src/app/(auth)/reset-password/`
-- **Problem**: The system lacked an automated password recovery workflow, which could tempt administrators to share credentials over insecure channels or hardcode resets.
+- **Problem**: The system lacked an automated password recovery workflow, which could tempt the owner or managers to share credentials over insecure channels or hardcode resets.
 - **Fix**: Implemented an OWASP-compliant, secure password reset system:
   - Generates 32-byte cryptographically secure random tokens that expire in 15 minutes.
   - Computes and stores only the SHA-256 hash (`tokenHash`) in PostgreSQL, ensuring database dumps cannot be leveraged to hijack accounts.
@@ -225,7 +225,7 @@ All identified vulnerabilities across P0 (Critical), P1 (High), P2 (Medium), and
 - **Fix**: 
   - Integrated `getAuthorizedBranchScope` and `isBranchAuthorized` across all operations in `src/lib/branches/actions.ts`.
   - Enforced `isBranchAuthorized(scope, id)` checks on `getBranchById`, `updateBranch`, and `toggleBranchStatus`.
-  - Restricted `createBranch` strictly to global administrators (`scope.isAllBranches`).
+  - Restricted `createBranch` strictly to the global owner role (`scope.isAllBranches` + `OWNER` permission check).
   - Scoped `getBranches` and `getBranchStats` to `{ id: { in: scope.branchIds } }` for branch-restricted roles.
 - **Verification**: Verified via `scripts/verify-idor-hardening.ts` that cross-branch modifications and lookups are strictly rejected.
 - **Status**: FIXED
@@ -320,11 +320,13 @@ All identified vulnerabilities across P0 (Critical), P1 (High), P2 (Medium), and
 - [ ] End-to-end receipt image uploads via browser UI with real image files (JPEG, PNG, WebP, PDF).
 - [ ] Cross-branch POS order creation testing with actual staff credentials.
 
+- [x] **Subsequent Hardening (Phases 5–8)**: Added Next.js 16 `src/proxy.ts` HMAC-signed `ox_user_role` role gates (4-role model `OWNER`, `MANAGER`, `STAFF`, `CUSTOMER`; `/admin/*` -> `/owner/*`), CSRF `Origin` checks on mutations, separate `/login` vs `/staff/login` entry points, `NODE_ENV !== 'production'` seed guard + Owner `mustChangePassword` gate, `/report-bug` honeypot + IP throttling + sanitized 500s, Razorpay HMAC webhook verification, and `npm test` (11/11 unit tests).
+
 ### D. REQUIRES DEPLOYMENT CONFIGURATION
-- [ ] Set `NODE_ENV=production` on the production server.
+- [ ] Set `NODE_ENV=production` on the production server (`SEED_*` dev bootstrap scripts are skipped automatically in production).
 - [ ] Configure `DATABASE_URL` with SSL enforcement (`?sslmode=require`).
-- [ ] Generate a production-grade 256-bit random string for `AUTH_SECRET` (`openssl rand -hex 32`).
-- [ ] Configure Cloudinary / object storage API keys with restricted permissions in production environment variables.
+- [ ] Generate 256-bit random secrets for `AUTH_SECRET` and `AUTH_COOKIE_SECRET` (`openssl rand -hex 32`), and rotate the Owner initial password (`mustChangePassword`).
+- [ ] Configure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` (if online payment is enabled) and Azure Blob / object storage keys with restricted permissions.
 
 ### E. REMAINING RISKS
 - [ ] **Distributed Rate Limiting**: The current rate limiter is process-memory backed. For horizontal multi-instance deployments (e.g., behind a load balancer with multiple pods), consider adding a Redis or Upstash adapter for shared rate limit counters.

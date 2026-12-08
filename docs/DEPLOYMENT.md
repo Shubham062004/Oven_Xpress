@@ -18,7 +18,7 @@ Oven Xpress is an enterprise multi-branch restaurant operating system built with
                                │ HTTPS / TLS 1.3
                                ▼
 ┌─────────────────────────────────────────────────────────────┐
-│               Vercel Edge / CDN / Middleware                │
+│               Vercel Edge / CDN / Proxy Gate                │
 │             - Security Headers & CSRF Defense               │
 │             - Route Authentication & Role Guards            │
 └──────────────────────────────┬──────────────────────────────┘
@@ -26,7 +26,7 @@ Oven Xpress is an enterprise multi-branch restaurant operating system built with
                                ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                 Next.js 16 App Router                       │
-│    - 52 Server-Rendered & Static Optimized Routes          │
+│    - 93 App Page Routes + 24 API Route Handlers             │
 │    - Server Actions with Strict Zod Validation              │
 │    - Branch Scoping (`getAuthorizedBranchScope()`)          │
 └──────────────────────────────┬──────────────────────────────┘
@@ -108,7 +108,9 @@ All production environment variables must be configured directly within the depl
 ## 6. End-to-End Deployment Sequence
 
 1. **Pre-Deployment Verification**:
-   - Run automated test suite: `npx tsx scripts/verify-uat.ts` (18/18 must pass).
+   - Run unit tests: `npm test` (11/11 tests must pass), TypeScript check: `npm exec tsc -- --noEmit`, and `npm run build`.
+   - Run automated UAT verification script if seeded locally (`NODE_ENV !== 'production'`): `npx tsx scripts/verify-uat.ts`.
+   - Required production secrets (configure in Vercel without committing `.env`): `DATABASE_URL`, `AUTH_SECRET`, `AUTH_COOKIE_SECRET` (for `src/proxy.ts` signed role cookies), `NEXT_PUBLIC_APP_URL`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and optional `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `AZURE_STORAGE_*`. Note: `SEED_*` bootstrap credentials are ignored when `NODE_ENV=production`.
    - Run static checks: `npm run lint` and `npx tsc --noEmit`.
    - Verify local production build: `npm run build`.
 2. **Git Release Tagging**:
@@ -123,7 +125,7 @@ All production environment variables must be configured directly within the depl
    - Executes build command: `prisma generate && next build`.
    - Deploys optimized static and dynamic serverless lambdas.
 5. **Post-Deployment Smoke Verification**:
-   - Execute the 21-route operational smoke test checklist ([docs/PRODUCTION-CHECKLIST.md](file:///c:/Users/shubh/OneDrive/Desktop/Work/Oven_Xpress/docs/PRODUCTION-CHECKLIST.md)).
+   - Execute the operational & storefront smoke test checklist ([PRODUCTION-CHECKLIST.md](./PRODUCTION-CHECKLIST.md)), including `/b/fs-lpu/menu`, `/login`, `/staff/login`, `/api/webhooks/razorpay`, and `/api/realtime/stream`.
 
 ---
 

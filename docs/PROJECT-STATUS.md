@@ -8,12 +8,12 @@ Completed
 
 ## Completed
 
-- [x] Role-Based Routing, Dashboards, APIs, and Authorization in Oven_Xpress: Refactored navigation, middleware routing, and APIs into strictly isolated role namespaces (`/owner`, `/admin`, `/manager`, `/staff`). Post-login automatically resolves the server-authoritative role and redirects immediately to the appropriate role dashboard. Built dedicated, tailored dashboards for all 4 roles displaying only permitted operational cards, stats, and workflows. Structured role-scoped API routes (`/api/owner/*`, `/api/admin/*`, `/api/manager/*`, `/api/staff/*`) with multi-layered authorization (middleware blocking + route handler role checks + domain service permissions and branch scoping). Middleware enforces cross-role workspace barriers (e.g., Staff entering `/owner` or `/staff/branches` is blocked and redirected to `/staff`; Manager entering `/manager/branches` is redirected to `/manager`), and transparently rewrites authorized role subpaths (`/owner/branches`, `/staff/orders`, `/manager/kitchen`) while preserving the role-prefixed URL in browser history. Fully verified with automated test suite (`scripts/verify-role-based-architecture.ts` with 31/31 passed assertions).
+- [x] Role-Based Routing, Dashboards, APIs, and Authorization in Oven_Xpress: Structured navigation, proxy routing (`src/proxy.ts`), and APIs into isolated role workspaces (`/owner`, `/manager`, `/staff`, plus customer `/account` and `/b/[branchSlug]/menu`). Post-login resolves the server-authoritative role and redirects to the matching portal (consolidated in the Phases 1–8 overhaul to the 4-role model `OWNER`, `MANAGER`, `STAFF`, `CUSTOMER`, with legacy `/admin/*` paths mapped to `/owner/*`). Structured role-scoped API routes (`/api/owner/*`, `/api/manager/*`, `/api/staff/*`) with multi-layered authorization (proxy blocking + route handler role checks + domain service permissions and branch scoping).
 - [x] Strict 10-Minute Session Expiration & Expired Session Handling: Enforced an absolute 10-minute (600s) server-side session lifetime in `SESSION_TTL_SECONDS`. Server-authoritative session evaluation in `validateSession()` purges expired database records, removes the HTTP-only `ox_session` cookie, and records `AUTH_SESSION_EXPIRED` in the append-only AuditLog. Centralized server guard `requireAuthentication()` automatically redirects expired sessions to `/login?reason=session-expired&returnTo=...` with open-redirect immunity. Built client-side `SessionTimeoutWatcher` with non-dismissible amber security modal, visibility/focus tab return checks, bfcache (`pageshow`) verification, cross-tab synchronization via `BroadcastChannel` and storage events, and global fetch 401 interception. Added anti-stale caching headers (`Cache-Control: no-store, must-revalidate`) and `dynamic = 'force-dynamic'` on dashboard layouts to guarantee cached authenticated pages cannot be served after expiration. Tested and verified across 36 automated assertions (`scripts/verify-session-expiration.ts`), 0 ESLint errors, and 0 production build errors. Documented in `docs/features/session-management.md`.
 - [x] Complete User Account, Profile & Logout Experience: Implemented full self-service user account management adhering strictly to existing authentication architecture. Added `/profile` and `/profile/password` routes, enhanced authenticated header user menu with avatar/role/branch context, implemented atomic server-side session invalidation and logout with `AUTH_LOGOUT` audit logging, separated User and Employee concerns, strict server-side validation on self-editable fields (`firstName`, `lastName`, `phone`, `avatarUrl`) with multi-tenant anti-tampering guards, bcrypt-secured password change with automatic revocation of concurrent sessions, active sessions management ("Sign out other sessions"), user preferences integration (`UserPreference`), and Azure Blob Storage avatar uploads with magic byte validation. Verified with 40/40 automated tests (`scripts/verify-user-account.ts`) and fully documented in `docs/features/user-account.md`.
 - [x] Azure Blob Storage Migration: Completely migrated storage layer from AWS/S3 to Azure Blob Storage using `@azure/storage-blob`. Centralized storage abstraction in `src/lib/storage/azure-blob.ts`, authenticated private blob streaming with strict multi-branch tenant isolation in `/api/uploads/receipt/[filename]`, robust file validation (magic bytes, MIME whitelist, 5MB limit), path traversal neutralization, zero client secret leakage, automated test suite (`scripts/verify-azure-storage.ts` with 15/15 passed tests), and comprehensive documentation in `docs/AZURE-BLOB-STORAGE.md`.
 - [x] Step 23 Client User Acceptance Testing (Client UAT) verification suite (`scripts/verify-client-uat.ts` with 20/20 passed scenarios)
-- [x] Multi-role permission testing (Owner, Admin, Manager, Staff) validating operational and financial access boundaries
+- [x] Multi-role permission testing (Owner, Manager, Staff, Customer) validating operational and financial access boundaries
 - [x] Realistic 10-stage Dine-In lifecycle, tableless Takeaway channel, and enforced customer Delivery channel
 - [x] Multi-tender split payments (Cash + Card) and partial refund safeguards
 - [x] Inventory ledger calculation verification ($100 + 50 - 30 - 5 = 115\text{ KG}$) and physical count reconciliation with variance tracking
@@ -56,7 +56,7 @@ Completed
 - [x] Header integration: User name, role badge, avatar placeholder, and sign out
 - [x] Sidebar permission-based navigation item filtering
 - [x] Protected routes demonstrations: `/settings` (`settings.read`), `/users` (`users.read`)
-- [x] Development database seed with 4 role test accounts (`owner`, `admin`, `manager`, `staff`) + inactive account
+- [x] Development-only database seed (`NODE_ENV !== 'production'`) with role test accounts (`owner`, `manager`, `staff`, `customer`) provisioned from `.env` `SEED_*` variables + Owner `mustChangePassword` enforcement on first login
 - [x] Docker compose for local PostgreSQL
 - [x] Branch model (Prisma schema with BranchStatus enum, indexes on code/status/city)
 - [x] Branch RBAC permissions (`branch.read`, `branch.create`, `branch.update`, `branch.deactivate`)
@@ -93,7 +93,7 @@ Completed
 - [x] Native print-friendly view styling (`@media print`)
 - [x] Step 18 Feature Documentation (`docs/features/reports.md`)
 - [x] Append-only, tamper-resistant `AuditLog` database model with relations to User and Branch, `Json?` columns, and 8 composite and single-field performance indexes
-- [x] Granular RBAC permissions: `audit.read` and `audit.export` granted strictly to Owner and Admin roles
+- [x] Granular RBAC permissions: `audit.read` and `audit.export` granted strictly to Owner role
 - [x] Deep recursive sensitive-data sanitizer (`sanitizeAuditData`) with zero password, hash, token, API key, CVV, or connection string exposure
 - [x] Scalar and enum field diff calculator (`calculateFieldDiff`) comparing before and after mutation states
 - [x] Transactional consistency: atomic audit logging inside `prisma.$transaction` for orders, inventory adjustments/transfers, payments, expenses, purchases, and bonuses
@@ -149,7 +149,7 @@ None
 - [x] Supplier, PurchaseOrder, PurchaseOrderItem, PurchaseReceiving, and PurchaseReceivingItem models (Prisma schema with SupplierStatus, PurchaseOrderStatus enums, composite unique constraints, cascade deletion rules on items, and indexes)
 - [x] Supplier and Purchase RBAC permissions (9 permissions: `supplier.read`, `supplier.create`, `supplier.update`, `supplier.deactivate`, `purchase.read`, `purchase.create`, `purchase.update`, `purchase.receive`, `purchase.cancel`)
 - [x] Independent master vendor architecture: Suppliers are not tied to any branch, permitting single vendor deliveries to multiple locations
-- [x] Strict server-side branch authorization for purchase orders (Managers restricted to `employee.branchId`, Owners and Admins operate across all branches)
+- [x] Strict server-side branch authorization for purchase orders (Managers restricted to `employee.branchId`, Owners operate across all branches)
 - [x] Server-side sequential purchase order number generation (`PO-YYYY-000001`)
 - [x] Server-side financial calculations: `Line Total = orderedQuantity × unitPrice` and `Subtotal = sum(Line Totals)` recalculated server-side
 - [x] Purchase order lifecycle state machine (`DRAFT` → `ORDERED` → `PARTIALLY_RECEIVED` → `RECEIVED` | `CANCELLED`)
@@ -184,7 +184,7 @@ None
 - [x] KDS feature documentation (`docs/features/kitchen-management.md`)
 
 - [x] Payment, PaymentRefund, PaymentReconciliation, and PaymentAuditLog models (Prisma schema: PaymentMethod, PaymentStatus, RefundStatus, ReconciliationStatus enums, composite unique constraints, indexes)
-- [x] Payment RBAC permissions (6 permissions: `payment.read`, `payment.create`, `payment.update`, `payment.refund`, `payment.reconcile`, `payment.cancel`) with strict Owner & Admin refund restrictions
+- [x] Payment RBAC permissions (6 permissions: `payment.read`, `payment.create`, `payment.update`, `payment.refund`, `payment.reconcile`, `payment.cancel`) with strict Owner refund restrictions
 - [x] Centralized payment methods: CASH, UPI, CARD, ONLINE, OTHER with tender-specific reference metadata
 - [x] Concurrency-safe sequential payment numbering (`PAY-YYYY-000001`) and refund numbering (`REF-YYYY-000001`) using PostgreSQL advisory transactions locks (`pg_advisory_xact_lock`)
 - [x] Derived order payment summary logic (`UNPAID`, `PARTIALLY_PAID`, `PAID`, `PARTIALLY_REFUNDED`, `REFUNDED`) supporting split tender and preserving kitchen/delivery order status
@@ -214,7 +214,7 @@ None
 - [x] Sales & Financial Reporting RBAC permissions (6 permissions: `report.sales.read`, `report.sales.export`, `report.finance.read`, `report.finance.export`, `report.branch.read`, `report.product.read`)
 - [x] Primary source-of-truth reporting engine: Aggregates directly from Orders, Payments, Refunds, Expenses, and SalaryRecords without duplicate sales tables
 - [x] Operational revenue & sales metrics with safe division (AOV, gross sales, promotional discounts, customer refunds, net revenue)
-- [x] Multi-branch database-level scoping: Cross-branch access for OWNER/ADMIN and strict single-branch scoping for MANAGER/STAFF
+- [x] Multi-branch database-level scoping: Cross-branch access for OWNER and strict single-branch scoping for MANAGER/STAFF
 - [x] Sales Overview dashboard (`/sales`): 8 KPI cards, tabular daily sales ledger, revenue area chart, hourly velocity bar chart, order channels and payment methods donut charts, and multi-branch comparison
 - [x] Product Sales reporting (`/sales/products`): Historical pricing via `OrderItem.unitPrice`, search, sorting, category filtering, and category revenue share distribution
 - [x] Operational Profit & Loss statement (`/reports/profit-loss`): Clear operational management report (`Net Revenue − Approved Operating Expenses − Approved Salary = Operating Result`), category expense shares, salary record audit, and separate inventory procurement ledger
@@ -237,7 +237,7 @@ None
 - [x] In-App Notifications & Alerts: Prisma Notification model with NotificationType & NotificationSeverity enums, branch & user relations, and compound index deduplication
 - [x] Notification RBAC permissions (`notification.read`, `notification.dismiss`) assigned across all system roles
 - [x] Deterministic Deduplication Engine: Compound dedupeKey (`${recipientUserId}:${type}:${branchId}:${entityType}:${entityId}`) prevents spam on repeat dashboard visits and page reloads
-- [x] Server-Side Recipient Resolution: Permission-aware and branch-scoped targeting (Owners/Admins receive global alerts; Managers/Staff receive alerts strictly for assigned active branch)
+- [x] Server-Side Recipient Resolution: Permission-aware and branch-scoped targeting (Owner receives global alerts; Managers/Staff receive alerts strictly for assigned active branch)
 - [x] Automatic Entity State Clearing: When underlying operational records resolve (expense approved/rejected, order paid, or stock replenished), pending notifications are automatically cleared/dismissed
 - [x] Centralized Operational Alert Evaluator (`evaluateAlerts`): Detects low-stock and out-of-stock items via batch calculations, pending expense approvals, pending salary reviews, pending bonus reviews, failed payments, unpaid completed orders, and stock reconciliation variances
 - [x] Header Notification Bell (`NotificationBell`): Live unread counter badge, dropdown popover with recent 5 notifications, relative timestamps, severity badges, and quick mark-read controls
@@ -247,7 +247,7 @@ None
 - [x] Executive Owner Dashboard & Business Overview (`/` and `/dashboard` parity): Centralized command center aggregating live metrics across sales, volume, branch performance, tenders, expenses, inventory, attendance, and approvals
 - [x] Zero duplicate tables: Calculations derived strictly from primary source-of-truth models (`Order`, `OrderItem`, `Payment`, `PaymentRefund`, `Expense`, `SalaryRecord`, `InventoryItem`, `StockTransaction`, `Attendance`, `Customer`, `Review`, `CustomerIssue`)
 - [x] Step 14 Operational Revenue & Financial Formulas: Derived Net Sales, Discounts, Refunds, AOV, Approved Expenses, and Operational Result (`Net Sales − Approved Expenses − Approved Salary`)
-- [x] Server-side branch isolation & anti-tampering: Automatic scope resolution via `getAuthorizedBranchScope()`; cross-branch rollups for Owner/Admin; tamper-resistant branch lock for Manager and Staff
+- [x] Server-side branch isolation & anti-tampering: Automatic scope resolution via `getAuthorizedBranchScope()`; cross-branch rollups for Owner; tamper-resistant branch lock for Manager and Staff
 - [x] Role-based financial data masking: Operational KPIs rendered for Staff while financial metrics (sales, expenses, operating result) are concealed server-side
 - [x] Global Filter Engine: Presets (`today`, `yesterday`, `7d`, `30d`, `month`, `custom` bounded to $\le 366$ days) with two-way URL query parameter synchronization
 - [x] Trend Comparisons & Safe Division: Delta percentages compared to previous equivalent periods with zero-division protection (`null` delta on zero baseline)
@@ -268,7 +268,7 @@ None
 - [x] Native print-friendly view styling (`@media print`) concealing interactive navigation and formatting print/PDF layouts
 - [x] Step 18 Feature Documentation (`docs/features/reports.md`)
 - [x] Append-only, tamper-resistant `AuditLog` database model with relations to User and Branch, `Json?` columns, and 8 composite and single-field performance indexes
-- [x] Granular RBAC permissions: `audit.read` and `audit.export` granted strictly to Owner and Admin roles
+- [x] Granular RBAC permissions: `audit.read` and `audit.export` granted strictly to Owner role
 - [x] Deep recursive sensitive-data sanitizer (`sanitizeAuditData`) with zero password, hash, token, API key, CVV, or connection string exposure
 - [x] Scalar and enum field diff calculator (`calculateFieldDiff`) comparing before and after mutation states
 - [x] Transactional consistency: atomic audit logging inside `prisma.$transaction` for orders, inventory adjustments/transfers, payments, expenses, purchases, and bonuses
@@ -291,7 +291,7 @@ None
 - [x] 23-check production hardening verification suite (`scripts/verify-production-hardening.ts`) passing 100%
 - [x] 29-stage end-to-end business scenario suite (`scripts/verify-e2e-scenario.ts`) passing 100%
 - [x] Full test suite regression across all modules (Audit Logs, Reports, Dashboard, Notifications, Settings, E2E) passing 100%
-- [x] Successful Next.js 16 production build across all 52 routes in 848ms
+- [x] Historical Step 22 Next.js 16 production build across all 52 routes in 848ms (expanded to 93 pages and 24 API routes in Phases 1–8)
 - [x] Production Readiness Guide (`docs/PRODUCTION-READINESS.md`) and Security Architecture (`docs/SECURITY.md`)
 - [x] Step 22: Deployment, UAT & Production Launch completed
 - [x] Sanitized environment configuration template (`.env.example`) with zero hardcoded credentials
@@ -300,15 +300,23 @@ None
 - [x] 18-scenario real-world User Acceptance Testing suite (`scripts/verify-uat.ts`) passing 100% (18/18)
 - [x] Production Deployment Guide (`docs/DEPLOYMENT.md`), UAT Sign-Off Checklist (`docs/UAT-CHECKLIST.md`), and Launch Checklist (`docs/PRODUCTION-CHECKLIST.md`)
 
+### Phases 1–8 — Campus Storefront, INR Pricing, RBAC Consolidation & Feature Overhaul
+- [x] **Phase 1 (INR Whole-Rupee Pricing & 33-Item Campus Menu):** Standardized `price` storage to `Int` whole rupees with `formatCurrency()` (`en-IN`, `INR`), removed beef across menu/recipes/ingredients, expanded to 33+ items across 7 categories (Pizzas, Breads, Burgers, Sides, Beverages, Desserts, Combos & Deals) with dietary flags (`isVeg`, `isEgg`, `isJain`, `spiceLevel`), allergens, calories, `variants`, `addOns`, unique item imagery (`/uploads/menu` upload support), and configurable cart breakdown (`ORDER_TAX_PERCENT`, `ORDER_PACKAGING_CHARGE`, `ORDER_DELIVERY_FEE`, `ORDER_FREE_DELIVERY_THRESHOLD`, `ORDER_MIN_VALUE`, `ORDER_ALLOW_PAY_AT_COUNTER`).
+- [x] **Phase 2 (Business Model & Copy Consistency):** Added synchronized header/cart Pickup vs Delivery mode persistence, branch-level delivery/pickup toggles (`deliveryEnabled`, `pickupEnabled`, `deliveryFee`, `minOrderValue`, `serviceArea`, `estimatedPrepMinutes`, `estimatedDeliveryMinutes`), student-focused campus copy for Food Square (Lovely Professional University, `fs-lpu`), and explicit `// TODO(owner): verify` markers on unverified oven/sourcing claims.
+- [x] **Phase 3 (Routing, Legal Pages & SEO):** Eliminated stale branch slugs (`bandra-west`, `downtown-central`), added category deep-linking (`/b/fs-lpu/menu?category=...`), icon header links with badges, legal/informational pages (`/about`, `/contact`, `/faq`, `/privacy`, `/terms`, `/food-safety`, `/refund-policy`), custom `not-found.tsx` / `error.tsx` boundaries, and `%s | Oven Xpress` metadata templates.
+- [x] **Phase 4 (Storefront UX, IST Hours & Structured Data):** Added menu search, veg-only filter, sorting, sticky category bar, mobile sticky mini-cart bar, variant/add-on modal, sold-out states, Asia/Kolkata live open/closed calculation, `+91` `tel:` links, testimonials, offers banner, responsive 360px–1280px layout, app icons, Open Graph/Twitter cards, `sitemap.xml`, `robots.txt`, and `Restaurant` JSON-LD.
+- [x] **Phase 5 (4-Role Auth Consolidation & Hardening):** Consolidated roles to `OWNER`, `MANAGER`, `STAFF`, `CUSTOMER` (replacing `ADMIN`; `/admin/*` routes mapped to `/owner/*` in `src/proxy.ts`), separated `/login` (email/phone + password/OTP, Google OAuth, forgot/reset password, Guest Checkout) from `/staff/login`, enforced CSRF Origin validation, rate-limiting/lockout, non-production `SEED_*` seeding, Owner `mustChangePassword` gate, and hardened `/report-bug` with honeypot + rate limiting + sanitized server errors.
+- [x] **Phases 6–8 (Role Portals, Coupons, Razorpay, SSE & Bug Reports):** Delivered Customer checkout, loyalty/addresses/orders/wishlist, coupon engine (`FIRST50`, `BIRTHDAY`), Razorpay Checkout + `/api/webhooks/razorpay` HMAC verification, KDS audio chime + incoming alert flash + Quick 86 stock toggle, `OwnerAnalyticsCharts`, `/owner/coupons`, `/owner/bug-reports`, and live Server-Sent Events (`/api/realtime/stream`).
+
 ## Current Task
 
-Step 22: Deployment, UAT & Production Launch fully completed, verified, tested, and documented.
+Phases 1–8 Campus Storefront, Whole-Rupee INR Pricing, Security Hardening & Operations Platform completed and verified (93 page routes, 24 API routes, 11/11 unit tests, clean TypeScript & production Next.js build).
 
 ## System Status
 
-PRODUCTION LAUNCH COMPLETE & FULLY OPERATIONAL. All 22 steps across the Oven Xpress platform are delivered, hardened, tested, and verified.
+COMPLETE & OPERATIONAL across all customer storefront and internal multi-role portals (`OWNER`, `MANAGER`, `STAFF`, `CUSTOMER`). Pending only Owner business confirmation on legal `[PLACEHOLDER]` fields and `// TODO(owner): verify` copy notes before external marketing/legal sign-off.
 
 ## Known Issues
 
-None (Zero P0, P1, P2, or P3 issues remaining).
+None (Zero blocking technical issues; `[PLACEHOLDER]` business/legal fields in static info pages and `// TODO(owner): verify` kitchen sourcing notes are intentionally flagged for Owner sign-off).
 
