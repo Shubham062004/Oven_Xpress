@@ -1,5 +1,6 @@
 import 'server-only';
 import { prisma } from '@/lib/db/prisma';
+import { computeCouponDiscount, evaluateBasicCouponRules } from './coupon-math';
 
 export interface ValidateCouponParams {
   code: string;
@@ -19,6 +20,7 @@ export interface ValidateCouponResult {
   discountType?: 'percentage' | 'fixed' | 'free_item';
   discountAmount?: number;
   percentage?: number;
+  maxDiscountAmount?: number | null;
   freeItemName?: string;
   requiresInstruction?: boolean;
   instructionPrompt?: string;
@@ -113,33 +115,29 @@ export async function validateCoupon({
     return { valid: false, message: 'Please enter a coupon code' };
   }
 
-  // Ensure default coupons exist in DB
-  await ensureDefaultCoupons();
-
   const coupon = await prisma.coupon.findUnique({
     where: { code: cleanCode },
   });
 
-  if (!coupon || !coupon.isActive) {
+  if (!coupon) {
     return { valid: false, message: 'Invalid or inactive coupon code' };
   }
 
-  // Check expiry date
-  const now = new Date();
-  if (coupon.startDate && coupon.startDate > now) {
-    return { valid: false, message: 'This coupon offer has not started yet' };
-  }
-  if (coupon.endDate && coupon.endDate < now) {
-    return { valid: false, message: 'This coupon code has expired' };
-  }
+  const maxDiscount = coupon.maxDiscountAmount ? Number(coupon.maxDiscountAmount) : null;
+  const basicEval = evaluateBasicCouponRules({
+    code: coupon.code,
+    isActive: coupon.isActive,
+    startDate: coupon.startDate,
+    endDate: coupon.endDate,
+    minOrderAmount: Number(coupon.minOrderAmount),
+    discountType: coupon.discountType,
+    discountValue: Number(coupon.discountValue),
+    maxDiscountAmount: maxDiscount,
+    subtotal,
+  });
 
-  // Check minimum order amount
-  const minOrder = Number(coupon.minOrderAmount);
-  if (subtotal < minOrder) {
-    return {
-      valid: false,
-      message: `Minimum order amount of ₹${minOrder} required to use "${coupon.code}"`,
-    };
+  if (!basicEval.valid) {
+    return { valid: false, message: basicEval.message };
   }
 
   // Check branch restriction
@@ -289,28 +287,15 @@ export async function validateCoupon({
     }
   }
 
-  // Calculate discount
-  let discountAmount = 0;
-  let clientDiscountType: 'percentage' | 'fixed' | 'free_item' = 'fixed';
-  let percentageValue: number | undefined = undefined;
-
-  if (coupon.discountType === 'FIXED_AMOUNT') {
-    clientDiscountType = 'fixed';
-    discountAmount = Math.min(Number(coupon.discountValue), subtotal);
-  } else if (coupon.discountType === 'PERCENTAGE') {
-    clientDiscountType = 'percentage';
-    percentageValue = Number(coupon.discountValue);
-    const rawDiscount = (subtotal * percentageValue) / 100;
-    if (coupon.maxDiscountAmount) {
-      discountAmount = Math.min(rawDiscount, Number(coupon.maxDiscountAmount));
-    } else {
-      discountAmount = rawDiscount;
-    }
-    discountAmount = Math.round(discountAmount * 100) / 100;
-  } else if (coupon.discountType === 'FREE_ITEM') {
-    clientDiscountType = 'free_item';
-    discountAmount = 0; // The item is given for free!
-  }
+  // Calculate discount via shared coupon math helper
+  const clientDiscountType = basicEval.discountType;
+  const percentageValue = basicEval.percentage;
+  const discountAmount = computeCouponDiscount({
+    discountType: coupon.discountType,
+    discountValue: Number(coupon.discountValue),
+    maxDiscountAmount: maxDiscount,
+    subtotal,
+  });
 
   return {
     valid: true,
@@ -323,6 +308,7 @@ export async function validateCoupon({
     discountType: clientDiscountType,
     discountAmount,
     percentage: percentageValue,
+    maxDiscountAmount: maxDiscount,
     freeItemName: coupon.freeItemName || undefined,
     requiresInstruction: coupon.requiresInstruction,
     instructionPrompt: coupon.instructionPrompt || undefined,

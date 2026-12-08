@@ -2455,6 +2455,69 @@ async function main() {
   }
   console.log(`    ✓ ${seededStructures} Baseline Salary Structures seeded`);
 
+  // 18. Seed Default Storefront Coupons (idempotent)
+  console.log('  → Seeding default storefront coupons...');
+  await prisma.coupon.upsert({
+    where: { code: 'FIRST50' },
+    update: {
+      title: 'First Order Discount',
+      description: 'Get ₹50 off on your very first order of ₹150 or more!',
+      discountType: 'FIXED_AMOUNT',
+      discountValue: 50,
+      minOrderAmount: 150,
+      maxUsesPerUser: 1,
+      userFilter: 'FIRST_ORDER_ONLY',
+      allBranches: true,
+      isActive: true,
+    },
+    create: {
+      code: 'FIRST50',
+      title: 'First Order Discount',
+      description: 'Get ₹50 off on your very first order of ₹150 or more!',
+      discountType: 'FIXED_AMOUNT',
+      discountValue: 50,
+      minOrderAmount: 150,
+      maxUsesPerUser: 1,
+      userFilter: 'FIRST_ORDER_ONLY',
+      allBranches: true,
+      isActive: true,
+    },
+  });
+
+  await prisma.coupon.upsert({
+    where: { code: 'BIRTHDAY' },
+    update: {
+      title: 'Birthday Special - Free Celebration Cake',
+      description: 'Enjoy a FREE Celebration Cake on orders above ₹1,500! Can be used multiple times.',
+      discountType: 'FREE_ITEM',
+      discountValue: 0,
+      minOrderAmount: 1500,
+      freeItemName: "Complimentary Chef's Birthday Cake (500g)",
+      requiresInstruction: true,
+      instructionPrompt: 'Name / Message to write on your Birthday Cake',
+      userFilter: 'ALL_USERS',
+      maxUsesPerUser: null,
+      allBranches: true,
+      isActive: true,
+    },
+    create: {
+      code: 'BIRTHDAY',
+      title: 'Birthday Special - Free Celebration Cake',
+      description: 'Enjoy a FREE Celebration Cake on orders above ₹1,500! Can be used multiple times.',
+      discountType: 'FREE_ITEM',
+      discountValue: 0,
+      minOrderAmount: 1500,
+      freeItemName: "Complimentary Chef's Birthday Cake (500g)",
+      requiresInstruction: true,
+      instructionPrompt: 'Name / Message to write on your Birthday Cake',
+      userFilter: 'ALL_USERS',
+      maxUsesPerUser: null,
+      allBranches: true,
+      isActive: true,
+    },
+  });
+  console.log('    ✓ Default coupons seeded (FIRST50, BIRTHDAY)');
+
   console.log('✅ Seed completed successfully!');
   console.log('\n⚠️  SECURITY NOTICE: The seeded credentials are for local development/testing only.');
   console.log('   Change environment variables for production deployments.\n');

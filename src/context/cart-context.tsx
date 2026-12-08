@@ -8,6 +8,7 @@ import {
   type PricingSettingsConfig,
 } from '@/lib/customer/pricing';
 import { DEFAULT_BRANCH_SLUG } from '@/lib/customer/branch-utils';
+import { computeCouponDiscount } from '@/lib/coupons/coupon-math';
 
 export interface CartItemAddOn {
   id: string;
@@ -54,8 +55,11 @@ export interface BranchInfo {
 export interface AppliedCoupon {
   code: string;
   title?: string;
+  /** Server-calculated rupee discount amount */
   discount: number;
   discountType: 'percentage' | 'fixed' | 'free_item';
+  percentage?: number;
+  maxDiscountAmount?: number | null;
   freeItemName?: string;
   requiresInstruction?: boolean;
   instructionPrompt?: string;
@@ -321,18 +325,76 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     [items]
   );
 
-  // Coupon discount calculation
+  // Coupon discount calculation — trusts server-computed amount (no hardcoded percentage cap)
   const rawDiscount = useMemo(() => {
     if (!appliedCoupon || subtotal === 0) return 0;
     if (appliedCoupon.discountType === 'free_item') {
       return 0;
     }
-    if (appliedCoupon.discountType === 'percentage') {
-      const pctDiscount = Math.round((subtotal * appliedCoupon.discount) / 100);
-      return Math.min(pctDiscount, 250);
+    if (appliedCoupon.discountType === 'percentage' && typeof appliedCoupon.percentage === 'number') {
+      return Math.round(
+        computeCouponDiscount({
+          discountType: 'percentage',
+          discountValue: appliedCoupon.percentage,
+          maxDiscountAmount: appliedCoupon.maxDiscountAmount,
+          subtotal,
+        })
+      );
     }
     return Math.min(Math.round(appliedCoupon.discount), subtotal);
   }, [appliedCoupon, subtotal]);
+
+  // Re-validate applied coupon on the server whenever cart subtotal or branch changes
+  const activeCouponCode = appliedCoupon?.code;
+  const activeCouponInstruction = appliedCoupon?.instruction;
+  useEffect(() => {
+    if (!isLoaded || !activeCouponCode || subtotal <= 0) return;
+    let cancelled = false;
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await validateCustomerCouponAction({
+          code: activeCouponCode,
+          subtotal,
+          branchId: branch?.id,
+          instruction: activeCouponInstruction,
+        });
+        if (cancelled) return;
+
+        if (!res.valid) {
+          setAppliedCoupon(null);
+          return;
+        }
+
+        const nextDiscount = Math.round(res.discountAmount || 0);
+        setAppliedCoupon((prev) => {
+          if (!prev || prev.code !== activeCouponCode) return prev;
+          if (
+            prev.discount === nextDiscount &&
+            prev.discountType === (res.discountType || 'fixed') &&
+            prev.percentage === res.percentage &&
+            (prev.maxDiscountAmount ?? null) === (res.maxDiscountAmount ?? null)
+          ) {
+            return prev;
+          }
+          return {
+            ...prev,
+            discount: nextDiscount,
+            discountType: res.discountType || 'fixed',
+            percentage: res.percentage,
+            maxDiscountAmount: res.maxDiscountAmount ?? null,
+          };
+        });
+      } catch {
+        // Keep current coupon state on transient network failure
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isLoaded, activeCouponCode, activeCouponInstruction, subtotal, branch?.id]);
 
   const breakdown = useMemo(
     () =>
@@ -376,6 +438,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         title: res.title,
         discount: Math.round(res.discountAmount || 0),
         discountType: res.discountType || 'fixed',
+        percentage: res.percentage,
+        maxDiscountAmount: res.maxDiscountAmount ?? null,
         freeItemName: res.freeItemName,
         requiresInstruction: res.requiresInstruction,
         instructionPrompt: res.instructionPrompt,
