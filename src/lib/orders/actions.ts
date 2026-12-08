@@ -36,7 +36,8 @@ import {
 import { deriveOrderPaymentSummary } from '@/lib/payments/constants';
 import { createAuditLog } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
-import { getSetting } from '@/lib/settings/settings-service';
+import { getSetting, getCustomerPricingConfig } from '@/lib/settings/settings-service';
+import { generateOrderNumber } from '@/lib/orders/order-number';
 
 function isRedirectError(error: unknown): boolean {
   return (
@@ -55,50 +56,6 @@ async function revalidateOrderRoutes(orderId?: string): Promise<void> {
   if (orderId) {
     revalidatePath(`/orders/${orderId}`);
   }
-}
-
-/**
- * Concurrency-safe sequential order number generator.
- * Format: ORD-YYYY-000001
- * Uses PostgreSQL advisory transaction lock to guarantee uniqueness under concurrent requests.
- */
-async function generateOrderNumber(
-  tx: Prisma.TransactionClient,
-  branchId?: string
-): Promise<string> {
-  const currentYear = new Date().getFullYear();
-  const configuredPrefix = await getSetting<string>('ORDER_NUMBER_PREFIX', branchId);
-  const prefixStr = configuredPrefix || 'ORD';
-  const prefix = `${prefixStr}-${currentYear}-`;
-
-  // Acquire PostgreSQL transaction-level advisory lock using a hash of the sequence key
-  const lockKey = `order_number_seq_${currentYear}`;
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
-
-  const latestOrder = await tx.order.findFirst({
-    where: {
-      orderNumber: {
-        startsWith: prefix,
-      },
-    },
-    orderBy: {
-      orderNumber: 'desc',
-    },
-    select: {
-      orderNumber: true,
-    },
-  });
-
-  let nextSequence = 1;
-  if (latestOrder?.orderNumber) {
-    const parts = latestOrder.orderNumber.split('-');
-    const lastSeq = parseInt(parts[parts.length - 1], 10);
-    if (!isNaN(lastSeq)) {
-      nextSequence = lastSeq + 1;
-    }
-  }
-
-  return `${prefix}${nextSequence.toString().padStart(6, '0')}`;
 }
 
 /**
@@ -683,7 +640,8 @@ export async function createOrder(
       }
 
       const branchOverride = dbItem.branchAvailability[0];
-      if (branchOverride && !branchOverride.isAvailable) {
+      const branchAvailable = branchOverride ? branchOverride.isAvailable : true;
+      if (!dbItem.isAvailable || !branchAvailable) {
         return {
           success: false,
           error: `Menu item "${dbItem.name}" is marked unavailable at this branch`,
@@ -709,14 +667,27 @@ export async function createOrder(
       });
     }
 
-    // Server-side financial calculations
-    // 5% standard food tax rate
-    const calculatedTax = Math.round(calculatedSubtotal * 0.05 * 100) / 100;
+    // Server-side financial calculations aligned with SystemSetting + branch pricing config
+    const pricingConfig = await getCustomerPricingConfig(branchId);
     const orderDiscount = Math.min(discountAmount, calculatedSubtotal);
-    const effectiveDelivery = orderType === OrderType.DELIVERY ? deliveryCharge : 0;
+    const taxableAmount = Math.max(0, calculatedSubtotal - orderDiscount);
+    const calculatedTax =
+      Math.round(taxableAmount * (Math.max(0, pricingConfig.gstPercent) / 100) * 100) / 100;
+    const calculatedPackaging =
+      orderType === OrderType.DINE_IN ? 0 : Math.max(0, pricingConfig.packagingCharge);
+    const defaultDeliveryFee =
+      pricingConfig.freeDeliveryAbove > 0 && calculatedSubtotal >= pricingConfig.freeDeliveryAbove
+        ? 0
+        : pricingConfig.deliveryFee;
+    const effectiveDelivery =
+      orderType === OrderType.DELIVERY
+        ? deliveryCharge > 0
+          ? deliveryCharge
+          : defaultDeliveryFee
+        : 0;
     const grandTotal = Math.max(
       0,
-      calculatedSubtotal - orderDiscount + calculatedTax + effectiveDelivery
+      taxableAmount + calculatedTax + calculatedPackaging + effectiveDelivery
     );
 
     // Concurrency-safe atomic transaction
@@ -761,6 +732,7 @@ export async function createOrder(
               subtotal: new Prisma.Decimal(calculatedSubtotal.toFixed(2)),
               discountAmount: new Prisma.Decimal(orderDiscount.toFixed(2)),
               taxAmount: new Prisma.Decimal(calculatedTax.toFixed(2)),
+              packagingCharge: new Prisma.Decimal(calculatedPackaging.toFixed(2)),
               deliveryCharge: new Prisma.Decimal(effectiveDelivery.toFixed(2)),
               totalAmount: new Prisma.Decimal(grandTotal.toFixed(2)),
               notes: notes || null,

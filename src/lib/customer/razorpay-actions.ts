@@ -170,6 +170,7 @@ export async function initiateRazorpayOrderAction(
     }
 
     // 6. Generate order identifiers
+    // TODO(payments): switch to generateOrderNumber()
     const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
     const orderNumber = `OX-${datePrefix}-${randomSuffix}`;

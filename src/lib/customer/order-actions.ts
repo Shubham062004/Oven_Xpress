@@ -1,5 +1,6 @@
 'use server';
 
+import { randomInt } from 'node:crypto';
 import { prisma } from '@/lib/db/prisma';
 import { getCurrentUser } from '@/lib/auth/guards';
 import { revalidatePath } from 'next/cache';
@@ -10,6 +11,7 @@ import { recordCouponUsage } from '@/lib/coupons/coupon-service';
 import { prepareValidatedCustomerOrder } from '@/lib/customer/order-pricing-server';
 import { getProductImage } from '@/lib/customer/menu-utils';
 import { canCustomerCancelOrderStatus } from '@/lib/orders/transitions';
+import { generateOrderNumber, formatOrderNumberDateKeyIST } from '@/lib/orders/order-number';
 
 export interface CheckoutOrderItem {
   menuItemId: string;
@@ -174,15 +176,15 @@ export async function createCustomerOrderAction(
       }
     }
 
-    // 6. Generate unique orderNumber, paymentNumber, and cryptographically secure tracking token
-    const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    const orderNumber = `OX-${datePrefix}-${randomSuffix}`;
-    const paymentNumber = `PAY-${datePrefix}-${randomSuffix}`;
+    // 6. Generate paymentNumber & tracking token; generate sequential OX orderNumber atomically inside tx
+    const datePrefix = formatOrderNumberDateKeyIST();
+    const paymentNumber = `PAY-${datePrefix}-${randomInt(1000, 9999)}`;
     const { token: trackingToken, tokenHash: trackingTokenHash } = generateTrackingToken();
 
     // 7. Atomic transaction to create order, order items, audit log, and payment
     const createdOrder = await prisma.$transaction(async (tx) => {
+      const orderNumber = await generateOrderNumber(tx, branchId);
+
       // Create order
       const order = await tx.order.create({
         data: {
@@ -239,6 +241,7 @@ export async function createCustomerOrderAction(
           branchId,
           amount: totalAmount,
           method: paymentMethod as PaymentMethod,
+          // TODO(payments): verify non-CASH payment status transitions remain payment-owned
           status: paymentMethod === 'CASH' ? 'PENDING' : 'SUCCESS',
           processedBy: currentUser ? currentUser.name : customerName,
           notes: `Customer checkout via ${paymentMethod}`,
@@ -265,7 +268,7 @@ export async function createCustomerOrderAction(
     }
 
     try {
-      revalidatePath(`/track/${orderNumber}`);
+      revalidatePath(`/track/${createdOrder.orderNumber}`);
       revalidatePath('/account/orders');
     } catch {
       // Graceful fallback when invoked outside a Next.js request context (e.g. CLI, tests)

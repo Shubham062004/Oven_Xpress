@@ -9,6 +9,7 @@ import { checkRateLimit } from '@/lib/security/rate-limit';
 import { saveBugReportScreenshot } from '@/lib/storage/bug-reports';
 import { createNotification } from '@/lib/notifications/notification-service';
 import { publishBugReport } from '@/lib/realtime/event-bus';
+import { isOperationalRole } from '@/lib/permissions/definitions';
 import {
   createBugReportSchema,
   updateBugReportStatusSchema,
@@ -220,6 +221,14 @@ export async function createBugReport(
 
     // Also notify the reporting user so it shows up in their Notification section
     if (currentUserId) {
+      const reporter = await prisma.user.findUnique({
+        where: { id: currentUserId },
+        select: { role: { select: { name: true } } },
+      });
+      const reporterActionUrl = isOperationalRole(reporter?.role?.name || '')
+        ? `/bug-reports/${created.id}`
+        : `/account/reports/${created.id}`;
+
       await createNotification({
         recipientUserId: currentUserId,
         branchId: null,
@@ -229,7 +238,7 @@ export async function createBugReport(
         message: `Your bug report "${created.title}" has been submitted successfully to technical support.`,
         entityType: 'BugReport',
         entityId: created.id,
-        actionUrl: `/bug-reports/${created.id}`,
+        actionUrl: reporterActionUrl,
         dedupeKey: `bug-report-submit:${created.id}:${currentUserId}`,
       });
     }
@@ -414,6 +423,9 @@ export async function updateBugReportStatus(
           id: true,
           name: true,
           email: true,
+          role: {
+            select: { name: true },
+          },
         },
       },
     },
@@ -423,6 +435,9 @@ export async function updateBugReportStatus(
   if (updated.userId) {
     try {
       const isResolved = status === 'RESOLVED';
+      const reporterActionUrl = isOperationalRole(updated.user?.role?.name || '')
+        ? `/bug-reports/${updated.id}`
+        : `/account/reports/${updated.id}`;
       await createNotification({
         recipientUserId: updated.userId,
         branchId: null,
@@ -432,7 +447,7 @@ export async function updateBugReportStatus(
         message: `Your report status was updated to "${status}".${resolutionNote ? ` Note: ${resolutionNote}` : ''}`,
         entityType: 'BugReport',
         entityId: updated.id,
-        actionUrl: `/bug-reports/${updated.id}`,
+        actionUrl: reporterActionUrl,
         dedupeKey: `bug-report-status:${updated.id}:${status}`,
       });
     } catch (err) {
