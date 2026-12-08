@@ -99,12 +99,29 @@ export function BranchEmployeesDialog({
   useEffect(() => {
     let active = true;
     if (open && branch) {
-      getBranchEmployeesToday(branch.id).then((res) => {
-        if (active && res.success && res.data) {
-          setEmployees(res.data.employees);
-          setUnassignedEmployees(res.data.unassignedEmployees);
-        }
+      Promise.resolve().then(() => {
+        if (!active) return;
+        setLoading(true);
+        setSearch('');
+        setShowAddStaff(false);
+        setEditingWorkId(null);
       });
+      getBranchEmployeesToday(branch.id)
+        .then((res) => {
+          if (!active) return;
+          if (res.success && res.data) {
+            setEmployees(res.data.employees);
+            setUnassignedEmployees(res.data.unassignedEmployees);
+          } else {
+            toast.error(res.error || 'Failed to load branch staff.');
+          }
+        })
+        .catch(() => {
+          if (active) toast.error('Error loading branch staff.');
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
     }
     return () => {
       active = false;
@@ -198,21 +215,21 @@ export function BranchEmployeesDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+      <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto overflow-x-hidden p-5 sm:p-6">
+        <DialogHeader className="pr-8">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary mt-0.5">
               <Users className="size-4.5" />
             </div>
-            <div>
-              <DialogTitle className="text-base font-semibold flex items-center gap-2">
-                <span>{branch.name} — Staff & Work</span>
-                <Badge variant="outline" className="font-mono text-xs">
+            <div className="min-w-0 flex-1">
+              <DialogTitle className="text-base font-semibold flex flex-wrap items-center gap-2 leading-snug">
+                <span className="truncate">{branch.name} — Staff &amp; Work</span>
+                <Badge variant="outline" className="font-mono text-xs shrink-0">
                   {branch.code}
                 </Badge>
               </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1.5">
-                <Calendar className="size-3" />
+              <DialogDescription className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
+                <Calendar className="size-3 shrink-0" />
                 <span>Assigned staff and work roles for today ({todayFormatted})</span>
               </DialogDescription>
             </div>
@@ -220,14 +237,14 @@ export function BranchEmployeesDialog({
         </DialogHeader>
 
         {/* Toolbar: Search & Add Staff Toggle */}
-        <div className="flex flex-col sm:flex-row gap-2.5 justify-between items-stretch sm:items-center pt-2">
-          <div className="relative flex-1">
+        <div className="flex flex-col sm:flex-row gap-2.5 justify-between items-stretch sm:items-center pt-1 min-w-0">
+          <div className="relative flex-1 min-w-0">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
             <Input
               placeholder="Search by name, code, or role..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 h-9 text-xs"
+              className="pl-8 h-9 text-xs w-full"
             />
           </div>
 
@@ -344,32 +361,32 @@ export function BranchEmployeesDialog({
                 return (
                   <div
                     key={emp.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg border bg-card hover:bg-muted/20 transition-colors"
+                    className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 rounded-xl border bg-card hover:bg-muted/20 transition-colors min-w-0"
                   >
                     {/* Employee Profile */}
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
                         {emp.firstName.charAt(0)}
                         {emp.lastName.charAt(0)}
                       </div>
-                      <div>
-                        <div className="flex items-center gap-1.5 font-medium text-sm text-foreground">
-                          <span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-sm text-foreground">
+                          <span className="truncate">
                             {emp.firstName} {emp.lastName}
                           </span>
-                          <Badge variant="outline" className="font-mono text-[10px] px-1 py-0">
+                          <Badge variant="outline" className="font-mono text-[10px] px-1.5 py-0 shrink-0">
                             {emp.employeeCode}
                           </Badge>
                         </div>
-                        <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
-                          <span className="flex items-center gap-1">
-                            <Phone className="size-3" />
-                            {emp.phone}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground mt-1 min-w-0">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                            <Phone className="size-3 shrink-0" />
+                            <span>{emp.phone}</span>
                           </span>
                           {emp.email && (
-                            <span className="hidden sm:flex items-center gap-1">
-                              <Mail className="size-3" />
-                              {emp.email}
+                            <span className="inline-flex items-center gap-1 min-w-0 max-w-full truncate">
+                              <Mail className="size-3 shrink-0" />
+                              <span className="truncate">{emp.email}</span>
                             </span>
                           )}
                         </div>
@@ -377,9 +394,9 @@ export function BranchEmployeesDialog({
                     </div>
 
                     {/* Work Role & Attendance + Actions */}
-                    <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center justify-between md:justify-end gap-1.5 min-w-0">
                       {isEditingWork ? (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <Select
                             value={newWorkRole}
                             onValueChange={(val) => setNewWorkRole(val ?? 'Kitchen')}
@@ -413,11 +430,11 @@ export function BranchEmployeesDialog({
                           </Button>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {/* Work Role Badge */}
                           <Badge
                             variant="secondary"
-                            className="text-xs font-medium cursor-pointer hover:bg-muted"
+                            className="text-xs font-medium cursor-pointer hover:bg-muted whitespace-nowrap"
                             onClick={() => {
                               setEditingWorkId(emp.id);
                               setNewWorkRole(emp.designation || 'Kitchen');
@@ -432,7 +449,7 @@ export function BranchEmployeesDialog({
                           {emp.todayAttendance ? (
                             <Badge
                               variant="outline"
-                              className="text-[11px] text-green-700 dark:text-green-400 bg-green-500/10 border-green-500/30"
+                              className="text-[11px] text-green-700 dark:text-green-400 bg-green-500/10 border-green-500/30 whitespace-nowrap"
                             >
                               <CheckCircle2 className="mr-1 size-3" />
                               {emp.todayAttendance.checkIn
@@ -440,7 +457,7 @@ export function BranchEmployeesDialog({
                                 : emp.todayAttendance.status}
                             </Badge>
                           ) : (
-                            <Badge variant="outline" className="text-[11px] text-muted-foreground">
+                            <Badge variant="outline" className="text-[11px] text-muted-foreground whitespace-nowrap">
                               <Clock className="mr-1 size-3" />
                               Not checked in
                             </Badge>
@@ -454,7 +471,7 @@ export function BranchEmployeesDialog({
                               setEditingWorkId(emp.id);
                               setNewWorkRole(emp.designation || 'Kitchen');
                             }}
-                            className="h-8 text-xs px-2 text-primary hover:bg-primary/10"
+                            className="h-8 text-xs px-2 text-primary hover:bg-primary/10 whitespace-nowrap"
                             title="Change work role"
                           >
                             Change Work
@@ -465,7 +482,7 @@ export function BranchEmployeesDialog({
                             variant="ghost"
                             size="icon-sm"
                             onClick={() => handleRemoveFromBranch(emp.id, `${emp.firstName} ${emp.lastName}`)}
-                            className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                            className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
                             title="Unassign from branch"
                           >
                             <UserX className="size-3.5" />
