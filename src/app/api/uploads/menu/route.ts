@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const rate = checkRateLimit(`upload:menu:${user.id}`, {
+    const rate = await checkRateLimit(`upload:menu:${user.id}`, {
       windowMs: 5 * 60 * 1000,
       maxRequests: 20,
     });

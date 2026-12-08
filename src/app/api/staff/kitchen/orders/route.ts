@@ -1,7 +1,30 @@
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { validateSession } from '@/lib/auth/session';
 import { isOperationalRole } from '@/lib/permissions/definitions';
 import { getKitchenOrders } from '@/lib/kitchen/actions';
+
+export const dynamic = 'force-dynamic';
+
+function computeKitchenBoardEtag(
+  branchId: string | undefined,
+  orderType: string | undefined,
+  data: {
+    newOrders: Array<{ id: string; status: string; preparingAt: string | null; readyAt: string | null; prepMinutes: number | null; inventoryConsumed: boolean }>;
+    preparingOrders: Array<{ id: string; status: string; preparingAt: string | null; readyAt: string | null; prepMinutes: number | null; inventoryConsumed: boolean }>;
+    readyOrders: Array<{ id: string; status: string; preparingAt: string | null; readyAt: string | null; prepMinutes: number | null; inventoryConsumed: boolean }>;
+  }
+): string {
+  const signature = JSON.stringify({
+    b: branchId ?? 'ALL',
+    t: orderType ?? 'ALL',
+    n: data.newOrders.map((o) => [o.id, o.status, o.inventoryConsumed]),
+    p: data.preparingOrders.map((o) => [o.id, o.status, o.preparingAt, o.prepMinutes]),
+    r: data.readyOrders.map((o) => [o.id, o.status, o.readyAt]),
+  });
+  const digest = createHash('sha1').update(signature).digest('hex');
+  return `"kds-${digest}"`;
+}
 
 export async function GET(request: Request) {
   const { user } = await validateSession();
@@ -22,5 +45,29 @@ export async function GET(request: Request) {
   const orderType = searchParams.get('orderType') || undefined;
 
   const result = await getKitchenOrders(branchId, orderType);
-  return NextResponse.json(result);
+  if (!result.success || !result.data) {
+    return NextResponse.json(result, {
+      status: 500,
+      headers: { 'Cache-Control': 'private, no-cache' },
+    });
+  }
+
+  const etag = computeKitchenBoardEtag(branchId, orderType, result.data);
+  const ifNoneMatch = request.headers.get('if-none-match');
+  if (ifNoneMatch && ifNoneMatch.replace(/^W\//, '') === etag) {
+    return new NextResponse(null, {
+      status: 304,
+      headers: {
+        ETag: etag,
+        'Cache-Control': 'private, no-cache',
+      },
+    });
+  }
+
+  return NextResponse.json(result, {
+    headers: {
+      ETag: etag,
+      'Cache-Control': 'private, no-cache',
+    },
+  });
 }

@@ -151,7 +151,7 @@ export async function loginAction(
     validationResult.data;
 
   // 3. Abuse Protection: Dual-layer rate limiting (per-identifier: 5/15m + per-IP: 25/15m)
-  const abuseCheck = checkLoginAbuse({
+  const abuseCheck = await checkLoginAbuse({
     email: cleanIdentifier,
     clientIp: clientCtx.ipAddress ?? undefined,
   });
@@ -286,7 +286,7 @@ export async function loginAction(
     }
 
     // Success: clear rate limiter
-    resetLoginRateLimit(cleanIdentifier, clientCtx.ipAddress ?? undefined);
+    await resetLoginRateLimit(cleanIdentifier, clientCtx.ipAddress ?? undefined);
 
     // 6. Create persistent session and set HTTP-only cookies
     await createSession(user.id, {
@@ -426,7 +426,7 @@ export async function registerAction(
   const { name: cleanName, email: cleanEmail, phone: cleanPhone, password: cleanPassword } = validationResult.data;
 
   // 3. Abuse check / Rate limiting
-  const abuseCheck = checkLoginAbuse({
+  const abuseCheck = await checkLoginAbuse({
     email: cleanEmail,
     clientIp: clientCtx.ipAddress ?? undefined,
   });
@@ -633,7 +633,7 @@ export async function requestPasswordResetAction(
 
   // Rate Limiting: 3 requests per 15 minutes per email
   const rateLimitKey = `pwd-reset-req:${cleanEmail}`;
-  const rateLimitResult = checkRateLimit(rateLimitKey, {
+  const rateLimitResult = await checkRateLimit(rateLimitKey, {
     windowMs: 15 * 60 * 1000,
     maxRequests: 3,
   });
@@ -755,7 +755,7 @@ export async function resetPasswordAction(
 
   // Rate Limiting: 5 attempts per 15 minutes on password reset execution
   const rateLimitKey = `pwd-reset-submit:${cleanToken.slice(0, 16)}`;
-  const rateLimitResult = checkRateLimit(rateLimitKey, {
+  const rateLimitResult = await checkRateLimit(rateLimitKey, {
     windowMs: 15 * 60 * 1000,
     maxRequests: 5,
   });
@@ -832,7 +832,7 @@ export async function requestEmailVerificationAction(
 
   // Rate Limiting: 3 verification emails per 15 minutes per address
   const rateLimitKey = `email-verify-req:${cleanEmail}`;
-  const rateLimitResult = checkRateLimit(rateLimitKey, {
+  const rateLimitResult = await checkRateLimit(rateLimitKey, {
     windowMs: 15 * 60 * 1000,
     maxRequests: 3,
   });
@@ -921,7 +921,7 @@ export async function verifyEmailAction(
 
   // Rate Limiting: 10 attempts per 15 minutes per token prefix
   const rateLimitKey = `email-verify-submit:${token.slice(0, 16)}`;
-  const rateLimitResult = checkRateLimit(rateLimitKey, {
+  const rateLimitResult = await checkRateLimit(rateLimitKey, {
     windowMs: 15 * 60 * 1000,
     maxRequests: 10,
   });

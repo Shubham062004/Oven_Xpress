@@ -80,7 +80,9 @@ All production environment variables must be configured directly within the depl
 | Variable | Environment | Type | Description | Production Requirement |
 | :--- | :--- | :--- | :--- | :--- |
 | `DATABASE_URL` | Server Only | Secret | PostgreSQL connection string with SSL | Managed cloud database instance (`sslmode=require`) |
-| `AUTH_SECRET` | Server Only | Secret | 32+ character high-entropy key for sessions | Cryptographically generated string (`openssl rand -base64 32`) |
+| `AUTH_COOKIE_SECRET` / `AUTH_SECRET` | Server Only | Secret | 32+ character high-entropy key for sessions & signed cookies | Cryptographically generated string (`openssl rand -base64 32`) |
+| `UPSTASH_REDIS_REST_URL` | Server Only | Secret | Upstash Redis REST API base URL for distributed rate limiting & cache | Required in multi-instance Vercel production |
+| `UPSTASH_REDIS_REST_TOKEN` | Server Only | Secret | Upstash Redis REST bearer token | Required in multi-instance Vercel production |
 | `NODE_ENV` | Server Only | String | Runtime environment mode | Must be set to `production` |
 | `NEXT_PUBLIC_APP_URL` | Public / Browser | String | Canonical URL of deployed application | Production domain (e.g., `https://app.ovenxpress.com`) |
 | `NEXT_PUBLIC_APP_NAME` | Public / Browser | String | Branding name | Defaults to `"Oven Xpress"` |

@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Rate limiting: 10 avatar uploads per 5 minutes per user
-    const rateLimit = checkRateLimit(`upload:avatar:${user.id}`, {
+    const rateLimit = await checkRateLimit(`upload:avatar:${user.id}`, {
       windowMs: 5 * 60 * 1000,
       maxRequests: 10,
     });

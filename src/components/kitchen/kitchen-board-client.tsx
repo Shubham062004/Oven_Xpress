@@ -36,7 +36,6 @@ import { useRealtime } from '@/lib/realtime/use-realtime';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { logoutAction } from '@/lib/auth/actions';
 import {
-  getKitchenOrders,
   getKitchenBranchStock,
   toggleKitchenMenuItemStock,
   startOrderPreparation,
@@ -102,10 +101,12 @@ export function KitchenBoardClient({
   const [orderTypeFilter, setOrderTypeFilter] = useState<string>('ALL');
   const [activeColumnView, setActiveColumnView] = useState<'ALL' | 'NEW' | 'PREPARING' | 'READY'>('ALL');
 
-  // Real-time auto-refresh state (15s interval)
+  // Real-time ETag polling interval (~5s for serverless reliability)
+  const KITCHEN_POLL_INTERVAL_SECONDS = 5;
   const [isAutoRefresh, setIsAutoRefresh] = useState<boolean>(true);
-  const [countdown, setCountdown] = useState<number>(15);
+  const [countdown, setCountdown] = useState<number>(KITCHEN_POLL_INTERVAL_SECONDS);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const boardEtagRef = useRef<string | null>(null);
   const [currentTime, setCurrentTime] = useState<number>(() => Date.now());
 
   // Action processing state per order
@@ -214,13 +215,47 @@ export function KitchenBoardClient({
     return () => clearInterval(timer);
   }, []);
 
-  // Fetch kitchen orders
+  // Fetch kitchen orders via lightweight ETag endpoint
   const fetchBoard = useCallback(
-    async (branch: string = selectedBranch, type: string = orderTypeFilter) => {
+    async (
+      branch: string = selectedBranch,
+      type: string = orderTypeFilter,
+      forceFull: boolean = false
+    ) => {
       setIsRefreshing(true);
       try {
-        const res = await getKitchenOrders(branch, type);
+        const params = new URLSearchParams();
+        if (branch && branch !== 'ALL') params.set('branchId', branch);
+        if (type && type !== 'ALL') params.set('orderType', type);
+
+        const headers: Record<string, string> = {};
+        if (!forceFull && boardEtagRef.current) {
+          headers['If-None-Match'] = boardEtagRef.current;
+        }
+
+        const response = await fetch(`/api/staff/kitchen/orders?${params.toString()}`, {
+          method: 'GET',
+          headers,
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
+
+        if (response.status === 304) {
+          return;
+        }
+
+        const res = (await response.json()) as {
+          success: boolean;
+          data?: KitchenBoardData;
+          error?: string;
+        };
+
         if (res.success && res.data) {
+          const nextEtag = response.headers.get('etag');
+          if (nextEtag) {
+            boardEtagRef.current = nextEtag;
+          }
+
           if (res.data.stats.newOrdersCount > prevNewCountRef.current) {
             playNewOrderChime();
             const latestOrder = res.data.newOrders[res.data.newOrders.length - 1];
@@ -235,14 +270,15 @@ export function KitchenBoardClient({
         console.error('KDS refresh error:', err);
       } finally {
         setIsRefreshing(false);
-        setCountdown(15);
+        setCountdown(5);
       }
     },
     [selectedBranch, orderTypeFilter, playNewOrderChime]
   );
 
-  // Subscribe to live kitchen events
+  // Single-node dev SSE supplement (production Vercel instances rely on 5s ETag polling)
   useRealtime({
+    enabled: process.env.NODE_ENV !== 'production',
     branchId: selectedBranch !== 'ALL' ? selectedBranch : userBranchId || undefined,
     eventTypes: ['order:created', 'order:status_changed', 'kitchen:status_changed'],
     onEvent: (evt) => {
@@ -250,11 +286,11 @@ export function KitchenBoardClient({
         playNewOrderChime();
         setNewOrderFlash('New order incoming!');
       }
-      fetchBoard();
+      fetchBoard(selectedBranch, orderTypeFilter, true);
     },
   });
 
-  // Auto-refresh countdown loop
+  // Auto-refresh ~5s ETag polling countdown loop
   useEffect(() => {
     if (!isAutoRefresh) return;
 
@@ -262,7 +298,7 @@ export function KitchenBoardClient({
       setCountdown((prev) => {
         if (prev <= 1) {
           fetchBoard();
-          return 15;
+          return 5;
         }
         return prev - 1;
       });
@@ -273,14 +309,16 @@ export function KitchenBoardClient({
 
   // Handle branch switch
   const handleBranchChange = (newBranch: string) => {
+    boardEtagRef.current = null;
     setSelectedBranch(newBranch);
-    fetchBoard(newBranch, orderTypeFilter);
+    fetchBoard(newBranch, orderTypeFilter, true);
   };
 
   // Handle order type filter
   const handleTypeChange = (newType: string) => {
+    boardEtagRef.current = null;
     setOrderTypeFilter(newType);
-    fetchBoard(selectedBranch, newType);
+    fetchBoard(selectedBranch, newType, true);
   };
 
   // Fullscreen toggle
@@ -623,7 +661,7 @@ export function KitchenBoardClient({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => fetchBoard()}
+            onClick={() => void fetchBoard(selectedBranch, orderTypeFilter, true)}
             disabled={isRefreshing}
             className="h-8 w-8 p-0 shrink-0"
             title="Refresh Now"

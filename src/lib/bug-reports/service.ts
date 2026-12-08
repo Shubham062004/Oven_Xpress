@@ -116,7 +116,7 @@ export async function createBugReport(
 
   // 1. Rate Limiting: Max 5 bug reports per 15 minutes per IP
   const rateLimitKey = `bug-report:${clientIp}`;
-  const rateCheck = checkRateLimit(rateLimitKey, {
+  const rateCheck = await checkRateLimit(rateLimitKey, {
     windowMs: 15 * 60 * 1000,
     maxRequests: 5,
   });

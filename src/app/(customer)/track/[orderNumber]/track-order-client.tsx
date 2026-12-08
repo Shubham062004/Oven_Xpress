@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -87,6 +87,8 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
   const [order, setOrder] = useState<TrackOrderData>(initialOrder);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
+  const orderEtagRef = useRef<string | null>(null);
+  const isTerminalStatus = order.status === 'COMPLETED' || order.status === 'CANCELLED';
 
   // Razorpay & UPI QR payment state for unpaid / pending orders
   const [isPaying, setIsPaying] = useState(false);
@@ -306,24 +308,53 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
     }
   };
 
-  // Manual & Polling resync function
-  const refreshStatus = useCallback(async () => {
-    setIsRefreshing(true);
-    try {
-      const fresh = await getCustomerOrderDetails(order.orderNumber, token);
-      if (fresh) {
-        setOrder(fresh);
-        setLastUpdated(new Date());
-      }
-    } catch (err) {
-      console.error('Failed to refresh order status:', err);
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [order.orderNumber, token]);
+  // Manual & ~5s ETag polling resync function
+  const refreshStatus = useCallback(
+    async (forceFull: boolean = false) => {
+      setIsRefreshing(true);
+      try {
+        const params = new URLSearchParams();
+        if (token) params.set('token', token);
+        const qs = params.toString();
+        const url = `/api/storefront/track/${encodeURIComponent(order.orderNumber)}${qs ? `?${qs}` : ''}`;
 
-  // Hook into Real-time SSE stream
-  const { isConnected } = useRealtime({
+        const headers: Record<string, string> = {};
+        if (!forceFull && orderEtagRef.current) {
+          headers['If-None-Match'] = orderEtagRef.current;
+        }
+
+        const res = await fetch(url, {
+          method: 'GET',
+          headers,
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
+
+        if (res.status === 304) {
+          return;
+        }
+
+        const json = (await res.json()) as { success?: boolean; data?: TrackOrderData };
+        if (res.ok && json.success && json.data) {
+          const etag = res.headers.get('etag');
+          if (etag) {
+            orderEtagRef.current = etag;
+          }
+          setOrder(json.data);
+          setLastUpdated(new Date());
+        }
+      } catch (err) {
+        console.error('Failed to refresh order status:', err);
+      } finally {
+        setIsRefreshing(false);
+      }
+    },
+    [order.orderNumber, token]
+  );
+
+  // Single-node dev SSE supplement (production relies on 5s ETag polling)
+  const { isConnected: isSseConnected } = useRealtime({
+    enabled: process.env.NODE_ENV !== 'production' && !isTerminalStatus,
     orderNumber: order.orderNumber,
     token,
     eventTypes: ['order:status_changed', 'kitchen:status_changed', 'payment:updated'],
@@ -349,13 +380,31 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
     },
   });
 
-  // Background polling fallback every 25s (resyncs if disconnected or tab was in background)
+  // Cross-instance ~5s ETag polling for active orders (pauses when tab is hidden)
   useEffect(() => {
+    if (isTerminalStatus) return;
+
     const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
       refreshStatus();
-    }, 25000);
-    return () => clearInterval(timer);
-  }, [refreshStatus]);
+    }, 5000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshStatus();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [refreshStatus, isTerminalStatus]);
+
+  const isLiveActive = isSseConnected || !isTerminalStatus;
 
   return (
     <div className="w-full max-w-4xl mx-auto px-4 py-8 space-y-8">
@@ -373,24 +422,24 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
           {/* Real-time connection badge */}
           <div
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
-              isConnected
+              isLiveActive
                 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                : 'bg-muted text-muted-foreground border-border'
             }`}
           >
-            {isConnected ? (
+            {isLiveActive ? (
               <>
                 <span className="relative flex size-2">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                   <span className="relative inline-flex rounded-full size-2 bg-emerald-500" />
                 </span>
                 <Wifi className="size-3.5" />
-                <span>Live Tracking</span>
+                <span>{isSseConnected ? 'Live Tracking' : 'Live Sync (~5s)'}</span>
               </>
             ) : (
               <>
                 <WifiOff className="size-3.5" />
-                <span>Reconnecting...</span>
+                <span>Completed</span>
               </>
             )}
           </div>
@@ -419,7 +468,7 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
           <Button
             variant="outline"
             size="sm"
-            onClick={refreshStatus}
+            onClick={() => void refreshStatus(true)}
             disabled={isRefreshing}
             className="h-8 gap-1.5 text-xs print:hidden"
           >

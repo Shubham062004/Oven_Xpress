@@ -35,13 +35,13 @@ export interface LoginAbuseOptions {
  * - Layer A: Max 5 failed attempts per 15 minutes per email address.
  * - Layer B: Max 25 failed attempts per 15 minutes per client IP across all emails.
  */
-export function checkLoginAbuse(options: LoginAbuseOptions): AbuseCheckResult {
+export async function checkLoginAbuse(options: LoginAbuseOptions): Promise<AbuseCheckResult> {
   const cleanEmail = options.email.trim().toLowerCase();
   const clientIp = options.clientIp || 'unknown';
 
   // 1. Check Per-Email Threshold
   const emailKey = `login-email:${cleanEmail}`;
-  const emailLimit = checkRateLimit(emailKey, {
+  const emailLimit = await checkRateLimit(emailKey, {
     windowMs: 15 * 60 * 1000, // 15 minutes
     maxRequests: 5,
   });
@@ -58,7 +58,7 @@ export function checkLoginAbuse(options: LoginAbuseOptions): AbuseCheckResult {
   // 2. Check Per-IP Threshold (Blocks credential stuffing across multiple accounts)
   if (clientIp !== 'unknown') {
     const ipKey = `login-ip:${clientIp}`;
-    const ipLimit = checkRateLimit(ipKey, {
+    const ipLimit = await checkRateLimit(ipKey, {
       windowMs: 15 * 60 * 1000, // 15 minutes
       maxRequests: 25,
     });
@@ -83,12 +83,13 @@ export function checkLoginAbuse(options: LoginAbuseOptions): AbuseCheckResult {
 /**
  * Clears the login rate limits upon successful credential verification.
  */
-export function resetLoginRateLimit(email: string, clientIp?: string): void {
+export async function resetLoginRateLimit(email: string, clientIp?: string): Promise<void> {
   const cleanEmail = email.trim().toLowerCase();
-  resetRateLimit(`login-email:${cleanEmail}`);
+  const tasks: Promise<void>[] = [resetRateLimit(`login-email:${cleanEmail}`)];
   if (clientIp && clientIp !== 'unknown') {
-    resetRateLimit(`login-ip:${clientIp}`);
+    tasks.push(resetRateLimit(`login-ip:${clientIp}`));
   }
+  await Promise.all(tasks);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -99,9 +100,9 @@ export function resetLoginRateLimit(email: string, clientIp?: string): void {
  * Limits employee and user account creation to prevent spam and database bloat:
  * - Max 10 account creations per 10-minute window per IP / actor.
  */
-export function checkAccountCreationRateLimit(identifier: string): AbuseCheckResult {
+export async function checkAccountCreationRateLimit(identifier: string): Promise<AbuseCheckResult> {
   const key = `account-create:${identifier}`;
-  const result: RateLimitResult = checkRateLimit(key, {
+  const result: RateLimitResult = await checkRateLimit(key, {
     windowMs: 10 * 60 * 1000, // 10 minutes
     maxRequests: 10,
   });
@@ -132,10 +133,10 @@ export function checkAccountCreationRateLimit(identifier: string): AbuseCheckRes
  * - Short window: Max 10 generation requests per minute per user/IP.
  * - Long window: Max 50 generation requests per hour per user/IP.
  */
-export function checkAiGenerationRateLimit(identifier: string): AbuseCheckResult {
+export async function checkAiGenerationRateLimit(identifier: string): Promise<AbuseCheckResult> {
   // Short-burst limiter: 10 requests / 1 minute
   const minuteKey = `ai-gen-min:${identifier}`;
-  const minuteResult = checkRateLimit(minuteKey, {
+  const minuteResult = await checkRateLimit(minuteKey, {
     windowMs: 60 * 1000,
     maxRequests: 10,
   });
@@ -151,7 +152,7 @@ export function checkAiGenerationRateLimit(identifier: string): AbuseCheckResult
 
   // Hourly quota: 50 requests / 1 hour
   const hourKey = `ai-gen-hr:${identifier}`;
-  const hourResult = checkRateLimit(hourKey, {
+  const hourResult = await checkRateLimit(hourKey, {
     windowMs: 60 * 60 * 1000,
     maxRequests: 50,
   });
@@ -187,14 +188,14 @@ const TIER_CONFIGS: Record<ApiRateLimitTier, { windowMs: number; maxRequests: nu
 /**
  * Enforces tiered rate limiting on specific API endpoints.
  */
-export function checkApiEndpointRateLimit(
+export async function checkApiEndpointRateLimit(
   endpoint: string,
   clientIp: string,
   tier: ApiRateLimitTier = 'standard'
-): AbuseCheckResult {
+): Promise<AbuseCheckResult> {
   const config = TIER_CONFIGS[tier];
   const key = `api-tier:${tier}:${endpoint}:${clientIp}`;
-  const result = checkRateLimit(key, config);
+  const result = await checkRateLimit(key, config);
 
   if (!result.allowed) {
     return {

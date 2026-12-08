@@ -236,7 +236,7 @@ export async function proxy(request: NextRequest) {
     // 5. Multi-tiered API rate limiting
     if (isApiPath) {
       if (pathname.startsWith('/api/ai')) {
-        const aiRateLimit = checkRateLimit(`ip-ai:${clientIp}`, {
+        const aiRateLimit = await checkRateLimit(`ip-ai:${clientIp}`, {
           windowMs: 60 * 1000,
           maxRequests: 10,
         });
@@ -249,7 +249,7 @@ export async function proxy(request: NextRequest) {
       }
 
       if (pathname.startsWith('/api/reports')) {
-        const reportRateLimit = checkRateLimit(`ip-reports:${clientIp}`, {
+        const reportRateLimit = await checkRateLimit(`ip-reports:${clientIp}`, {
           windowMs: 60 * 1000,
           maxRequests: 15,
         });
@@ -261,7 +261,7 @@ export async function proxy(request: NextRequest) {
         }
       }
 
-      const apiRateLimit = checkRateLimit(`ip-api:${clientIp}`, {
+      const apiRateLimit = await checkRateLimit(`ip-api:${clientIp}`, {
         windowMs: 60 * 1000,
         maxRequests: 120,
       });

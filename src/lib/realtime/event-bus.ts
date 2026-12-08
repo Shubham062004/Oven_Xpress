@@ -91,9 +91,8 @@ const globalForRealtime = globalThis as unknown as {
 
 export const realtimeBus = globalForRealtime.__oxRealtimeBus ?? new RealtimeEventBus();
 
-if (process.env.NODE_ENV !== 'production') {
-  globalForRealtime.__oxRealtimeBus = realtimeBus;
-}
+// Always pin the in-memory bus on globalThis across HMR / single-node runtime
+globalForRealtime.__oxRealtimeBus = realtimeBus;
 
 // ─── DOMAIN EVENT HELPER PUBLISHERS ──────────────────────────────────────────
 

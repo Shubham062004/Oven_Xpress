@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
 
     // 2. Abuse Protection: AI Generation Specific Rate Limiter
     // Enforces burst (10 req/min) and hourly (50 req/hr) quota limits
-    const aiRateCheck = checkAiGenerationRateLimit(user.id);
+    const aiRateCheck = await checkAiGenerationRateLimit(user.id);
     if (!aiRateCheck.allowed) {
       logTrafficAnomaly({
         type: 'AI_RATE_LIMIT_EXCEEDED',

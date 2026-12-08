@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 3. Rate limiting: 20 uploads per minute per user
-    const rateLimit = checkRateLimit(`upload:${user.id}`, {
+    const rateLimit = await checkRateLimit(`upload:${user.id}`, {
       windowMs: 60 * 1000,
       maxRequests: 20,
     });

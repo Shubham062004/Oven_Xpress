@@ -408,7 +408,7 @@ export async function createEmployee(
     const currentUser = await requirePermission(PERMISSIONS.EMPLOYEE_CREATE);
 
     // Abuse Protection: Max 10 account creations per 10 minutes per administrator
-    const rateLimitCheck = checkAccountCreationRateLimit(currentUser.id);
+    const rateLimitCheck = await checkAccountCreationRateLimit(currentUser.id);
     if (!rateLimitCheck.allowed) {
       logTrafficAnomaly({
         type: 'ACCOUNT_CREATION_THROTTLED',
