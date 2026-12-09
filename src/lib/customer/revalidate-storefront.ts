@@ -12,6 +12,7 @@ export function revalidateBranchCaches(branchSlug?: string | null) {
     revalidateTag(CACHE_TAGS.branchMenu(normalized), IMMEDIATE_EXPIRE);
     revalidatePath(`/b/${normalized}/menu`);
   }
+  revalidatePath('/', 'layout');
   revalidatePath('/');
 }
 
@@ -23,6 +24,7 @@ export function revalidateMenuCaches(branchSlug?: string | null) {
     revalidateTag(CACHE_TAGS.branchMenu(normalized), IMMEDIATE_EXPIRE);
     revalidatePath(`/b/${normalized}/menu`);
   }
+  revalidatePath('/', 'layout');
   revalidatePath('/');
 }
 
@@ -30,6 +32,7 @@ export function revalidateHomeOffersCache() {
   revalidateTag(CACHE_TAGS.homeOffers, IMMEDIATE_EXPIRE);
   revalidateTag(CACHE_TAGS.homeHighlights, IMMEDIATE_EXPIRE);
   revalidateTag(CACHE_TAGS.menus, IMMEDIATE_EXPIRE);
+  revalidatePath('/', 'layout');
   revalidatePath('/');
 }
 
@@ -45,5 +48,6 @@ export function revalidateSettingsCaches(branchId?: string | null, branchSlug?: 
     revalidateTag(CACHE_TAGS.branchMenu(normalized), IMMEDIATE_EXPIRE);
     revalidatePath(`/b/${normalized}/menu`);
   }
+  revalidatePath('/', 'layout');
   revalidatePath('/');
 }

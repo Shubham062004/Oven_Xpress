@@ -13,7 +13,7 @@ jobs:
 
     env:
       NODE_ENV: test
-      DATABASE_URL: "postgresql://ci_dummy_user:ci_dummy_password@localhost:5432/ci_dummy_db"
+      DATABASE_URL: "postgresql://dummy:dummy@localhost:5432/dummy?sslmode=require"
       AUTH_SECRET: "ci-build-verification-secret-string-at-least-32-chars-long"
       NEXT_PUBLIC_APP_URL: "https://app.ovenxpress.com"
 

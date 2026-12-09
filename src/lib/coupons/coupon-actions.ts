@@ -5,7 +5,6 @@ import { requirePermission, getCurrentUser } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import {
   validateCoupon,
-  ensureDefaultCoupons,
   type ValidateCouponParams,
   type ValidateCouponResult,
 } from './coupon-service';
@@ -57,7 +56,7 @@ export async function getOwnerCouponsAction(): Promise<{
   try {
     await requirePermission(PERMISSIONS.COUPON_READ);
 
-    let coupons = await prisma.coupon.findMany({
+    const coupons = await prisma.coupon.findMany({
       orderBy: { createdAt: 'desc' },
       include: {
         usages: {
@@ -65,18 +64,6 @@ export async function getOwnerCouponsAction(): Promise<{
         },
       },
     });
-
-    if (coupons.length === 0) {
-      await ensureDefaultCoupons();
-      coupons = await prisma.coupon.findMany({
-        orderBy: { createdAt: 'desc' },
-        include: {
-          usages: {
-            orderBy: { createdAt: 'desc' },
-          },
-        },
-      });
-    }
 
     const enrichedCoupons: CouponWithStats[] = coupons.map((c) => {
       const usages = c.usages.map((u) => ({

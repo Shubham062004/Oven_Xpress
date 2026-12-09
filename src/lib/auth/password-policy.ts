@@ -18,7 +18,12 @@ export function getForcedPasswordChangeRedirectPath(
   }
 
   const normalized = currentPath.trim().toLowerCase().split('?')[0];
-  if (normalized === '/profile/password' || normalized.endsWith('/profile/password')) {
+  if (
+    normalized === '/profile' ||
+    normalized.endsWith('/profile') ||
+    normalized === '/profile/password' ||
+    normalized.endsWith('/profile/password')
+  ) {
     return null;
   }
 

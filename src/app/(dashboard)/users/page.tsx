@@ -1,62 +1,89 @@
 import { requirePermission, getAuthorizedBranchScope } from '@/lib/auth/guards';
-import { PERMISSIONS } from '@/lib/permissions/definitions';
+import { PERMISSIONS, ROLES } from '@/lib/permissions/definitions';
 import { prisma } from '@/lib/db/prisma';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Shield } from 'lucide-react';
-import { UserListClient } from '@/components/users/user-list-client';
+import { UserListClient, type UserItem } from '@/components/users/user-list-client';
+import { isDemoOrNonPrimarySeedUser } from '@/lib/users/cleanup-rules';
 
 export const metadata = {
   title: 'Staff & Users',
-  description: 'Manage users and role-based permissions',
+  description: 'Manage users, customer accounts, staff logins, and role-based permissions',
 };
 
 export default async function UsersPage() {
-  // Server-side guard: Enforces that user has 'users.read' permission
   const currentUser = await requirePermission(PERMISSIONS.USERS_READ);
   const scope = await getAuthorizedBranchScope(currentUser);
 
-  let users: Array<{
-    id: string;
-    name: string;
-    email: string;
-    isActive: boolean;
-    createdAt: Date;
-    role: { name: string };
-  }> = [];
+  let users: UserItem[] = [];
+  let unlinkedEmployeesCount = 0;
 
   try {
     const where = !scope.isAllBranches
       ? { employee: { branchId: { in: scope.branchIds } } }
       : {};
 
-    users = await prisma.user.findMany({
-      where,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        isActive: true,
-        createdAt: true,
-        role: {
-          select: {
-            name: true,
+    const [rawUsers, unlinkedCount] = await Promise.all([
+      prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          isActive: true,
+          mustChangePassword: true,
+          createdAt: true,
+          role: {
+            select: { name: true },
+          },
+          employee: {
+            select: {
+              id: true,
+              employeeCode: true,
+              designation: true,
+              branch: { select: { id: true, name: true, code: true } },
+            },
+          },
+          customer: {
+            select: { id: true, phone: true },
           },
         },
-      },
-      orderBy: {
-        createdAt: 'asc',
-      },
-    });
+        orderBy: { createdAt: 'asc' },
+      }),
+      currentUser.role === ROLES.OWNER
+        ? prisma.employee.count({
+            where: {
+              userId: null,
+              email: { not: null },
+            },
+          })
+        : Promise.resolve(0),
+    ]);
+
+    users = rawUsers;
+    unlinkedEmployeesCount = unlinkedCount;
   } catch (err) {
     console.error('Failed to load users from database:', err);
   }
+
+  const demoSeededUsersCount =
+    currentUser.role === ROLES.OWNER
+      ? users.filter(
+          (u) =>
+            u.id !== currentUser.id &&
+            isDemoOrNonPrimarySeedUser({ email: u.email, roleName: u.role?.name || '' })
+        ).length
+      : 0;
+
+  const basePath = currentUser.role === ROLES.OWNER ? '/owner/users' : '/users';
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Staff & User Management"
-        description="View registered system users and their assigned access roles"
+        description="View, inspect, block, delete, or clean up user accounts and staff logins"
       />
 
       <Card className="border-border/80">
@@ -65,10 +92,7 @@ export default async function UsersPage() {
             <div>
               <CardTitle className="text-lg">Application Accounts</CardTitle>
               <CardDescription>
-                Guarded on server by{' '}
-                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
-                  requirePermission(&apos;users.read&apos;)
-                </code>
+                Click any Customer, Staff, or Manager name to inspect full activity, orders, wishlist, coupons, and sessions.
               </CardDescription>
             </div>
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -78,7 +102,14 @@ export default async function UsersPage() {
           </div>
         </CardHeader>
         <CardContent>
-          <UserListClient users={users} />
+          <UserListClient
+            users={users}
+            currentUserId={currentUser.id}
+            currentUserRole={currentUser.role}
+            basePath={basePath}
+            unlinkedEmployeesCount={unlinkedEmployeesCount}
+            demoSeededUsersCount={demoSeededUsersCount}
+          />
         </CardContent>
       </Card>
     </div>

@@ -11,6 +11,7 @@ import {
   resetEmployeePasswordSchema,
   createLoginAccountSchema,
   assignBranchWorkSchema,
+  DEFAULT_EMPLOYEE_INITIAL_PASSWORD,
   type AssignBranchWorkInput,
   APPROVED_DESIGNATIONS,
 } from '@/lib/validations/employee';
@@ -443,6 +444,19 @@ export async function createEmployee(
 
     const input = parsed.data;
 
+    // Duplicate employeeCode check up-front
+    const duplicateCode = await prisma.employee.findUnique({
+      where: { employeeCode: input.employeeCode },
+      select: { id: true },
+    });
+    if (duplicateCode) {
+      return {
+        success: false,
+        error: `Employee code "${input.employeeCode}" already exists.`,
+        fieldErrors: { employeeCode: ['This employee code is already in use.'] },
+      };
+    }
+
     // Branch authorization check (if branchId is provided)
     let resolvedBranchId: string | null = null;
     if (input.branchId && input.branchId.trim().length > 0) {
@@ -482,9 +496,17 @@ export async function createEmployee(
     let linkedUserId: string | null = null;
     let createdCredentials: { loginId: string; temporaryPassword: string } | undefined;
 
-    if (input.createLoginAccount && input.loginEmail && input.loginPassword) {
-      // Inline account creation requested
-      const normalizedEmail = input.loginEmail.trim().toLowerCase();
+    const effectiveLoginEmail = (input.loginEmail || input.email || '').trim().toLowerCase();
+    const shouldCreateLogin =
+      !input.userId && input.createLoginAccount !== false && effectiveLoginEmail.length > 0;
+    const effectiveLoginPassword =
+      (input.loginPassword && input.loginPassword.trim()) ||
+      process.env.DEFAULT_EMPLOYEE_PASSWORD ||
+      DEFAULT_EMPLOYEE_INITIAL_PASSWORD;
+
+    if (shouldCreateLogin) {
+      // Inline account creation requested (email + default/provided password)
+      const normalizedEmail = effectiveLoginEmail;
       const existingUserEmail = await prisma.user.findUnique({
         where: { email: normalizedEmail },
       });
@@ -493,12 +515,13 @@ export async function createEmployee(
         return {
           success: false,
           error: 'A system user with this login ID (email) already exists.',
-          fieldErrors: { loginEmail: ['This login ID is already registered to another account.'] },
+          fieldErrors: { email: ['This email is already registered to another user account.'] },
         };
       }
 
       // Determine least-privileged role based on designation
-      const isManager = input.designation.toLowerCase().includes('manager');
+      const targetDesignation = input.designation || 'Unassigned';
+      const isManager = targetDesignation.toLowerCase().includes('manager');
       const targetRoleName = isManager ? ROLES.MANAGER : ROLES.STAFF;
       const roleRecord = await prisma.role.findUnique({
         where: { name: targetRoleName },
@@ -511,7 +534,7 @@ export async function createEmployee(
         };
       }
 
-      const hashedPassword = await hashPassword(input.loginPassword);
+      const hashedPassword = await hashPassword(effectiveLoginPassword);
 
       // Parse dates
       const joiningDate = new Date(input.joiningDate);
@@ -538,10 +561,10 @@ export async function createEmployee(
             firstName: input.firstName,
             lastName: input.lastName,
             phone: input.phone,
-            email: input.email || null,
+            email: normalizedEmail,
             dateOfBirth,
             joiningDate,
-            designation: input.designation,
+            designation: targetDesignation,
             branchId: input.branchId,
             employmentStatus: input.employmentStatus,
             salary: input.salary,
@@ -611,6 +634,10 @@ export async function createEmployee(
 
       revalidatePath('/employees');
       revalidatePath('/owner/employees');
+      revalidatePath('/branches');
+      revalidatePath('/owner/branches');
+      revalidatePath('/users');
+      revalidatePath('/owner/users');
 
       return {
         success: true,
@@ -620,7 +647,7 @@ export async function createEmployee(
         },
         createdCredentials: {
           loginId: newUser.email,
-          temporaryPassword: input.loginPassword,
+          temporaryPassword: effectiveLoginPassword,
         },
       };
     }
@@ -720,6 +747,10 @@ export async function createEmployee(
 
     revalidatePath('/employees');
     revalidatePath('/owner/employees');
+    revalidatePath('/branches');
+    revalidatePath('/owner/branches');
+    revalidatePath('/users');
+    revalidatePath('/owner/users');
     return {
       success: true,
       data: {
@@ -907,6 +938,19 @@ export async function updateEmployee(
       },
     });
 
+    const syncedUpdate = await syncEmployeeLinkedUserAndRole({
+      employeeId: employee.id,
+      firstName: employee.firstName,
+      lastName: employee.lastName,
+      email: employee.email,
+      phone: employee.phone,
+      designation: employee.designation,
+      employmentStatus: employee.employmentStatus,
+      existingUserId: employee.userId,
+      actorUserId: currentUser.id,
+      branchId: employee.branchId,
+    });
+
     await createAuditLog({
       actorUserId: currentUser.id,
       branchId: employee.branchId,
@@ -939,12 +983,17 @@ export async function updateEmployee(
     revalidatePath('/employees');
     revalidatePath('/owner/employees');
     revalidatePath(`/employees/${id}`);
+    revalidatePath('/branches');
+    revalidatePath('/owner/branches');
+    revalidatePath('/users');
+    revalidatePath('/owner/users');
     return {
       success: true,
       data: {
-        ...employee,
+        ...(syncedUpdate.employee ?? employee),
         salary: Number(employee.salary),
       },
+      createdCredentials: syncedUpdate.createdCredentials,
     };
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -1046,8 +1095,9 @@ export async function toggleEmployeeStatus(
         where: { id: existing.userId },
         data: { isActive: false },
       });
-      await prisma.session.deleteMany({
-        where: { userId: existing.userId },
+      await prisma.session.updateMany({
+        where: { userId: existing.userId, revokedAt: null },
+        data: { revokedAt: new Date(), endReason: 'USER_INACTIVE' },
       });
     } else if (newStatus === 'ACTIVE' && existing.userId) {
       await prisma.user.update({
@@ -1154,8 +1204,9 @@ export async function deleteEmployee(
               where: { id: existing.userId },
               data: { isActive: false },
             });
-            await tx.session.deleteMany({
-              where: { userId: existing.userId },
+            await tx.session.updateMany({
+              where: { userId: existing.userId, revokedAt: null },
+              data: { revokedAt: new Date(), endReason: 'USER_INACTIVE' },
             });
           }
         });
@@ -1299,9 +1350,10 @@ export async function resetEmployeePassword(
           mustChangePassword: true,
         },
       }),
-      // Invalidate all existing sessions according to session management policy
-      prisma.session.deleteMany({
-        where: { userId: employee.userId! },
+      // Invalidate all existing sessions (preserving session history)
+      prisma.session.updateMany({
+        where: { userId: employee.userId!, revokedAt: null },
+        data: { revokedAt: new Date(), endReason: 'PASSWORD_RESET' },
       }),
     ]);
 
@@ -1513,7 +1565,7 @@ export async function checkLoginIdAvailability(
  */
 export async function assignBranchAndWork(
   data: AssignBranchWorkInput
-): Promise<ActionResult<EmployeeItem>> {
+): Promise<EmployeeFormState> {
   try {
     const user = await requirePermission(PERMISSIONS.EMPLOYEE_UPDATE);
     const scope = await getAuthorizedBranchScope(user);
@@ -1586,6 +1638,19 @@ export async function assignBranchAndWork(
       },
     });
 
+    const synced = await syncEmployeeLinkedUserAndRole({
+      employeeId: updated.id,
+      firstName: updated.firstName,
+      lastName: updated.lastName,
+      email: updated.email,
+      phone: updated.phone,
+      designation,
+      employmentStatus: updated.employmentStatus,
+      existingUserId: updated.userId,
+      actorUserId: user.id,
+      branchId,
+    });
+
     await createAuditLog({
       actorUserId: user.id,
       branchId,
@@ -1598,13 +1663,18 @@ export async function assignBranchAndWork(
 
     revalidatePath('/employees');
     revalidatePath('/owner/employees');
+    revalidatePath('/branches');
+    revalidatePath('/owner/branches');
+    revalidatePath('/users');
+    revalidatePath('/owner/users');
 
     return {
       success: true,
       data: {
-        ...updated,
+        ...(synced.employee ?? updated),
         salary: Number(updated.salary),
       },
+      createdCredentials: synced.createdCredentials,
     };
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -1614,6 +1684,156 @@ export async function assignBranchAndWork(
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
+
+async function syncEmployeeLinkedUserAndRole(params: {
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phone: string;
+  designation: string;
+  employmentStatus: EmploymentStatus;
+  existingUserId: string | null;
+  actorUserId: string;
+  branchId: string | null;
+}): Promise<{
+  employee?: EmployeeItem | null;
+  createdCredentials?: { loginId: string; temporaryPassword: string };
+}> {
+  const isManager = params.designation.toLowerCase().includes('manager');
+  const targetRoleName = isManager ? ROLES.MANAGER : ROLES.STAFF;
+
+  const targetRole = await prisma.role.findUnique({
+    where: { name: targetRoleName },
+    select: { id: true, name: true },
+  });
+  if (!targetRole) return {};
+
+  const includeEmployee = {
+    branch: {
+      select: { id: true, name: true, code: true, city: true, status: true },
+    },
+    user: {
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: { select: { name: true } },
+      },
+    },
+  };
+
+  if (params.existingUserId) {
+    const linkedUser = await prisma.user.findUnique({
+      where: { id: params.existingUserId },
+      include: { role: { select: { name: true } } },
+    });
+    if (
+      linkedUser &&
+      linkedUser.role.name !== ROLES.OWNER &&
+      linkedUser.role.name !== ROLES.CUSTOMER &&
+      linkedUser.roleId !== targetRole.id
+    ) {
+      await prisma.user.update({
+        where: { id: linkedUser.id },
+        data: { roleId: targetRole.id },
+      });
+      await createAuditLog({
+        actorUserId: params.actorUserId,
+        branchId: params.branchId,
+        action: AUDIT_ACTIONS.USER_UPDATE,
+        entityType: AUDIT_ENTITY_TYPES.USER,
+        entityId: linkedUser.id,
+        description: `Synced user role for "${linkedUser.email}" to ${targetRole.name} (designation: ${params.designation})`,
+      }).catch(() => {});
+
+      const refreshed = await prisma.employee.findUnique({
+        where: { id: params.employeeId },
+        include: includeEmployee,
+      });
+      return {
+        employee: refreshed
+          ? { ...refreshed, salary: Number(refreshed.salary) }
+          : undefined,
+      };
+    }
+    return {};
+  }
+
+  // No linked User yet — automatically create one when employee has an email address
+  const cleanEmail = params.email?.trim().toLowerCase();
+  if (!cleanEmail) return {};
+
+  const existingByEmail = await prisma.user.findUnique({
+    where: { email: cleanEmail },
+    include: { employee: true, role: { select: { name: true } } },
+  });
+
+  if (existingByEmail) {
+    if (
+      !existingByEmail.employee &&
+      existingByEmail.role.name !== ROLES.OWNER &&
+      existingByEmail.role.name !== ROLES.CUSTOMER
+    ) {
+      await prisma.user.update({
+        where: { id: existingByEmail.id },
+        data: {
+          roleId: targetRole.id,
+          isActive: params.employmentStatus === 'ACTIVE',
+        },
+      });
+      const linkedEmp = await prisma.employee.update({
+        where: { id: params.employeeId },
+        data: { userId: existingByEmail.id },
+        include: includeEmployee,
+      });
+      return {
+        employee: { ...linkedEmp, salary: Number(linkedEmp.salary) },
+      };
+    }
+    return {};
+  }
+
+  const tempPassword =
+    process.env.DEFAULT_EMPLOYEE_PASSWORD || DEFAULT_EMPLOYEE_INITIAL_PASSWORD;
+  const passwordHash = await hashPassword(tempPassword);
+
+  const createdUser = await prisma.user.create({
+    data: {
+      name: `${params.firstName} ${params.lastName}`.trim(),
+      email: cleanEmail,
+      passwordHash,
+      phone: params.phone,
+      roleId: targetRole.id,
+      isActive: params.employmentStatus === 'ACTIVE',
+      emailVerified: new Date(),
+      mustChangePassword: true,
+    },
+  });
+
+  const linkedEmp = await prisma.employee.update({
+    where: { id: params.employeeId },
+    data: { userId: createdUser.id },
+    include: includeEmployee,
+  });
+
+  await createAuditLog({
+    actorUserId: params.actorUserId,
+    branchId: params.branchId,
+    action: AUDIT_ACTIONS.USER_CREATE,
+    entityType: AUDIT_ENTITY_TYPES.USER,
+    entityId: createdUser.id,
+    description: `Auto-created login account "${createdUser.email}" (${targetRole.name}) for employee ${params.firstName} ${params.lastName}`,
+  }).catch(() => {});
+
+  return {
+    employee: { ...linkedEmp, salary: Number(linkedEmp.salary) },
+    createdCredentials: {
+      loginId: createdUser.email,
+      temporaryPassword: tempPassword,
+    },
+  };
+}
 
 function isRedirectError(error: unknown): boolean {
   return (

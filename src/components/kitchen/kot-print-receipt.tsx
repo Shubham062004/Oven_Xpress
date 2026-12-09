@@ -1,8 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { KitchenOrderCardData } from '@/lib/kitchen/types';
+
+const emptySubscribe = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
 
 function formatIstDateTime(iso: string | Date): string {
   const date = typeof iso === 'string' ? new Date(iso) : iso;
@@ -27,11 +31,7 @@ function getKotTypeLabel(order: KitchenOrderCardData): string {
 }
 
 export function KotPrintReceipt({ order }: { order: KitchenOrderCardData | null }) {
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(emptySubscribe, getClientSnapshot, getServerSnapshot);
 
   if (!mounted || !order || typeof document === 'undefined') {
     return null;

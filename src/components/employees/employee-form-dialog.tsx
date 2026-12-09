@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { Loader2, AlertCircle, KeyRound, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -11,6 +11,8 @@ import {
   type BranchOption,
 } from '@/lib/employees/actions';
 import {
+  APPROVED_DESIGNATIONS,
+  DEFAULT_EMPLOYEE_INITIAL_PASSWORD,
   createEmployeeSchema,
   updateEmployeeSchema,
 } from '@/lib/validations/employee';
@@ -41,7 +43,11 @@ interface EmployeeFormDialogProps {
   onOpenChange: (open: boolean) => void;
   branches?: BranchOption[];
   employee?: EmployeeItem; // If provided, the form is in "edit" mode
-  onSuccess: () => void;
+  onSuccess: (createdCredentials?: {
+    employeeName: string;
+    loginId: string;
+    temporaryPassword: string;
+  }) => void;
 }
 
 // ─── Component ──────────────────────────────────────────────────────────────
@@ -49,6 +55,7 @@ interface EmployeeFormDialogProps {
 export function EmployeeFormDialog({
   open,
   onOpenChange,
+  branches = [],
   employee,
   onSuccess,
 }: EmployeeFormDialogProps) {
@@ -56,6 +63,8 @@ export function EmployeeFormDialog({
   const [isPending, startTransition] = useTransition();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [createLoginAccount, setCreateLoginAccount] = useState(!isEditing);
+  const [showDefaultPassword, setShowDefaultPassword] = useState(false);
 
   // ─── Form State ────────────────────────────────────────────────────────────
   const [formData, setFormData] = useState({
@@ -68,6 +77,8 @@ export function EmployeeFormDialog({
       : '',
     address: employee?.address ?? '',
     employeeCode: employee?.employeeCode ?? '',
+    branchId: employee?.branchId ?? '',
+    designation: employee?.designation ?? 'Unassigned',
     joiningDate: employee?.joiningDate
       ? new Date(employee.joiningDate).toISOString().split('T')[0]
       : new Date().toISOString().split('T')[0],
@@ -76,6 +87,7 @@ export function EmployeeFormDialog({
     salaryType: (employee?.salaryType ?? 'MONTHLY') as 'MONTHLY' | 'DAILY' | 'HOURLY',
     emergencyContactName: employee?.emergencyContactName ?? '',
     emergencyContactPhone: employee?.emergencyContactPhone ?? '',
+    loginPassword: DEFAULT_EMPLOYEE_INITIAL_PASSWORD,
   });
 
   const updateField = (field: string, value: string) => {
@@ -94,11 +106,16 @@ export function EmployeeFormDialog({
   // ─── Client-side Validation ───────────────────────────────────────────────
 
   const validateClient = (): boolean => {
+    const cleanEmail = formData.email.trim();
     const payload = {
       ...formData,
       salary: formData.salary ? Number(formData.salary) : 0,
-      designation: employee?.designation || 'Unassigned',
-      branchId: employee?.branchId || null,
+      designation: formData.designation || 'Unassigned',
+      branchId: formData.branchId || null,
+      createLoginAccount: !isEditing && createLoginAccount,
+      loginEmail: !isEditing && createLoginAccount ? cleanEmail : undefined,
+      loginPassword: !isEditing && createLoginAccount ? formData.loginPassword : undefined,
+      confirmPassword: !isEditing && createLoginAccount ? formData.loginPassword : undefined,
     };
 
     const schema = isEditing ? updateEmployeeSchema : createEmployeeSchema;
@@ -130,12 +147,13 @@ export function EmployeeFormDialog({
     }
 
     setFormError(null);
+    const cleanEmail = formData.email.trim();
 
     const payload = {
       firstName: formData.firstName.trim(),
       lastName: formData.lastName.trim(),
       phone: formData.phone.trim(),
-      email: formData.email.trim() || undefined,
+      email: cleanEmail || undefined,
       dateOfBirth: formData.dateOfBirth || undefined,
       address: formData.address.trim() || undefined,
       employeeCode: formData.employeeCode.trim().toUpperCase(),
@@ -145,8 +163,18 @@ export function EmployeeFormDialog({
       salaryType: formData.salaryType,
       emergencyContactName: formData.emergencyContactName.trim() || undefined,
       emergencyContactPhone: formData.emergencyContactPhone.trim() || undefined,
-      designation: employee?.designation || 'Unassigned',
-      branchId: employee?.branchId || null,
+      designation: formData.designation || 'Unassigned',
+      branchId: formData.branchId || null,
+      ...(!isEditing && createLoginAccount
+        ? {
+            createLoginAccount: true,
+            loginEmail: cleanEmail,
+            loginPassword: formData.loginPassword || DEFAULT_EMPLOYEE_INITIAL_PASSWORD,
+            confirmPassword: formData.loginPassword || DEFAULT_EMPLOYEE_INITIAL_PASSWORD,
+          }
+        : !isEditing
+        ? { createLoginAccount: false }
+        : {}),
     };
 
     startTransition(async () => {
@@ -162,11 +190,21 @@ export function EmployeeFormDialog({
         toast.success(
           isEditing
             ? `Employee ${result.data?.firstName} ${result.data?.lastName} updated.`
+            : result.createdCredentials
+            ? `Employee ${result.data?.firstName} ${result.data?.lastName} and login account created.`
             : `Employee ${result.data?.firstName} ${result.data?.lastName} added successfully.`
         );
 
         onOpenChange(false);
-        onSuccess();
+        onSuccess(
+          result.createdCredentials && result.data
+            ? {
+                employeeName: `${result.data.firstName} ${result.data.lastName}`,
+                loginId: result.createdCredentials.loginId,
+                temporaryPassword: result.createdCredentials.temporaryPassword,
+              }
+            : undefined
+        );
       } else {
         if (result.fieldErrors) {
           setFieldErrors(result.fieldErrors);
@@ -259,13 +297,15 @@ export function EmployeeFormDialog({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="emp-email">Email Address</Label>
+                <Label htmlFor="emp-email">
+                  Email Address {(!isEditing && createLoginAccount) && <span className="text-destructive">*</span>}
+                </Label>
                 <Input
                   id="emp-email"
                   type="email"
                   value={formData.email}
                   onChange={(e) => updateField('email', e.target.value)}
-                  placeholder="john.doe@example.com"
+                  placeholder="staff@ovenxpress.com"
                   disabled={isPending}
                   aria-invalid={!!fieldErrors.email}
                 />
@@ -346,6 +386,56 @@ export function EmployeeFormDialog({
                 {fieldErrors.joiningDate && (
                   <p className="text-xs text-destructive">{fieldErrors.joiningDate[0]}</p>
                 )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="emp-branch">Assigned Branch</Label>
+                <Select
+                  value={formData.branchId || '__UNASSIGNED__'}
+                  onValueChange={(val) =>
+                    updateField('branchId', val === '__UNASSIGNED__' ? '' : (val ?? ''))
+                  }
+                >
+                  <SelectTrigger id="emp-branch" className="w-full" disabled={isPending}>
+                    <SelectValue placeholder="Unassigned">
+                      {(val) => {
+                        if (!val || val === '__UNASSIGNED__') return 'Unassigned';
+                        const match = branches.find((b) => b.id === val);
+                        return match ? `${match.name} (${match.city})` : String(val);
+                      }}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__UNASSIGNED__">Unassigned</SelectItem>
+                    {branches.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.name} ({b.city})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="emp-designation">Work Role / Designation</Label>
+                <Select
+                  value={formData.designation || 'Unassigned'}
+                  onValueChange={(val) => updateField('designation', val ?? 'Unassigned')}
+                >
+                  <SelectTrigger id="emp-designation" className="w-full" disabled={isPending}>
+                    <SelectValue placeholder="Select designation" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Unassigned">Unassigned</SelectItem>
+                    {APPROVED_DESIGNATIONS.map((d) => (
+                      <SelectItem key={d} value={d}>
+                        {d}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
@@ -452,6 +542,68 @@ export function EmployeeFormDialog({
               </div>
             </div>
           </div>
+
+          {/* Section 5: System Login Credentials (New Employees) */}
+          {!isEditing && (
+            <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={createLoginAccount}
+                    onChange={(e) => setCreateLoginAccount(e.target.checked)}
+                    className="accent-primary size-4 rounded"
+                    disabled={isPending}
+                  />
+                  <KeyRound className="size-3.5 text-primary" />
+                  <span>Create System Login Account Automatically</span>
+                </label>
+              </div>
+
+              {createLoginAccount && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-1">
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Login Email</Label>
+                    <Input
+                      value={formData.email.trim().toLowerCase() || 'Uses Email Address above'}
+                      readOnly
+                      disabled
+                      className="h-9 text-xs font-mono bg-muted/60"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="emp-loginPassword" className="text-xs text-muted-foreground">
+                      Default Password
+                    </Label>
+                    <div className="relative">
+                      <Input
+                        id="emp-loginPassword"
+                        type={showDefaultPassword ? 'text' : 'password'}
+                        value={formData.loginPassword}
+                        onChange={(e) => updateField('loginPassword', e.target.value)}
+                        className="h-9 text-xs font-mono pr-8"
+                        disabled={isPending}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowDefaultPassword((p) => !p)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        aria-label="Toggle default password visibility"
+                      >
+                        {showDefaultPassword ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                      </button>
+                    </div>
+                    {fieldErrors.loginPassword && (
+                      <p className="text-xs text-destructive">{fieldErrors.loginPassword[0]}</p>
+                    )}
+                  </div>
+                  <p className="sm:col-span-2 text-[11px] text-muted-foreground">
+                    Role is assigned automatically (Branch Manager → Manager portal; others → Staff portal). Staff can change their password from their Profile page.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
 
           <DialogFooter className="gap-2 sm:gap-0 pt-2">
             <Button

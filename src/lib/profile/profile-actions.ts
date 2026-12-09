@@ -3,7 +3,13 @@
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
 import { requireAuthentication } from '@/lib/auth/guards';
-import { getSession, destroyOtherUserSessions, getUserActiveSessions } from '@/lib/auth/session';
+import {
+  getSession,
+  destroyOtherUserSessions,
+  getUserActiveSessions,
+  getUserPastSessionsWithTimeline,
+  type PastSessionWithTimeline,
+} from '@/lib/auth/session';
 import { verifyPassword, hashPassword } from '@/lib/auth/password';
 import {
   changePasswordSchema,
@@ -30,6 +36,7 @@ export interface ProfileDetails {
     createdAt: Date;
     updatedAt: Date;
     passwordChangedAt: Date | null;
+    mustChangePassword: boolean;
   };
   employee: {
     id: string;
@@ -56,6 +63,7 @@ export interface ProfileDetails {
     ipAddress: string | null;
     userAgent: string | null;
   }[];
+  pastSessions: PastSessionWithTimeline[];
   preferences: {
     theme: string;
     tableDensity: string;
@@ -87,8 +95,9 @@ export async function getProfileData(): Promise<ProfileDetails> {
     throw new Error('User not found.');
   }
 
-  const [activeSessions, preferences] = await Promise.all([
+  const [activeSessions, pastSessions, preferences] = await Promise.all([
     getUserActiveSessions(authUser.id, session?.sessionToken),
+    getUserPastSessionsWithTimeline(authUser.id),
     getUserPreferences(authUser.id),
   ]);
 
@@ -106,6 +115,7 @@ export async function getProfileData(): Promise<ProfileDetails> {
       createdAt: userRecord.createdAt,
       updatedAt: userRecord.updatedAt,
       passwordChangedAt: userRecord.passwordChangedAt,
+      mustChangePassword: userRecord.mustChangePassword,
     },
     employee: userRecord.employee
       ? {
@@ -129,6 +139,7 @@ export async function getProfileData(): Promise<ProfileDetails> {
         }
       : null,
     activeSessions,
+    pastSessions,
     preferences,
   };
 }

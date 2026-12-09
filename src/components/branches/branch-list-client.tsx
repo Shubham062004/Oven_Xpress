@@ -409,8 +409,10 @@ export function BranchListClient({
                     {/* Branch Manager */}
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <span className="text-muted-foreground/70">Manager:</span>
-                      {branch.manager?.name ? (
-                        <span className="font-medium text-foreground">{branch.manager.name}</span>
+                      {branch.managerName || branch.manager?.name ? (
+                        <span className="font-medium text-foreground">
+                          {branch.managerName || branch.manager?.name}
+                        </span>
                       ) : (
                         <span className="italic text-muted-foreground/60">Unassigned</span>
                       )}
@@ -494,9 +496,9 @@ export function BranchListClient({
                       </TableCell>
                       {/* Branch Manager Column */}
                       <TableCell className="hidden lg:table-cell">
-                        {branch.manager?.name ? (
+                        {branch.managerName || branch.manager?.name ? (
                           <span className="font-medium text-foreground">
-                            {branch.manager.name}
+                            {branch.managerName || branch.manager?.name}
                           </span>
                         ) : (
                           <span className="text-muted-foreground/60 italic text-xs">

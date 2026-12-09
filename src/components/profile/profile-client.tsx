@@ -16,6 +16,7 @@ import {
   EyeOff,
   Globe,
   HardDrive,
+  History,
   Info,
   KeyRound,
   Laptop,
@@ -34,6 +35,8 @@ import {
   Trash2,
   User as UserIcon,
   XCircle,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -154,6 +157,11 @@ export function ProfileClient({
   const [preferredBranchId, setPreferredBranchId] = useState<string | null>(
     profileData.preferences.preferredBranchId
   );
+  const [expandedPastSessions, setExpandedPastSessions] = useState<Record<string, boolean>>({});
+
+  const toggleSessionTimeline = (sessionId: string) => {
+    setExpandedPastSessions((prev) => ({ ...prev, [sessionId]: !prev[sessionId] }));
+  };
 
   const handleTabChange = (newTab: string) => {
     setTab(newTab);
@@ -347,6 +355,7 @@ export function ProfileClient({
         user: {
           ...prev.user,
           passwordChangedAt: new Date(),
+          mustChangePassword: false,
         },
         activeSessions: prev.activeSessions.filter((s) => s.isCurrent),
       }));
@@ -760,7 +769,7 @@ export function ProfileClient({
                             month: 'short',
                             day: 'numeric',
                           })
-                        : 'Default seed password'}
+                        : 'Default initial password'}
                     </p>
                   </div>
 
@@ -946,6 +955,16 @@ export function ProfileClient({
         {/* TAB 3: PASSWORD & SECURITY                                    */}
         {/* ───────────────────────────────────────────────────────────── */}
         <TabsContent value="security" className="space-y-6 outline-none">
+          {profileData.user.mustChangePassword && (
+            <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300">
+              <ShieldAlert className="size-4" />
+              <AlertTitle>Update Your Default Password</AlertTitle>
+              <AlertDescription className="text-xs">
+                Your account is currently using an administrator-assigned initial password. Please set your own private password below.
+              </AlertDescription>
+            </Alert>
+          )}
+
           {/* Change Password Card */}
           <Card>
             <form onSubmit={handlePasswordSubmit}>
@@ -1137,7 +1156,8 @@ export function ProfileClient({
                         <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
                           {session.ipAddress ? <span>IP: {session.ipAddress}</span> : null}
                           <span>
-                            Started: {new Date(session.createdAt).toLocaleDateString(undefined, {
+                            Started: {new Date(session.createdAt).toLocaleString('en-IN', {
+                              timeZone: 'Asia/Kolkata',
                               month: 'short',
                               day: 'numeric',
                               hour: '2-digit',
@@ -1154,6 +1174,153 @@ export function ProfileClient({
                   </div>
                 );
               })}
+            </CardContent>
+          </Card>
+
+          {/* Past Sessions & Activity Timeline */}
+          <Card>
+            <CardHeader className="border-b">
+              <CardTitle className="text-base flex items-center gap-2">
+                <History className="size-4 text-primary" />
+                Past Sessions &amp; Activity Timeline
+              </CardTitle>
+              <CardDescription>
+                Ended or expired login sessions paired with a chronological log of actions performed during each session.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-4 space-y-3">
+              {profileData.pastSessions.length === 0 ? (
+                <div className="py-6 text-center text-xs text-muted-foreground">
+                  No ended sessions recorded yet. Future logouts, password changes, and expired sessions will appear here with their action timelines.
+                </div>
+              ) : (
+                profileData.pastSessions.map((ps) => {
+                  const device = ps.id === 'historical-activity'
+                    ? { name: 'Earlier Account Activity', isMobile: false }
+                    : parseDevice(ps.userAgent);
+                  const isExpanded = !!expandedPastSessions[ps.id];
+                  const visibleEvents = isExpanded ? ps.events : ps.events.slice(0, 4);
+
+                  const reasonLabel =
+                    ps.endReason === 'LOGOUT'
+                      ? 'Logged Out'
+                      : ps.endReason === 'PASSWORD_RESET'
+                      ? 'Password Reset'
+                      : ps.endReason === 'USER_INACTIVE'
+                      ? 'Blocked / Deactivated'
+                      : ps.endReason === 'REVOKED'
+                      ? 'Session Revoked'
+                      : ps.endReason === 'HISTORICAL'
+                      ? 'Historical Log'
+                      : 'Expired';
+
+                  return (
+                    <div
+                      key={ps.id}
+                      className="rounded-xl border border-border/80 bg-muted/20 p-3.5 space-y-3"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="size-8 rounded-full bg-background border flex items-center justify-center text-muted-foreground shrink-0 mt-0.5">
+                            {device.isMobile ? (
+                              <Smartphone className="size-4" />
+                            ) : (
+                              <Laptop className="size-4" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-semibold text-foreground">
+                                {device.name}
+                              </span>
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                                {reasonLabel}
+                              </Badge>
+                              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                                {ps.events.length} action{ps.events.length === 1 ? '' : 's'}
+                              </Badge>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground mt-0.5">
+                              {ps.ipAddress && <span>IP: {ps.ipAddress}</span>}
+                              <span>
+                                Started:{' '}
+                                {new Date(ps.createdAt).toLocaleString('en-IN', {
+                                  timeZone: 'Asia/Kolkata',
+                                  day: 'numeric',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })} IST
+                              </span>
+                              <span>
+                                Ended:{' '}
+                                {new Date(ps.endedAt).toLocaleString('en-IN', {
+                                  timeZone: 'Asia/Kolkata',
+                                  day: 'numeric',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })} IST
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {ps.events.length > 0 ? (
+                        <div className="border-l-2 border-primary/25 pl-3 ml-3.5 space-y-2">
+                          {visibleEvents.map((ev) => (
+                            <div key={ev.id} className="text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                              <div className="min-w-0">
+                                <span className="inline-block font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-background border mr-1.5 text-primary">
+                                  {ev.action}
+                                </span>
+                                <span className="text-foreground">{ev.description}</span>
+                              </div>
+                              <span className="text-[10px] font-mono text-muted-foreground shrink-0">
+                                {new Date(ev.createdAt).toLocaleString('en-IN', {
+                                  timeZone: 'Asia/Kolkata',
+                                  day: '2-digit',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                  second: '2-digit',
+                                })}
+                              </span>
+                            </div>
+                          ))}
+
+                          {ps.events.length > 4 && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => toggleSessionTimeline(ps.id)}
+                              className="h-7 px-2 text-[11px] text-primary hover:text-primary gap-1"
+                            >
+                              {isExpanded ? (
+                                <>
+                                  <ChevronUp className="size-3.5" />
+                                  Show fewer actions
+                                </>
+                              ) : (
+                                <>
+                                  <ChevronDown className="size-3.5" />
+                                  View all {ps.events.length} actions
+                                </>
+                              )}
+                            </Button>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-muted-foreground pl-10">
+                          No write actions recorded during this session.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })
+              )}
             </CardContent>
           </Card>
         </TabsContent>

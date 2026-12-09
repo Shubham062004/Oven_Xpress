@@ -35,7 +35,11 @@ interface AssignBranchWorkDialogProps {
   onOpenChange: (open: boolean) => void;
   employee: EmployeeItem | null;
   branches: BranchOption[];
-  onSuccess: () => void;
+  onSuccess: (createdCredentials?: {
+    employeeName: string;
+    loginId: string;
+    temporaryPassword: string;
+  }) => void;
 }
 
 export function AssignBranchWorkDialog({
@@ -104,7 +108,15 @@ export function AssignBranchWorkDialog({
           `Branch & Work assigned to ${employee.firstName} ${employee.lastName} successfully!`
         );
         onOpenChange(false);
-        onSuccess();
+        onSuccess(
+          res.createdCredentials
+            ? {
+                employeeName: `${employee.firstName} ${employee.lastName}`,
+                loginId: res.createdCredentials.loginId,
+                temporaryPassword: res.createdCredentials.temporaryPassword,
+              }
+            : undefined
+        );
       } else {
         toast.error(res.error || 'Failed to assign branch & work.');
       }

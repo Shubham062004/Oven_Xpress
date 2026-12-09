@@ -144,7 +144,7 @@ export async function validateSession(): Promise<SessionValidationResult> {
       },
     });
 
-    if (!sessionRecord) {
+    if (!sessionRecord || sessionRecord.revokedAt) {
       // Stale or revoked cookie, delete it
       cookieStore.delete(SESSION_COOKIE_NAME);
       return {
@@ -159,7 +159,10 @@ export async function validateSession(): Promise<SessionValidationResult> {
     // Check expiration (Enforced by server based on role TTL)
     const now = new Date();
     if (sessionRecord.expiresAt <= now) {
-      await prisma.session.deleteMany({ where: { sessionToken } });
+      await prisma.session.updateMany({
+        where: { sessionToken, revokedAt: null },
+        data: { revokedAt: now, endReason: 'EXPIRED' },
+      });
       cookieStore.delete(SESSION_COOKIE_NAME);
 
       try {
@@ -192,7 +195,10 @@ export async function validateSession(): Promise<SessionValidationResult> {
 
     // Check active status
     if (!sessionRecord.user.isActive) {
-      await prisma.session.deleteMany({ where: { sessionToken } });
+      await prisma.session.updateMany({
+        where: { sessionToken, revokedAt: null },
+        data: { revokedAt: now, endReason: 'USER_INACTIVE' },
+      });
       cookieStore.delete(SESSION_COOKIE_NAME);
       return {
         status: 'USER_INACTIVE',
@@ -285,13 +291,26 @@ export async function getSession(): Promise<SessionData | null> {
 }
 
 /**
- * Opportunistically purges expired sessions from the database.
+ * Marks newly expired sessions as closed and only purges very old (> 90d) history rows.
  */
 export async function cleanupExpiredSessions(): Promise<number> {
   try {
+    const now = new Date();
+    await prisma.session.updateMany({
+      where: {
+        revokedAt: null,
+        expiresAt: { lt: now },
+      },
+      data: {
+        revokedAt: now,
+        endReason: 'EXPIRED',
+      },
+    });
+
+    const retentionCutoff = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
     const result = await prisma.session.deleteMany({
       where: {
-        expiresAt: { lt: new Date() },
+        createdAt: { lt: retentionCutoff },
       },
     });
     return result.count;
@@ -302,9 +321,9 @@ export async function cleanupExpiredSessions(): Promise<number> {
 }
 
 /**
- * Destroys the current session in both the database and the client cookie.
+ * Ends the current session cleanly in DB (preserving history) and clears client cookies.
  */
-export async function destroySession(): Promise<void> {
+export async function destroySession(reason: string = 'LOGOUT'): Promise<void> {
   try {
     let sessionToken: string | undefined;
     try {
@@ -319,8 +338,9 @@ export async function destroySession(): Promise<void> {
     }
 
     if (sessionToken) {
-      await prisma.session.deleteMany({
-        where: { sessionToken },
+      await prisma.session.updateMany({
+        where: { sessionToken, revokedAt: null },
+        data: { revokedAt: new Date(), endReason: reason },
       });
     }
   } catch (error) {
@@ -329,14 +349,16 @@ export async function destroySession(): Promise<void> {
 }
 
 /**
- * Destroys all active sessions for a specific user.
- * Used during password reset, account deactivation, or security incidents to
- * guarantee immediate termination of all active client sessions across devices.
+ * Revokes all active sessions for a specific user (preserving session history).
  */
-export async function destroyAllUserSessions(userId: string): Promise<void> {
+export async function destroyAllUserSessions(
+  userId: string,
+  reason: string = 'REVOKED'
+): Promise<void> {
   try {
-    await prisma.session.deleteMany({
-      where: { userId },
+    await prisma.session.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date(), endReason: reason },
     });
 
     try {
@@ -352,17 +374,23 @@ export async function destroyAllUserSessions(userId: string): Promise<void> {
 }
 
 /**
- * Destroys all other active sessions for a specific user, preserving the current session.
+ * Revokes all other active sessions for a specific user, preserving current session & history.
  */
 export async function destroyOtherUserSessions(
   userId: string,
-  currentSessionToken: string
+  currentSessionToken: string,
+  reason: string = 'REVOKED'
 ): Promise<number> {
   try {
-    const result = await prisma.session.deleteMany({
+    const result = await prisma.session.updateMany({
       where: {
         userId,
+        revokedAt: null,
         sessionToken: { not: currentSessionToken },
+      },
+      data: {
+        revokedAt: new Date(),
+        endReason: reason,
       },
     });
     return result.count;
@@ -381,6 +409,24 @@ export interface SanitizedSessionInfo {
   userAgent: string | null;
 }
 
+export interface SessionTimelineEvent {
+  id: string;
+  action: string;
+  entityType: string;
+  description: string;
+  createdAt: Date;
+}
+
+export interface PastSessionWithTimeline {
+  id: string;
+  createdAt: Date;
+  endedAt: Date;
+  endReason: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  events: SessionTimelineEvent[];
+}
+
 /**
  * Retrieves all active sessions for a user safely without exposing tokens or secrets.
  */
@@ -392,6 +438,7 @@ export async function getUserActiveSessions(
     const sessions = await prisma.session.findMany({
       where: {
         userId,
+        revokedAt: null,
         expiresAt: { gt: new Date() },
       },
       orderBy: { createdAt: 'desc' },
@@ -405,26 +452,147 @@ export async function getUserActiveSessions(
       },
     });
 
-    return sessions.map((s) => {
-      const record = s as unknown as {
-        id: string;
-        sessionToken: string;
-        createdAt: Date;
-        expiresAt: Date;
-        ipAddress?: string | null;
-        userAgent?: string | null;
-      };
-      return {
-        id: record.id,
-        isCurrent: record.sessionToken === currentSessionToken,
-        createdAt: record.createdAt,
-        expiresAt: record.expiresAt,
-        ipAddress: record.ipAddress ?? null,
-        userAgent: record.userAgent ?? null,
-      };
-    });
+    return sessions.map((record) => ({
+      id: record.id,
+      isCurrent: record.sessionToken === currentSessionToken,
+      createdAt: record.createdAt,
+      expiresAt: record.expiresAt,
+      ipAddress: record.ipAddress ?? null,
+      userAgent: record.userAgent ?? null,
+    }));
   } catch (error) {
     console.error(`Failed to get active sessions for user ${userId}:`, error);
+    return [];
+  }
+}
+
+/**
+ * Retrieves ended/expired sessions for a user along with the chronological timeline
+ * of audit actions performed during each session.
+ */
+export async function getUserPastSessionsWithTimeline(
+  userId: string,
+  limit: number = 15
+): Promise<PastSessionWithTimeline[]> {
+  try {
+    const now = new Date();
+    const [pastSessions, auditLogs, orderAudits] = await Promise.all([
+      prisma.session.findMany({
+        where: {
+          userId,
+          OR: [{ revokedAt: { not: null } }, { expiresAt: { lte: now } }],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+        select: {
+          id: true,
+          createdAt: true,
+          expiresAt: true,
+          revokedAt: true,
+          endReason: true,
+          ipAddress: true,
+          userAgent: true,
+        },
+      }),
+      prisma.auditLog.findMany({
+        where: { actorUserId: userId },
+        orderBy: { createdAt: 'desc' },
+        take: 150,
+        select: {
+          id: true,
+          action: true,
+          entityType: true,
+          description: true,
+          createdAt: true,
+        },
+      }),
+      prisma.orderAuditLog.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: 80,
+        select: {
+          id: true,
+          fromStatus: true,
+          toStatus: true,
+          notes: true,
+          createdAt: true,
+          order: { select: { orderNumber: true } },
+        },
+      }),
+    ]);
+
+    const combinedEvents: SessionTimelineEvent[] = [
+      ...auditLogs.map((a) => ({
+        id: `audit-${a.id}`,
+        action: a.action,
+        entityType: a.entityType,
+        description: a.description,
+        createdAt: a.createdAt,
+      })),
+      ...orderAudits.map((oa) => ({
+        id: `order-${oa.id}`,
+        action: `ORDER_${oa.toStatus}`,
+        entityType: 'ORDER',
+        description: `Order #${oa.order.orderNumber}: ${oa.fromStatus} → ${oa.toStatus}${oa.notes ? ` (${oa.notes})` : ''}`,
+        createdAt: oa.createdAt,
+      })),
+    ].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+
+    const assignedEventIds = new Set<string>();
+
+    const results: PastSessionWithTimeline[] = pastSessions.map((s) => {
+      const endedAt = s.revokedAt ?? s.expiresAt;
+      const startMs = s.createdAt.getTime() - 3000;
+      const endMs = endedAt.getTime() + 3000;
+
+      const sessionEvents = combinedEvents.filter((ev) => {
+        const t = ev.createdAt.getTime();
+        if (t >= startMs && t <= endMs) {
+          assignedEventIds.add(ev.id);
+          return true;
+        }
+        return false;
+      });
+
+      return {
+        id: s.id,
+        createdAt: s.createdAt,
+        endedAt,
+        endReason: s.endReason || (s.expiresAt <= now ? 'EXPIRED' : 'ENDED'),
+        ipAddress: s.ipAddress ?? null,
+        userAgent: s.userAgent ?? null,
+        events: sessionEvents,
+      };
+    });
+
+    // Include recent historical actions that occurred prior to session retention tracking
+    const activeSessions = await prisma.session.findMany({
+      where: { userId, revokedAt: null, expiresAt: { gt: now } },
+      select: { createdAt: true },
+    });
+
+    const unattachedHistory = combinedEvents.filter((ev) => {
+      if (assignedEventIds.has(ev.id)) return false;
+      const t = ev.createdAt.getTime();
+      const insideActive = activeSessions.some((as) => t >= as.createdAt.getTime() - 3000);
+      return !insideActive;
+    });
+
+    if (unattachedHistory.length > 0) {
+      results.push({
+        id: 'historical-activity',
+        createdAt: unattachedHistory[0].createdAt,
+        endedAt: unattachedHistory[unattachedHistory.length - 1].createdAt,
+        endReason: 'HISTORICAL',
+        ipAddress: null,
+        userAgent: 'Previous Browser Session (Before Session Retention)',
+        events: unattachedHistory.slice(-25),
+      });
+    }
+
+    return results;
+  } catch (error) {
+    console.error(`Failed to get past sessions with timeline for user ${userId}:`, error);
     return [];
   }
 }

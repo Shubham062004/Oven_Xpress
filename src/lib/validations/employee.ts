@@ -3,6 +3,8 @@ import { z } from 'zod';
 /**
  * Approved system designation options.
  */
+export const DEFAULT_EMPLOYEE_INITIAL_PASSWORD = 'OvenXpress@123';
+
 export const APPROVED_DESIGNATIONS = [
   'Kitchen',
   'Delivery',
@@ -146,24 +148,41 @@ export const baseEmployeeSchema = z.object({
 });
 
 export const createEmployeeSchema = baseEmployeeSchema.superRefine((data, ctx) => {
-  if (data.createLoginAccount) {
-    if (!data.loginEmail || !z.string().email().safeParse(data.loginEmail).success) {
+  const shouldCreateLogin =
+    data.createLoginAccount !== false && Boolean(data.loginEmail || data.email);
+
+  if (data.createLoginAccount === true && !data.loginEmail && !data.email) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['email'],
+      message: 'Email address is required to create the staff login account',
+    });
+  }
+
+  if (shouldCreateLogin) {
+    const targetEmail = (data.loginEmail || data.email || '').trim();
+    if (!targetEmail || !z.string().email().safeParse(targetEmail).success) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ['loginEmail'],
+        path: ['email'],
         message: 'A valid email address is required for system login credentials',
       });
     }
 
-    if (!data.loginPassword || data.loginPassword.length < 8) {
+    const effectivePwd = data.loginPassword || DEFAULT_EMPLOYEE_INITIAL_PASSWORD;
+    if (effectivePwd.length < 8) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['loginPassword'],
-        message: 'Temporary password must be at least 8 characters long',
+        message: 'Default password must be at least 8 characters long',
       });
     }
 
-    if (data.confirmPassword !== undefined && data.confirmPassword !== data.loginPassword) {
+    if (
+      data.confirmPassword !== undefined &&
+      data.confirmPassword.length > 0 &&
+      data.confirmPassword !== effectivePwd
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['confirmPassword'],

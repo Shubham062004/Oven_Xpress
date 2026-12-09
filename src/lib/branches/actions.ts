@@ -52,36 +52,62 @@ const branchManagerInclude = {
   employees: {
     where: {
       employmentStatus: 'ACTIVE' as const,
-      user: {
-        isActive: true,
-        role: { name: 'MANAGER' },
-      },
+      OR: [
+        {
+          user: {
+            isActive: true,
+            role: { name: 'MANAGER' },
+          },
+        },
+        {
+          designation: { contains: 'Manager', mode: 'insensitive' as const },
+        },
+      ],
     },
     include: {
       user: {
         select: {
           id: true,
           name: true,
+          isActive: true,
+          role: { select: { name: true } },
         },
       },
     },
+    orderBy: [{ createdAt: 'asc' as const }],
   },
 };
 
 function transformBranchWithManager<
   T extends Branch & {
     employees?: Array<{
-      user: { id: string; name: string } | null;
+      id: string;
+      firstName: string;
+      lastName: string;
+      designation: string;
+      user: { id: string; name: string; isActive: boolean; role: { name: string } } | null;
     } | null>;
   },
 >(branch: T): BranchWithManager {
-  const managerUser = branch.employees?.[0]?.user ?? null;
+  const candidates = (branch.employees ?? []).filter(
+    (e): e is NonNullable<typeof e> => Boolean(e)
+  );
+  const preferred =
+    candidates.find((e) => e.user?.isActive && e.user.role?.name === 'MANAGER') ??
+    candidates[0] ??
+    null;
+
+  const managerUser = preferred?.user ?? null;
+  const displayName =
+    managerUser?.name ??
+    (preferred ? `${preferred.firstName} ${preferred.lastName}`.trim() : null);
+
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { employees, ...rest } = branch;
   return {
     ...rest,
     manager: managerUser ? { id: managerUser.id, name: managerUser.name } : null,
-    managerName: managerUser ? managerUser.name : null,
+    managerName: displayName,
   };
 }
 

@@ -104,18 +104,11 @@ const getCachedActiveBranchesRaw = unstable_cache(
     return prisma.branch.findMany({
       where: {
         status: 'ACTIVE',
-        NOT: [
-          { name: { contains: 'Test', mode: 'insensitive' } },
-          { name: { contains: 'E2E', mode: 'insensitive' } },
-          { code: { startsWith: 'E2E' } },
-          { code: { startsWith: 'CA' } },
-          { code: { startsWith: 'CB' } },
-        ],
       },
       orderBy: [{ slug: 'asc' }, { name: 'asc' }],
     });
   },
-  ['public-branches-v1'],
+  ['public-branches-v2'],
   {
     tags: [CACHE_TAGS.branches],
     revalidate: 300,
@@ -156,7 +149,7 @@ export async function getPublicBranchBySlug(slug: string): Promise<PublicBranch 
         },
       });
     },
-    ['public-branch-by-slug-v1', normalizedSlug],
+    ['public-branch-by-slug-v2', normalizedSlug],
     {
       tags: [CACHE_TAGS.branches, CACHE_TAGS.branchMenu(normalizedSlug)],
       revalidate: 300,

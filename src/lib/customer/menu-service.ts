@@ -86,12 +86,6 @@ export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMen
           items: {
             where: {
               status: 'ACTIVE',
-              NOT: [
-                { name: { contains: 'E2E', mode: 'insensitive' } },
-                { name: { contains: 'Test', mode: 'insensitive' } },
-                { name: { contains: 'CA', mode: 'insensitive' } },
-                { name: { contains: 'CB', mode: 'insensitive' } },
-              ],
             },
             orderBy: [{ isBestseller: 'desc' }, { name: 'asc' }],
             include: {
@@ -155,7 +149,7 @@ export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMen
         })
         .filter((cat) => cat.items.length > 0);
     },
-    ['public-branch-menu-v1', branch.id, normalizedSlug],
+    ['public-branch-menu-v2', branch.id, normalizedSlug],
     {
       tags: [CACHE_TAGS.menus, CACHE_TAGS.branchMenu(normalizedSlug), CACHE_TAGS.branches],
       revalidate: 300,
@@ -202,12 +196,6 @@ const getCachedFeaturedHighlights = unstable_cache(
         status: 'ACTIVE',
         isAvailable: true,
         isBestseller: true,
-        NOT: [
-          { name: { contains: 'E2E', mode: 'insensitive' } },
-          { name: { contains: 'Test', mode: 'insensitive' } },
-          { name: { contains: 'CA', mode: 'insensitive' } },
-          { name: { contains: 'CB', mode: 'insensitive' } },
-        ],
       },
       include: {
         category: {
@@ -246,7 +234,7 @@ const getCachedFeaturedHighlights = unstable_cache(
       };
     });
   },
-  ['featured-menu-highlights-v1'],
+  ['featured-menu-highlights-v2'],
   {
     tags: [CACHE_TAGS.homeHighlights, CACHE_TAGS.menus],
     revalidate: 300,

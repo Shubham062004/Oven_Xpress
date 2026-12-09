@@ -51,6 +51,7 @@ import { DataTablePagination } from '@/components/ui/data-table-pagination';
 import { EmployeeFormDialog } from '@/components/employees/employee-form-dialog';
 import { EmployeeDeleteDialog } from '@/components/employees/employee-delete-dialog';
 import { AssignBranchWorkDialog } from '@/components/employees/assign-branch-work-dialog';
+import { CredentialDeliveryDialog } from '@/components/employees/credential-delivery-dialog';
 
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -132,6 +133,11 @@ export function EmployeeListClient({
   const [assignWorkDialogOpen, setAssignWorkDialogOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<EmployeeItem | null>(null);
   const [assignWorkEmployee, setAssignWorkEmployee] = useState<EmployeeItem | null>(null);
+  const [deliveredCredentials, setDeliveredCredentials] = useState<{
+    employeeName: string;
+    loginId: string;
+    temporaryPassword: string;
+  } | null>(null);
 
   // Permission checks
   const canCreate = hasPermission(user, PERMISSIONS.EMPLOYEE_CREATE);
@@ -331,10 +337,17 @@ export function EmployeeListClient({
     router.push(`/employees/${emp.id}`);
   };
 
-  const handleFormSuccess = () => {
+  const handleFormSuccess = (createdCredentials?: {
+    employeeName: string;
+    loginId: string;
+    temporaryPassword: string;
+  }) => {
     setCreateDialogOpen(false);
     setEditDialogOpen(false);
     setSelectedEmployee(null);
+    if (createdCredentials) {
+      setDeliveredCredentials(createdCredentials);
+    }
     refreshData();
   };
 
@@ -994,6 +1007,19 @@ export function EmployeeListClient({
           employee={assignWorkEmployee}
           branches={branches}
           onSuccess={handleFormSuccess}
+        />
+      )}
+
+      {/* Credentials Delivery Modal */}
+      {deliveredCredentials && (
+        <CredentialDeliveryDialog
+          open={!!deliveredCredentials}
+          onOpenChange={(open) => {
+            if (!open) setDeliveredCredentials(null);
+          }}
+          employeeName={deliveredCredentials.employeeName}
+          loginId={deliveredCredentials.loginId}
+          temporaryPassword={deliveredCredentials.temporaryPassword}
         />
       )}
     </div>
