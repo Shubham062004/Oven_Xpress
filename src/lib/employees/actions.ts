@@ -21,6 +21,7 @@ import { createAuditLog } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
 import { checkAccountCreationRateLimit } from '@/lib/security/abuse-protection';
 import { logTrafficAnomaly } from '@/lib/security/security-logger';
+import { ensureSessionHistorySchema } from '@/lib/auth/session-schema';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -1091,6 +1092,7 @@ export async function toggleEmployeeStatus(
 
     // If deactivating, also deactivate linked user account and revoke active sessions
     if (newStatus === 'INACTIVE' && existing.userId) {
+      await ensureSessionHistorySchema();
       await prisma.user.update({
         where: { id: existing.userId },
         data: { isActive: false },
@@ -1193,6 +1195,9 @@ export async function deleteEmployee(
       // Historical records must NEVER be deleted.
       if (existing.employmentStatus === 'ACTIVE') {
         // Safe deactivation workflow
+        if (existing.userId) {
+          await ensureSessionHistorySchema();
+        }
         await prisma.$transaction(async (tx) => {
           await tx.employee.update({
             where: { id },
@@ -1341,6 +1346,7 @@ export async function resetEmployeePassword(
 
     const hashedPassword = await hashPassword(parsed.data.newPassword);
 
+    await ensureSessionHistorySchema();
     await prisma.$transaction([
       prisma.user.update({
         where: { id: employee.userId! },

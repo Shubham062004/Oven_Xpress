@@ -8,6 +8,8 @@ import { createAuditLog } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
 import { logAuthAttempt } from '@/lib/security/security-logger';
 import { signRoleCookieValue } from '@/lib/auth/role-cookie';
+import { ensureSessionHistorySchema } from '@/lib/auth/session-schema';
+import { isMissingSessionColumnError } from '@/lib/auth/session-error-utils';
 
 export const SESSION_COOKIE_NAME = 'ox_session';
 export const ROLE_COOKIE_NAME = 'ox_user_role';
@@ -61,16 +63,43 @@ export async function createSession(
   const ttlSeconds = getSessionTtlSeconds(roleName);
   const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
 
-  // Store in database
-  await prisma.session.create({
-    data: {
-      sessionToken,
-      userId,
-      expiresAt,
-      ipAddress: metadata?.ipAddress,
-      userAgent: metadata?.userAgent,
-    },
-  });
+  // Ensure optional history columns exist before interacting with Session rows
+  await ensureSessionHistorySchema();
+
+  // Store in database (with automatic schema-repair retry + legacy SQL fallback)
+  try {
+    await prisma.session.create({
+      data: {
+        sessionToken,
+        userId,
+        expiresAt,
+        ipAddress: metadata?.ipAddress,
+        userAgent: metadata?.userAgent,
+      },
+    });
+  } catch (createErr) {
+    if (!isMissingSessionColumnError(createErr)) {
+      throw createErr;
+    }
+
+    const repaired = await ensureSessionHistorySchema(true);
+    if (repaired) {
+      await prisma.session.create({
+        data: {
+          sessionToken,
+          userId,
+          expiresAt,
+          ipAddress: metadata?.ipAddress,
+          userAgent: metadata?.userAgent,
+        },
+      });
+    } else {
+      await prisma.$executeRaw`
+        INSERT INTO "Session" ("id", "sessionToken", "userId", "expiresAt", "ipAddress", "userAgent", "createdAt")
+        VALUES (${crypto.randomUUID()}, ${sessionToken}, ${userId}, ${expiresAt}, ${metadata?.ipAddress ?? null}, ${metadata?.userAgent ?? null}, NOW())
+      `;
+    }
+  }
 
   // Opportunistic cleanup of expired sessions
   cleanupExpiredSessions().catch(() => {});
@@ -120,29 +149,102 @@ export async function validateSession(): Promise<SessionValidationResult> {
       return { status: 'UNAUTHENTICATED', session: null, user: null };
     }
 
-    const sessionRecord = await prisma.session.findUnique({
-      where: { sessionToken },
-      include: {
-        user: {
-          include: {
-            role: {
-              include: {
-                permissions: {
-                  include: {
-                    permission: true,
+    await ensureSessionHistorySchema();
+
+    const loadSessionRecord = () =>
+      prisma.session.findUnique({
+        where: { sessionToken },
+        include: {
+          user: {
+            include: {
+              role: {
+                include: {
+                  permissions: {
+                    include: {
+                      permission: true,
+                    },
                   },
                 },
               },
-            },
-            employee: {
-              include: {
-                branch: true,
+              employee: {
+                include: {
+                  branch: true,
+                },
               },
             },
           },
         },
-      },
-    });
+      });
+
+    let sessionRecord: Awaited<ReturnType<typeof loadSessionRecord>> | {
+      id: string;
+      sessionToken: string;
+      userId: string;
+      expiresAt: Date;
+      ipAddress: string | null;
+      userAgent: string | null;
+      revokedAt: Date | null;
+      endReason: string | null;
+      createdAt: Date;
+      user: NonNullable<Awaited<ReturnType<typeof loadSessionRecord>>>['user'];
+    } | null;
+
+    try {
+      sessionRecord = await loadSessionRecord();
+    } catch (lookupErr) {
+      if (!isMissingSessionColumnError(lookupErr)) {
+        throw lookupErr;
+      }
+
+      const repaired = await ensureSessionHistorySchema(true);
+      if (repaired) {
+        sessionRecord = await loadSessionRecord();
+      } else {
+        const legacyRows = await prisma.$queryRaw<
+          Array<{
+            id: string;
+            sessionToken: string;
+            userId: string;
+            expiresAt: Date;
+            ipAddress: string | null;
+            userAgent: string | null;
+            createdAt: Date;
+          }>
+        >`
+          SELECT "id", "sessionToken", "userId", "expiresAt", "ipAddress", "userAgent", "createdAt"
+          FROM "Session"
+          WHERE "sessionToken" = ${sessionToken}
+          LIMIT 1
+        `;
+        const legacy = legacyRows[0];
+        if (!legacy) {
+          sessionRecord = null;
+        } else {
+          const userWithDetails = await prisma.user.findUnique({
+            where: { id: legacy.userId },
+            include: {
+              role: {
+                include: {
+                  permissions: {
+                    include: {
+                      permission: true,
+                    },
+                  },
+                },
+              },
+              employee: {
+                include: {
+                  branch: true,
+                },
+              },
+            },
+          });
+          sessionRecord = userWithDetails
+            ? { ...legacy, revokedAt: null, endReason: null, user: userWithDetails }
+            : null;
+        }
+      }
+    }
 
     if (!sessionRecord || sessionRecord.revokedAt) {
       // Stale or revoked cookie, delete it
@@ -295,6 +397,7 @@ export async function getSession(): Promise<SessionData | null> {
  */
 export async function cleanupExpiredSessions(): Promise<number> {
   try {
+    await ensureSessionHistorySchema();
     const now = new Date();
     await prisma.session.updateMany({
       where: {
@@ -338,6 +441,7 @@ export async function destroySession(reason: string = 'LOGOUT'): Promise<void> {
     }
 
     if (sessionToken) {
+      await ensureSessionHistorySchema();
       await prisma.session.updateMany({
         where: { sessionToken, revokedAt: null },
         data: { revokedAt: new Date(), endReason: reason },
@@ -356,6 +460,7 @@ export async function destroyAllUserSessions(
   reason: string = 'REVOKED'
 ): Promise<void> {
   try {
+    await ensureSessionHistorySchema();
     await prisma.session.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date(), endReason: reason },
@@ -382,6 +487,7 @@ export async function destroyOtherUserSessions(
   reason: string = 'REVOKED'
 ): Promise<number> {
   try {
+    await ensureSessionHistorySchema();
     const result = await prisma.session.updateMany({
       where: {
         userId,
@@ -435,6 +541,7 @@ export async function getUserActiveSessions(
   currentSessionToken?: string
 ): Promise<SanitizedSessionInfo[]> {
   try {
+    await ensureSessionHistorySchema();
     const sessions = await prisma.session.findMany({
       where: {
         userId,
@@ -475,6 +582,7 @@ export async function getUserPastSessionsWithTimeline(
   limit: number = 15
 ): Promise<PastSessionWithTimeline[]> {
   try {
+    await ensureSessionHistorySchema();
     const now = new Date();
     const [pastSessions, auditLogs, orderAudits] = await Promise.all([
       prisma.session.findMany({

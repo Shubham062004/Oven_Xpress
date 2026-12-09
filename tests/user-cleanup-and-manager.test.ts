@@ -6,6 +6,7 @@ import {
 } from '../src/lib/users/cleanup-rules';
 import { DEFAULT_EMPLOYEE_INITIAL_PASSWORD } from '../src/lib/validations/employee';
 import { getForcedPasswordChangeRedirectPath } from '../src/lib/auth/password-policy';
+import { isMissingSessionColumnError } from '../src/lib/auth/session-error-utils';
 
 describe('User cleanup rules, employee default login & profile password policy', () => {
   it('never marks CUSTOMER accounts or primary owner as demo/seeded accounts', () => {
@@ -122,6 +123,29 @@ describe('User cleanup rules, employee default login & profile password policy',
         '/staff/orders'
       ),
       '/staff/profile/password?force=1'
+    );
+  });
+
+  it('detects missing Session history columns (P2022) without masking unrelated errors', () => {
+    assert.equal(
+      isMissingSessionColumnError({
+        code: 'P2022',
+        message: 'The column `Session.revokedAt` does not exist in the current database.',
+      }),
+      true
+    );
+    assert.equal(
+      isMissingSessionColumnError({
+        message: 'column "endReason" does not exist',
+      }),
+      true
+    );
+    assert.equal(
+      isMissingSessionColumnError({
+        code: 'P2002',
+        message: 'Unique constraint failed on email',
+      }),
+      false
     );
   });
 });

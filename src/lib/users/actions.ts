@@ -16,6 +16,7 @@ import {
   type SanitizedSessionInfo,
   type PastSessionWithTimeline,
 } from '@/lib/auth/session';
+import { ensureSessionHistorySchema } from '@/lib/auth/session-schema';
 import { createAuditLog } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
 import type { ActionResult } from '@/lib/auth/types';
@@ -64,6 +65,10 @@ export async function toggleUserBlockAction(
     }
 
     const nextActive = !target.isActive;
+
+    if (!nextActive) {
+      await ensureSessionHistorySchema();
+    }
 
     await prisma.$transaction(async (tx) => {
       await tx.user.update({
