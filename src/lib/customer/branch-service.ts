@@ -1,7 +1,9 @@
 import 'server-only';
+import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
 import { CACHE_TAGS, isDummyBuildDatabase } from './cache-tags';
+import { runBuildSafePublicQuery } from './build-query';
 import {
   DEFAULT_BRANCH_SLUG,
   isBranchCurrentlyOpen,
@@ -115,18 +117,32 @@ const getCachedActiveBranchesRaw = unstable_cache(
   }
 );
 
+export const getPublicBranchesWithBuildStatus = cache(
+  async (): Promise<{ branches: PublicBranch[]; buildFallback: boolean }> => {
+    const result = await runBuildSafePublicQuery(
+      () => getCachedActiveBranchesRaw(),
+      [],
+      'getPublicBranches'
+    );
+
+    // Ensure default Food Square LPU branch sorts first when present
+    const mapped = result.data.map(mapBranchToPublic);
+    mapped.sort((a, b) => {
+      if (a.slug === DEFAULT_BRANCH_SLUG) return -1;
+      if (b.slug === DEFAULT_BRANCH_SLUG) return 1;
+      return a.name.localeCompare(b.name);
+    });
+
+    return {
+      branches: mapped,
+      buildFallback: result.buildFallback,
+    };
+  }
+);
+
 export async function getPublicBranches(): Promise<PublicBranch[]> {
-  const branches = await getCachedActiveBranchesRaw();
-
-  // Ensure default Food Square LPU branch sorts first when present
-  const mapped = branches.map(mapBranchToPublic);
-  mapped.sort((a, b) => {
-    if (a.slug === DEFAULT_BRANCH_SLUG) return -1;
-    if (b.slug === DEFAULT_BRANCH_SLUG) return 1;
-    return a.name.localeCompare(b.name);
-  });
-
-  return mapped;
+  const { branches } = await getPublicBranchesWithBuildStatus();
+  return branches;
 }
 
 export async function getPublicBranchBySlug(slug: string): Promise<PublicBranch | null> {
@@ -156,7 +172,11 @@ export async function getPublicBranchBySlug(slug: string): Promise<PublicBranch 
     }
   );
 
-  const branch = await getCachedBranchBySlugRaw();
-  if (!branch) return null;
-  return mapBranchToPublic(branch);
+  const result = await runBuildSafePublicQuery(
+    () => getCachedBranchBySlugRaw(),
+    null,
+    `getPublicBranchBySlug:${normalizedSlug}`
+  );
+  if (!result.data) return null;
+  return mapBranchToPublic(result.data);
 }

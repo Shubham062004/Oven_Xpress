@@ -3,6 +3,7 @@ import { unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
 import type { MenuItemVariant, MenuItemAddOn } from '@/lib/menu/types';
 import { CACHE_TAGS, isDummyBuildDatabase } from './cache-tags';
+import { runBuildSafePublicQuery } from './build-query';
 import { getPublicBranchBySlug } from './branch-service';
 import {
   type PublicMenuItem,
@@ -156,7 +157,11 @@ export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMen
     }
   );
 
-  const formattedCategories = await getCachedCategories();
+  const { data: formattedCategories } = await runBuildSafePublicQuery(
+    () => getCachedCategories(),
+    [],
+    `getPublicBranchMenu:${normalizedSlug}`
+  );
 
   return {
     branch: {
@@ -244,6 +249,22 @@ const getCachedFeaturedHighlights = unstable_cache(
 /**
  * Returns Popular Dishes for the homepage: strictly items where isBestseller = true (limit 6).
  */
+export async function getFeaturedMenuHighlightsWithBuildStatus(): Promise<{
+  items: PublicMenuItem[];
+  buildFallback: boolean;
+}> {
+  const result = await runBuildSafePublicQuery(
+    () => getCachedFeaturedHighlights(),
+    [],
+    'getFeaturedMenuHighlights'
+  );
+  return {
+    items: result.data,
+    buildFallback: result.buildFallback,
+  };
+}
+
 export async function getFeaturedMenuHighlights(): Promise<PublicMenuItem[]> {
-  return getCachedFeaturedHighlights();
+  const { items } = await getFeaturedMenuHighlightsWithBuildStatus();
+  return items;
 }

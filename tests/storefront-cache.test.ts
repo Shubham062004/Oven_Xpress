@@ -1,6 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { CACHE_TAGS, isDummyBuildDatabase } from '../src/lib/customer/cache-tags';
+import {
+  buildRuntimeDatabaseUrl,
+  isRetryableDbConnectionError,
+} from '../src/lib/db/connection-utils';
 
 describe('Storefront cache tags & build DB helper', () => {
   it('generates canonical lowercase branch menu tags', () => {
@@ -33,5 +37,32 @@ describe('Storefront cache tags & build DB helper', () => {
       process.env.NEXT_PHASE = prevPhase;
       process.env.DATABASE_URL = prevUrl;
     }
+  });
+
+  it('adds Neon-safe connect_timeout and pool_timeout defaults without overriding existing params', () => {
+    const base = 'postgresql://user:pass@ep-test-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require';
+    const enriched = buildRuntimeDatabaseUrl(base);
+    assert.ok(enriched?.includes('sslmode=require'));
+    assert.ok(enriched?.includes('connect_timeout=20'));
+    assert.ok(enriched?.includes('pool_timeout=20'));
+
+    const custom = `${base}&connect_timeout=45&pool_timeout=30`;
+    assert.equal(buildRuntimeDatabaseUrl(custom), custom);
+    assert.equal(buildRuntimeDatabaseUrl(undefined), undefined);
+  });
+
+  it('distinguishes retryable connection failures from non-connection Prisma errors', () => {
+    assert.equal(
+      isRetryableDbConnectionError({ name: 'PrismaClientInitializationError', message: 'connect failed' }),
+      true
+    );
+    assert.equal(
+      isRetryableDbConnectionError({ code: 'P1001', message: "Can't reach database server" }),
+      true
+    );
+    assert.equal(
+      isRetryableDbConnectionError({ code: 'P2002', message: 'Unique constraint failed' }),
+      false
+    );
   });
 });

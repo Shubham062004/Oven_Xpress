@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -38,28 +38,48 @@ export function CustomerHeader({ branches, user }: CustomerHeaderProps) {
   } = useCart();
   const { wishlistCount, sessionUser } = useWishlist();
   const [isBranchModalOpen, setIsBranchModalOpen] = useState(false);
+  const [clientFetchedBranches, setClientFetchedBranches] = useState<PublicBranch[]>([]);
   const effectiveUser = user !== undefined ? user : sessionUser;
+  const effectiveBranches = branches.length > 0 ? branches : clientFetchedBranches;
+
+  useEffect(() => {
+    if (branches.length > 0) return;
+
+    const controller = new AbortController();
+    fetch('/api/storefront/branches', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (payload?.success && Array.isArray(payload.data) && payload.data.length > 0) {
+          setClientFetchedBranches(payload.data);
+        }
+      })
+      .catch(() => {
+        // Non-fatal fallback; branch modal shows empty state if request fails
+      });
+
+    return () => controller.abort();
+  }, [branches.length]);
 
   // If no branch selected yet, default to first active branch (Food Square LPU)
-  const fallbackBranch = branches[0]
+  const fallbackBranch = effectiveBranches[0]
     ? {
-        id: branches[0].id,
-        slug: branches[0].slug,
-        name: branches[0].name,
-        address: branches[0].address,
-        city: branches[0].city,
-        phone: branches[0].phone || undefined,
-        deliveryEnabled: branches[0].deliveryEnabled,
-        pickupEnabled: branches[0].pickupEnabled,
-        deliveryFee: branches[0].deliveryFee,
-        freeDeliveryAbove: branches[0].freeDeliveryAbove,
-        minOrderValue: branches[0].minOrderValue,
-        serviceArea: branches[0].serviceArea,
-        estimatedPickupMinutes: branches[0].estimatedPickupMinutes,
-        estimatedDeliveryMinutes: branches[0].estimatedDeliveryMinutes,
-        openingTime: branches[0].openingTime,
-        closingTime: branches[0].closingTime,
-        isOpenNow: branches[0].isOpenNow,
+        id: effectiveBranches[0].id,
+        slug: effectiveBranches[0].slug,
+        name: effectiveBranches[0].name,
+        address: effectiveBranches[0].address,
+        city: effectiveBranches[0].city,
+        phone: effectiveBranches[0].phone || undefined,
+        deliveryEnabled: effectiveBranches[0].deliveryEnabled,
+        pickupEnabled: effectiveBranches[0].pickupEnabled,
+        deliveryFee: effectiveBranches[0].deliveryFee,
+        freeDeliveryAbove: effectiveBranches[0].freeDeliveryAbove,
+        minOrderValue: effectiveBranches[0].minOrderValue,
+        serviceArea: effectiveBranches[0].serviceArea,
+        estimatedPickupMinutes: effectiveBranches[0].estimatedPickupMinutes,
+        estimatedDeliveryMinutes: effectiveBranches[0].estimatedDeliveryMinutes,
+        openingTime: effectiveBranches[0].openingTime,
+        closingTime: effectiveBranches[0].closingTime,
+        isOpenNow: effectiveBranches[0].isOpenNow,
       }
     : null;
   const activeBranch = branch || fallbackBranch;
@@ -277,7 +297,7 @@ export function CustomerHeader({ branches, user }: CustomerHeaderProps) {
 
       {/* Branch selector drawer/modal */}
       <BranchSelectorModal
-        branches={branches}
+        branches={effectiveBranches}
         isOpen={isBranchModalOpen}
         onClose={() => setIsBranchModalOpen(false)}
       />

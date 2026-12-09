@@ -2,6 +2,7 @@ import 'server-only';
 import { unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
 import { CACHE_TAGS, isDummyBuildDatabase } from './cache-tags';
+import { runBuildSafePublicQuery } from './build-query';
 
 export interface HomepageOffer {
   id: string;
@@ -96,9 +97,27 @@ const getCachedHomepageOffersAndReviews = unstable_cache(
   }
 );
 
+export async function getHomepageOffersAndReviewsWithBuildStatus(): Promise<{
+  offers: HomepageOffer[];
+  reviews: HomepageReview[];
+  buildFallback: boolean;
+}> {
+  const result = await runBuildSafePublicQuery(
+    () => getCachedHomepageOffersAndReviews(),
+    { offers: [], reviews: [] },
+    'getHomepageOffersAndReviews'
+  );
+  return {
+    offers: result.data.offers,
+    reviews: result.data.reviews,
+    buildFallback: result.buildFallback,
+  };
+}
+
 export async function getHomepageOffersAndReviews(): Promise<{
   offers: HomepageOffer[];
   reviews: HomepageReview[];
 }> {
-  return getCachedHomepageOffersAndReviews();
+  const { offers, reviews } = await getHomepageOffersAndReviewsWithBuildStatus();
+  return { offers, reviews };
 }

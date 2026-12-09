@@ -1,4 +1,5 @@
 import React from 'react';
+import { connection } from 'next/server';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -21,14 +22,14 @@ import {
   HelpCircle,
   MessageCircle,
 } from 'lucide-react';
-import { getPublicBranches } from '@/lib/customer/branch-service';
+import { getPublicBranchesWithBuildStatus } from '@/lib/customer/branch-service';
 import {
   formatIndianPhone,
   formatTime12Hour,
   toTelHref,
 } from '@/lib/customer/branch-utils';
-import { getFeaturedMenuHighlights } from '@/lib/customer/menu-service';
-import { getHomepageOffersAndReviews } from '@/lib/customer/home-service';
+import { getFeaturedMenuHighlightsWithBuildStatus } from '@/lib/customer/menu-service';
+import { getHomepageOffersAndReviewsWithBuildStatus } from '@/lib/customer/home-service';
 import { formatCurrency } from '@/lib/utils/currency';
 import { ItemCard } from '@/components/customer/item-card';
 import {
@@ -94,11 +95,25 @@ const HOME_FAQ_PREVIEW = [
 ];
 
 export default async function CustomerHomePage() {
-  const [branches, featuredItems, { offers, reviews }] = await Promise.all([
-    getPublicBranches(),
-    getFeaturedMenuHighlights(),
-    getHomepageOffersAndReviews(),
+  const [branchResult, highlightsResult, homeResult] = await Promise.all([
+    getPublicBranchesWithBuildStatus(),
+    getFeaturedMenuHighlightsWithBuildStatus(),
+    getHomepageOffersAndReviewsWithBuildStatus(),
   ]);
+
+  if (
+    process.env.NEXT_PHASE === 'phase-production-build' &&
+    (branchResult.buildFallback ||
+      highlightsResult.buildFallback ||
+      homeResult.buildFallback)
+  ) {
+    // Avoid baking empty DB fallback HTML into the Full Route Cache for 5 minutes if Neon was unreachable during build.
+    await connection();
+  }
+
+  const branches = branchResult.branches;
+  const featuredItems = highlightsResult.items;
+  const { offers, reviews } = homeResult;
 
   const defaultBranch = branches[0];
   const primaryMenuUrl = defaultBranch ? `/b/${defaultBranch.slug}/menu` : '#branches';
