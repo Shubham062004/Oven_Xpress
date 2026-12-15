@@ -7,6 +7,7 @@ import {
   getTargetableUsersAction,
 } from '@/lib/coupons/coupon-actions';
 import { OwnerCouponsClient } from '@/components/dashboard/owner-coupons-client';
+import { parseRecoverySearchParams } from '@/lib/coupons/recovery-utils';
 
 export const metadata: Metadata = {
   title: 'Coupons & Offers Management',
@@ -14,13 +15,20 @@ export const metadata: Metadata = {
     'Manage promotional coupons, audience cohorts, branch restrictions, and inspect usage analytics.',
 };
 
-export default async function CouponsDashboardPage() {
+export default async function CouponsDashboardPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await requirePermission(PERMISSIONS.COUPON_READ);
+
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const initialRecoveryPrefill = parseRecoverySearchParams(resolvedSearchParams);
 
   const [couponsRes, branches, targetableUsers] = await Promise.all([
     getOwnerCouponsAction(),
     getBranchesForCouponsAction(),
-    getTargetableUsersAction(),
+    getTargetableUsersAction(initialRecoveryPrefill?.customerUserId),
   ]);
 
   const initialCoupons = couponsRes.success && couponsRes.data ? couponsRes.data : [];
@@ -30,6 +38,7 @@ export default async function CouponsDashboardPage() {
       initialCoupons={initialCoupons}
       branches={branches}
       targetableUsers={targetableUsers}
+      initialRecoveryPrefill={initialRecoveryPrefill}
     />
   );
 }

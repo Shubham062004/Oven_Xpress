@@ -19,7 +19,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Bug,
+  Tag,
 } from 'lucide-react';
+import { isRecoveryCouponActionUrl } from '@/lib/coupons/recovery-utils';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -549,13 +551,31 @@ export function NotificationCenterClient({
                       {item.actionUrl && (
                         <Link
                           href={item.actionUrl}
-                          className={buttonVariants({
-                            variant: 'outline',
-                            size: 'sm',
-                            className: 'h-8 px-3 text-xs font-medium gap-1',
-                          })}
+                          className={
+                            isRecoveryCouponActionUrl(item.actionUrl)
+                              ? buttonVariants({
+                                  variant: 'default',
+                                  size: 'sm',
+                                  className:
+                                    'h-8 px-3 text-xs font-bold gap-1.5 bg-amber-600 hover:bg-amber-700 text-white shadow-xs',
+                                })
+                              : buttonVariants({
+                                  variant: 'outline',
+                                  size: 'sm',
+                                  className: 'h-8 px-3 text-xs font-medium gap-1',
+                                })
+                          }
                         >
-                          Open Source <ExternalLink className="size-3 opacity-60" />
+                          {isRecoveryCouponActionUrl(item.actionUrl) ? (
+                            <>
+                              <Tag className="size-3.5" />
+                              Give Recovery Coupon
+                            </>
+                          ) : (
+                            <>
+                              Open Source <ExternalLink className="size-3 opacity-60" />
+                            </>
+                          )}
                         </Link>
                       )}
 

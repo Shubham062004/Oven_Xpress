@@ -10,6 +10,8 @@ import {
 } from './coupon-service';
 import { revalidatePath } from 'next/cache';
 import { revalidateHomeOffersCache } from '@/lib/customer/revalidate-storefront';
+import { createNotification } from '@/lib/notifications/notification-service';
+import { NotificationSeverity, NotificationType } from '@prisma/client';
 import type {
   CouponDiscountType,
   CouponUserFilter,
@@ -151,7 +153,7 @@ export async function createCouponAction(input: CreateCouponInput): Promise<{
   couponId?: string;
 }> {
   try {
-    await requirePermission(PERMISSIONS.COUPON_MANAGE);
+    const ownerUser = await requirePermission(PERMISSIONS.COUPON_MANAGE);
 
     const cleanCode = input.code.trim().toUpperCase();
     if (!cleanCode) {
@@ -162,6 +164,10 @@ export async function createCouponAction(input: CreateCouponInput): Promise<{
       return { success: false, error: 'Coupon title is required' };
     }
 
+    if (input.userFilter === 'SPECIFIC_USERS' && (!input.targetedUserIds || input.targetedUserIds.length === 0)) {
+      return { success: false, error: 'Select at least one specific customer for user-restricted coupons' };
+    }
+
     // Check code uniqueness
     const existing = await prisma.coupon.findUnique({
       where: { code: cleanCode },
@@ -169,6 +175,9 @@ export async function createCouponAction(input: CreateCouponInput): Promise<{
     if (existing) {
       return { success: false, error: `Coupon code "${cleanCode}" already exists` };
     }
+
+    const targetedIds =
+      input.userFilter === 'SPECIFIC_USERS' ? input.targetedUserIds || [] : [];
 
     const created = await prisma.coupon.create({
       data: {
@@ -185,7 +194,7 @@ export async function createCouponAction(input: CreateCouponInput): Promise<{
         allBranches: input.allBranches,
         branchIds: input.allBranches ? [] : input.branchIds || [],
         userFilter: input.userFilter,
-        targetedUserIds: input.userFilter === 'SPECIFIC_USERS' ? input.targetedUserIds || [] : [],
+        targetedUserIds: targetedIds,
         maxUsesPerUser: input.maxUsesPerUser ? Number(input.maxUsesPerUser) : null,
         totalMaxUses: input.totalMaxUses ? Number(input.totalMaxUses) : null,
         isActive: input.isActive ?? true,
@@ -193,6 +202,52 @@ export async function createCouponAction(input: CreateCouponInput): Promise<{
         endDate: input.endDate ? new Date(input.endDate) : null,
       },
     });
+
+    if (input.recoveryOrderNumber?.trim()) {
+      const targetOrder = await prisma.order.findUnique({
+        where: { orderNumber: input.recoveryOrderNumber.trim() },
+        select: { id: true, orderNumber: true, status: true, branchId: true },
+      });
+      if (targetOrder) {
+        await prisma.orderAuditLog.create({
+          data: {
+            orderId: targetOrder.id,
+            fromStatus: targetOrder.status,
+            toStatus: targetOrder.status,
+            performedBy: ownerUser.name,
+            userId: ownerUser.id,
+            notes: 'RECOVERY_COUPON_ISSUED',
+            metadata: {
+              couponId: created.id,
+              couponCode: created.code,
+              title: created.title,
+              discountType: created.discountType,
+              discountValue: Number(created.discountValue),
+              targetedUserIds: targetedIds,
+            },
+          },
+        });
+
+        // Notify targeted customer(s) directly about their exclusive recovery coupon
+        for (const customerUid of targetedIds) {
+          await createNotification({
+            recipientUserId: customerUid,
+            branchId: targetOrder.branchId,
+            type: NotificationType.OPERATIONAL_EXCEPTION,
+            severity: NotificationSeverity.INFO,
+            title: `Exclusive Recovery Coupon: ${created.code}`,
+            message: `We're sorry about cancelled order #${targetOrder.orderNumber}. Enjoy "${created.title}" with code ${created.code} — locked strictly to your account.`,
+            entityType: 'Order',
+            entityId: targetOrder.id,
+            actionUrl: `/track/${targetOrder.orderNumber}`,
+            dedupeKey: `recovery-coupon:${created.id}:${customerUid}`,
+          });
+        }
+
+        revalidatePath(`/track/${targetOrder.orderNumber}`);
+        revalidatePath('/account/orders');
+      }
+    }
 
     revalidatePath('/owner/coupons');
     revalidatePath('/coupons');
@@ -276,7 +331,7 @@ export async function getBranchesForCouponsAction() {
 /**
  * Returns users list with join date and order counts for coupon targeting.
  */
-export async function getTargetableUsersAction() {
+export async function getTargetableUsersAction(ensureUserId?: string | null) {
   try {
     const users = await prisma.user.findMany({
       where: { isActive: true },
@@ -299,7 +354,7 @@ export async function getTargetableUsersAction() {
       take: 200,
     });
 
-    return users.map((u) => ({
+    const mapped = users.map((u) => ({
       id: u.id,
       name: u.name,
       email: u.email,
@@ -307,6 +362,39 @@ export async function getTargetableUsersAction() {
       joinedAt: u.createdAt.toISOString(),
       orderCount: u.customer?.orders?.length || 0,
     }));
+
+    if (ensureUserId && !mapped.some((u) => u.id === ensureUserId)) {
+      const extraUser = await prisma.user.findUnique({
+        where: { id: ensureUserId },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          createdAt: true,
+          customer: {
+            select: {
+              orders: {
+                where: { status: { in: ['CONFIRMED', 'PREPARING', 'READY', 'COMPLETED'] } },
+                select: { id: true },
+              },
+            },
+          },
+        },
+      });
+      if (extraUser) {
+        mapped.unshift({
+          id: extraUser.id,
+          name: extraUser.name,
+          email: extraUser.email,
+          phone: extraUser.phone,
+          joinedAt: extraUser.createdAt.toISOString(),
+          orderCount: extraUser.customer?.orders?.length || 0,
+        });
+      }
+    }
+
+    return mapped;
   } catch {
     return [];
   }

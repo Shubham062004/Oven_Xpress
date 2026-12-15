@@ -12,7 +12,15 @@ function computeKitchenBoardEtag(
   data: {
     newOrders: Array<{ id: string; status: string; preparingAt: string | null; readyAt: string | null; prepMinutes: number | null; inventoryConsumed: boolean }>;
     upcomingOrders: Array<{ id: string; status: string; scheduledFor: string | null }>;
-    preparingOrders: Array<{ id: string; status: string; preparingAt: string | null; readyAt: string | null; prepMinutes: number | null; inventoryConsumed: boolean }>;
+    preparingOrders: Array<{
+      id: string;
+      status: string;
+      preparingAt: string | null;
+      readyAt: string | null;
+      prepMinutes: number | null;
+      inventoryConsumed: boolean;
+      items: Array<{ id: string; prepState: string; prepCheckedAt: string | null }>;
+    }>;
     readyOrders: Array<{ id: string; status: string; preparingAt: string | null; readyAt: string | null; prepMinutes: number | null; inventoryConsumed: boolean }>;
   }
 ): string {
@@ -21,7 +29,13 @@ function computeKitchenBoardEtag(
     t: orderType ?? 'ALL',
     n: data.newOrders.map((o) => [o.id, o.status, o.inventoryConsumed]),
     u: data.upcomingOrders.map((o) => [o.id, o.status, o.scheduledFor]),
-    p: data.preparingOrders.map((o) => [o.id, o.status, o.preparingAt, o.prepMinutes]),
+    p: data.preparingOrders.map((o) => [
+      o.id,
+      o.status,
+      o.preparingAt,
+      o.prepMinutes,
+      o.items.map((i) => [i.id, i.prepState, i.prepCheckedAt]),
+    ]),
     r: data.readyOrders.map((o) => [o.id, o.status, o.readyAt]),
   });
   const digest = createHash('sha1').update(signature).digest('hex');

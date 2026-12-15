@@ -37,6 +37,7 @@ const getCachedHomepageOffersAndReviews = unstable_cache(
       prisma.coupon.findMany({
         where: {
           isActive: true,
+          userFilter: { not: 'SPECIFIC_USERS' },
           OR: [{ endDate: null }, { endDate: { gte: now } }],
         },
         orderBy: { createdAt: 'desc' },

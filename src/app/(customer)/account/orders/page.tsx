@@ -120,6 +120,20 @@ export default async function CustomerOrdersPage() {
                         Online payment wasn&apos;t completed — not sent to kitchen. Complete payment or cancel.
                       </p>
                     )}
+                    {isCancelled && order.cancellationReason && (
+                      <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400 pt-0.5">
+                        Reason: {order.cancellationReason}
+                      </p>
+                    )}
+                    {isCancelled && order.recoveryCouponCode && (
+                      <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 pt-0.5">
+                        Recovery offer for your account: use code{' '}
+                        <span className="font-mono px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30">
+                          {order.recoveryCouponCode}
+                        </span>{' '}
+                        at checkout.
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">

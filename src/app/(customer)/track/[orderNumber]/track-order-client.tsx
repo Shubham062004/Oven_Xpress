@@ -518,12 +518,44 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
         {/* Milestone Steps Timeline */}
         <CardContent className="p-6 sm:p-8">
           {isCancelled ? (
-            <div className="p-6 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive space-y-2 text-center">
+            <div className="p-6 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive space-y-3 text-center">
               <AlertCircle className="size-8 mx-auto" />
-              <h2 className="text-lg font-bold">This order was cancelled</h2>
-              <p className="text-sm text-destructive/80">
-                If you have questions or believe this was an error, please contact the branch or customer support.
-              </p>
+              <div className="space-y-1">
+                <h2 className="text-lg font-bold">This order was cancelled</h2>
+                <p className="text-sm text-destructive/90 font-medium">
+                  {order.cancellationReason
+                    ? `Reason: ${order.cancellationReason}`
+                    : 'If you have questions or believe this was an error, please contact the branch or customer support.'}
+                </p>
+              </div>
+              {order.recoveryCoupon && (
+                <div className="mt-3 mx-auto max-w-md rounded-xl bg-amber-500/10 border border-amber-500/30 p-3.5 text-left text-foreground space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                      <Tag className="size-3.5" />
+                      Special Recovery Coupon Just For You
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(order.recoveryCoupon!.code);
+                        toast.success(`Copied coupon ${order.recoveryCoupon!.code}!`);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-xs font-mono font-bold hover:bg-amber-600 transition-colors"
+                    >
+                      {order.recoveryCoupon.code} (Copy)
+                    </button>
+                  </div>
+                  <p className="text-xs font-semibold text-foreground">
+                    {order.recoveryCoupon.title}
+                  </p>
+                  {order.recoveryCoupon.description && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {order.recoveryCoupon.description}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <div className="relative">

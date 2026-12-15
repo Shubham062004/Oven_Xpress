@@ -874,21 +874,41 @@ export async function getCustomerOrdersAction() {
           status: true,
         },
       },
+      auditLogs: {
+        where: { notes: 'RECOVERY_COUPON_ISSUED' },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+        select: { metadata: true },
+      },
     },
     orderBy: { createdAt: 'desc' },
   });
 
-  return orders.map((o) => ({
-    id: o.id,
-    orderNumber: o.orderNumber,
-    status: o.status,
-    orderType: o.orderType,
-    totalAmount: Number(o.totalAmount),
-    subtotal: Number(o.subtotal),
-    taxAmount: Number(o.taxAmount),
-    deliveryCharge: Number(o.deliveryCharge),
-    discountAmount: Number(o.discountAmount),
-    createdAt: o.createdAt.toISOString(),
+  return orders.map((o) => {
+    const recoveryMeta = o.auditLogs[0]?.metadata as Record<string, unknown> | null;
+    const recoveryCode =
+      o.status === 'CANCELLED' && typeof recoveryMeta?.couponCode === 'string'
+        ? recoveryMeta.couponCode
+        : null;
+    const recoveryTitle =
+      o.status === 'CANCELLED' && typeof recoveryMeta?.title === 'string'
+        ? recoveryMeta.title
+        : null;
+
+    return {
+      id: o.id,
+      orderNumber: o.orderNumber,
+      status: o.status,
+      orderType: o.orderType,
+      totalAmount: Number(o.totalAmount),
+      subtotal: Number(o.subtotal),
+      taxAmount: Number(o.taxAmount),
+      deliveryCharge: Number(o.deliveryCharge),
+      discountAmount: Number(o.discountAmount),
+      cancellationReason: o.cancellationReason || null,
+      recoveryCouponCode: recoveryCode,
+      recoveryCouponTitle: recoveryTitle,
+      createdAt: o.createdAt.toISOString(),
     branchId: o.branch.id,
     branchName: o.branch.name,
     branchSlug: o.branch.slug,
@@ -912,7 +932,8 @@ export async function getCustomerOrdersAction() {
       variantName: i.variantName || undefined,
       description: i.menuItem?.description || undefined,
     })),
-  }));
+  };
+  });
 }
 
 /**
@@ -991,6 +1012,12 @@ export async function getCustomerOrderDetails(orderNumber: string, token?: strin
           paymentNumber: true,
         },
       },
+      auditLogs: {
+        where: { notes: 'RECOVERY_COUPON_ISSUED' },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+        select: { metadata: true },
+      },
     },
   });
 
@@ -1006,6 +1033,29 @@ export async function getCustomerOrderDetails(orderNumber: string, token?: strin
     return null;
   }
 
+  let recoveryCoupon: {
+    code: string;
+    title: string;
+    description: string | null;
+  } | null = null;
+  if (order.status === 'CANCELLED') {
+    const recoveryMeta = order.auditLogs[0]?.metadata as Record<string, unknown> | null;
+    const recCode = typeof recoveryMeta?.couponCode === 'string' ? recoveryMeta.couponCode : null;
+    if (recCode) {
+      const activeCoupon = await prisma.coupon.findUnique({
+        where: { code: recCode },
+        select: { code: true, title: true, description: true, isActive: true },
+      });
+      if (activeCoupon?.isActive) {
+        recoveryCoupon = {
+          code: activeCoupon.code,
+          title: activeCoupon.title,
+          description: activeCoupon.description,
+        };
+      }
+    }
+  }
+
   return {
     id: order.id,
     orderNumber: order.orderNumber,
@@ -1017,6 +1067,8 @@ export async function getCustomerOrderDetails(orderNumber: string, token?: strin
     deliveryCharge: Number(order.deliveryCharge),
     discountAmount: Number(order.discountAmount),
     totalAmount: Number(order.totalAmount),
+    cancellationReason: order.cancellationReason || null,
+    recoveryCoupon,
     scheduledFor: order.scheduledFor?.toISOString() || null,
     createdAt: order.createdAt.toISOString(),
     confirmedAt: order.confirmedAt?.toISOString() || null,

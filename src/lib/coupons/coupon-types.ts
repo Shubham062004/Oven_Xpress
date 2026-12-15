@@ -74,4 +74,5 @@ export interface CreateCouponInput {
   isActive?: boolean;
   startDate?: string;
   endDate?: string;
+  recoveryOrderNumber?: string;
 }

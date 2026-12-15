@@ -43,8 +43,20 @@ import {
   startOrderPreparation,
   markOrderReady,
   completeKitchenOrder,
+  updateKitchenItemPrepStatus,
+  cancelUnfulfillableKitchenOrder,
   type KitchenStockItem,
 } from '@/lib/kitchen/actions';
+import {
+  evaluateStageSla,
+  getEffectiveNewOrderStartIso,
+  getNewOrderTimeoutMinutes,
+} from '@/lib/kitchen/sla-utils';
+import {
+  KitchenDishCheckpointRow,
+  KitchenSlaHeaderBadge,
+  getSlaCardBorderClass,
+} from '@/components/kitchen/kitchen-sla-widgets';
 import type {
   KitchenBoardData,
   KitchenOrderCardData,
@@ -113,14 +125,18 @@ export function KitchenBoardClient({
   const boardEtagRef = useRef<string | null>(null);
   const [currentTime, setCurrentTime] = useState<number>(() => Date.now());
 
-  // Action processing state per order
+  // Action processing state per order & per dish checkpoint
   const [processingOrderId, setProcessingOrderId] = useState<string | null>(null);
+  const [busyItemKey, setBusyItemKey] = useState<string | null>(null);
 
-  // Insufficient stock modal state
+  // Insufficient stock modal state & cancellation state
   const [shortageDialogData, setShortageDialogData] = useState<{
+    orderId: string;
     orderNumber: string;
     shortages: InsufficientStockDetail[];
   } | null>(null);
+  const [shortageCancelReason, setShortageCancelReason] = useState('');
+  const [isCancellingShortage, setIsCancellingShortage] = useState(false);
 
   // New Order Audio/Visual Alert, Detail Drawer & Out-of-Stock Quick Toggle
   const [isSoundMuted, setIsSoundMuted] = useState<boolean>(false);
@@ -238,11 +254,11 @@ export function KitchenBoardClient({
     hasPermission(user, PERMISSIONS.KITCHEN_COMPLETE) ||
     hasPermission(user, PERMISSIONS.ORDER_STATUS);
 
-  // Ticker for updating live elapsed times
+  // Ticker for updating live SLA countdowns every second
   useEffect(() => {
     const timer = setInterval(() => {
       setCurrentTime(Date.now());
-    }, 5000);
+    }, 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -382,7 +398,9 @@ export function KitchenBoardClient({
         } else {
           // If insufficient inventory, open detail dialog
           if (res.data?.shortages && res.data.shortages.length > 0) {
+            setShortageCancelReason('');
             setShortageDialogData({
+              orderId: order.id,
               orderNumber: order.orderNumber,
               shortages: res.data.shortages,
             });
@@ -458,17 +476,126 @@ export function KitchenBoardClient({
     return `${hours}h ${mins}m`;
   };
 
-  // Subtle urgency color helper (no aggressive flashing)
+  const handleConfirmDishReady = async (orderId: string, orderItemId: string) => {
+    const key = `${orderId}:${orderItemId}`;
+    setBusyItemKey(key);
+    try {
+      const res = await updateKitchenItemPrepStatus({
+        orderId,
+        orderItemId,
+        state: 'READY',
+      });
+      if (res.success && res.data) {
+        const { checkedAt } = res.data;
+        setBoardData((prev) => ({
+          ...prev,
+          preparingOrders: prev.preparingOrders.map((ord) =>
+            ord.id !== orderId
+              ? ord
+              : {
+                  ...ord,
+                  items: ord.items.map((it) =>
+                    it.id !== orderItemId
+                      ? it
+                      : { ...it, prepState: 'READY', prepCheckedAt: checkedAt, prepCheckCount: it.prepCheckCount + 1 }
+                  ),
+                }
+          ),
+        }));
+        toast.success('Dish marked ready!');
+      } else {
+        toast.error(res.error || 'Could not mark dish ready');
+      }
+    } catch {
+      toast.error('Unexpected error marking dish ready');
+    } finally {
+      setBusyItemKey(null);
+    }
+  };
+
+  const handleDeferDishNotReady = async (orderId: string, orderItemId: string) => {
+    const key = `${orderId}:${orderItemId}`;
+    setBusyItemKey(key);
+    try {
+      const res = await updateKitchenItemPrepStatus({
+        orderId,
+        orderItemId,
+        state: 'NOT_READY',
+      });
+      if (res.success && res.data) {
+        const { checkedAt } = res.data;
+        setBoardData((prev) => ({
+          ...prev,
+          preparingOrders: prev.preparingOrders.map((ord) =>
+            ord.id !== orderId
+              ? ord
+              : {
+                  ...ord,
+                  items: ord.items.map((it) =>
+                    it.id !== orderItemId
+                      ? it
+                      : { ...it, prepState: 'NOT_READY', prepCheckedAt: checkedAt, prepCheckCount: it.prepCheckCount + 1 }
+                  ),
+                }
+          ),
+        }));
+        toast.info('Snoozed check within max order prep window.');
+      } else {
+        toast.error(res.error || 'Cannot delay past max order prep time');
+      }
+    } catch {
+      toast.error('Unexpected error recording dish check');
+    } finally {
+      setBusyItemKey(null);
+    }
+  };
+
+  const handleCancelShortageOrder = async () => {
+    if (!shortageDialogData) return;
+    setIsCancellingShortage(true);
+    try {
+      const res = await cancelUnfulfillableKitchenOrder({
+        orderId: shortageDialogData.orderId,
+        reason: shortageCancelReason,
+        shortages: shortageDialogData.shortages,
+      });
+      if (res.success) {
+        toast.success(
+          `Order #${shortageDialogData.orderNumber} cancelled. Owner notified to send a recovery coupon.`
+        );
+        const cancelledId = shortageDialogData.orderId;
+        setShortageDialogData(null);
+        setShortageCancelReason('');
+        setBoardData((prev) => ({
+          ...prev,
+          newOrders: prev.newOrders.filter((o) => o.id !== cancelledId),
+          preparingOrders: prev.preparingOrders.filter((o) => o.id !== cancelledId),
+          stats: {
+            ...prev.stats,
+            newOrdersCount: prev.newOrders.filter((o) => o.id !== cancelledId).length,
+            preparingOrdersCount: prev.preparingOrders.filter((o) => o.id !== cancelledId).length,
+            totalActiveCount: Math.max(0, prev.stats.totalActiveCount - 1),
+          },
+        }));
+        void fetchBoard(selectedBranch, orderTypeFilter, true);
+      } else {
+        toast.error(res.error || 'Failed to cancel unfulfillable order');
+      }
+    } catch {
+      toast.error('Failed to cancel order');
+    } finally {
+      setIsCancellingShortage(false);
+    }
+  };
+
+  // Subtle 3-tier SLA urgency color helper (green = ok, yellow = low time, red = overdue)
   const getElapsedUrgencyStyle = (elapsedMinutes: number, targetMinutes: number = 15) => {
-    if (elapsedMinutes >= targetMinutes * 1.5) {
-      // Overdue/High wait
+    if (elapsedMinutes >= targetMinutes) {
       return 'bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30';
     }
-    if (elapsedMinutes >= targetMinutes) {
-      // Approaching target
-      return 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30';
+    if (elapsedMinutes >= targetMinutes * 0.75) {
+      return 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30';
     }
-    // Normal/Fresh
     return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30';
   };
 
@@ -907,11 +1034,23 @@ export function KitchenBoardClient({
                 ) : (
                   boardData.newOrders.map((order) => {
                     const isOrderProcessing = processingOrderId === order.id;
+                    const newOrderSla = evaluateStageSla({
+                      startIso: getEffectiveNewOrderStartIso(order),
+                      timeoutMinutes: getNewOrderTimeoutMinutes(order.targetPrepMinutes),
+                      nowMs: currentTime,
+                    });
+                    const unstartedDelayedItem = order.items.find((item) => {
+                      const itemMins = item.preparationTimeMinutes > 0 ? item.preparationTimeMinutes : 1;
+                      return newOrderSla.elapsedSeconds >= itemMins * 60;
+                    });
 
                     return (
                       <Card
                         key={order.id}
-                        className="border-l-4 border-l-amber-500 shadow-sm bg-card hover:shadow-md transition-shadow"
+                        className={`border-l-4 ${getSlaCardBorderClass(
+                          newOrderSla.urgency,
+                          'border-l-amber-500'
+                        )} shadow-sm bg-card hover:shadow-md transition-shadow`}
                       >
                         <CardHeader className="p-3 pb-2 space-y-1">
                           <div className="flex items-center justify-between gap-1">
@@ -937,8 +1076,8 @@ export function KitchenBoardClient({
                               </Button>
                               <span
                                 className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${getElapsedUrgencyStyle(
-                                  order.elapsedMinutes,
-                                  order.targetPrepMinutes
+                                  newOrderSla.elapsedSeconds / 60,
+                                  getNewOrderTimeoutMinutes(order.targetPrepMinutes)
                                 )}`}
                               >
                                 <Clock className="h-3 w-3 inline mr-1 -mt-0.5" />
@@ -946,6 +1085,17 @@ export function KitchenBoardClient({
                               </span>
                             </div>
                           </div>
+
+                          <KitchenSlaHeaderBadge
+                            sla={newOrderSla}
+                            label={`Accept SLA ${getNewOrderTimeoutMinutes(order.targetPrepMinutes)}m • Max ${order.targetPrepMinutes}m`}
+                          />
+                          {unstartedDelayedItem && (
+                            <div className="rounded-md bg-red-500/15 border border-red-500/35 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 dark:text-red-300">
+                              Alert: Not started yet! {unstartedDelayedItem.itemName} (
+                              {unstartedDelayedItem.preparationTimeMinutes || 1}m prep) already waiting.
+                            </div>
+                          )}
 
                           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                             {getOrderTypeBadge(order)}
@@ -963,12 +1113,15 @@ export function KitchenBoardClient({
                             {order.items.map((item) => (
                               <div key={item.id} className="pt-1.5 first:pt-0">
                                 <div className="flex items-start justify-between gap-2">
-                                  <div className="flex items-start gap-1.5">
+                                  <div className="flex items-start gap-1.5 flex-wrap">
                                     <span className="text-sm font-black text-amber-600 dark:text-amber-400 shrink-0">
                                       {item.quantity}×
                                     </span>
                                     <span className="text-sm font-bold text-foreground">
                                       {item.itemName}
+                                    </span>
+                                    <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border/60">
+                                      {item.preparationTimeMinutes > 0 ? item.preparationTimeMinutes : 1}m
                                     </span>
                                   </div>
 
@@ -1066,11 +1219,20 @@ export function KitchenBoardClient({
                     const prepElapsed = order.preparingAt
                       ? getElapsedString(order.preparingAt)
                       : getElapsedString(order.createdAt);
+                    const prepStartIso = order.preparingAt || order.createdAt;
+                    const prepSla = evaluateStageSla({
+                      startIso: prepStartIso,
+                      timeoutMinutes: order.targetPrepMinutes,
+                      nowMs: currentTime,
+                    });
 
                     return (
                       <Card
                         key={order.id}
-                        className="border-l-4 border-l-purple-500 shadow-sm bg-card hover:shadow-md transition-shadow"
+                        className={`border-l-4 ${getSlaCardBorderClass(
+                          prepSla.urgency,
+                          'border-l-purple-500'
+                        )} shadow-sm bg-card hover:shadow-md transition-shadow`}
                       >
                         <CardHeader className="p-3 pb-2 space-y-1">
                           <div className="flex items-center justify-between gap-1">
@@ -1094,11 +1256,21 @@ export function KitchenBoardClient({
                               >
                                 <Printer className="h-3.5 w-3.5" />
                               </Button>
-                              <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-purple-500/15 text-purple-700 dark:text-purple-400 border border-purple-500/30">
+                              <span
+                                className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${getElapsedUrgencyStyle(
+                                  prepSla.elapsedSeconds / 60,
+                                  order.targetPrepMinutes
+                                )}`}
+                              >
                                 Prep: {prepElapsed}
                               </span>
                             </div>
                           </div>
+
+                          <KitchenSlaHeaderBadge
+                            sla={prepSla}
+                            label={`Max Prep ${order.targetPrepMinutes}m`}
+                          />
 
                           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                             {getOrderTypeBadge(order)}
@@ -1109,27 +1281,20 @@ export function KitchenBoardClient({
                         </CardHeader>
 
                         <CardContent className="p-3 pt-1 space-y-2.5">
-                          {/* Ordered Items List */}
-                          <div className="space-y-1.5 divide-y divide-border/40">
+                          {/* Ordered Items List with Per-Dish Checkpoint Alerts */}
+                          <div className="space-y-2 divide-y divide-border/40">
                             {order.items.map((item) => (
-                              <div key={item.id} className="pt-1.5 first:pt-0">
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="flex items-start gap-1.5">
-                                    <span className="text-sm font-black text-purple-600 dark:text-purple-400 shrink-0">
-                                      {item.quantity}×
-                                    </span>
-                                    <span className="text-sm font-bold text-foreground">
-                                      {item.itemName}
-                                    </span>
-                                  </div>
-                                </div>
-
-                                {item.notes && (
-                                  <div className="text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded px-1.5 py-0.5 mt-1 inline-block">
-                                    Note: {item.notes}
-                                  </div>
-                                )}
-                              </div>
+                              <KitchenDishCheckpointRow
+                                key={item.id}
+                                item={item}
+                                orderId={order.id}
+                                orderMaxPrepMinutes={order.targetPrepMinutes}
+                                orderStartIso={prepStartIso}
+                                nowMs={currentTime}
+                                busyItemKey={busyItemKey}
+                                onConfirmReady={handleConfirmDishReady}
+                                onDeferNotReady={handleDeferDishNotReady}
+                              />
                             ))}
                           </div>
 
@@ -1194,11 +1359,19 @@ export function KitchenBoardClient({
                 ) : (
                   boardData.readyOrders.map((order) => {
                     const isOrderProcessing = processingOrderId === order.id;
+                    const readySla = evaluateStageSla({
+                      startIso: order.readyAt || order.createdAt,
+                      timeoutMinutes: order.readyTimeoutMinutes || 10,
+                      nowMs: currentTime,
+                    });
 
                     return (
                       <Card
                         key={order.id}
-                        className="border-l-4 border-l-emerald-500 shadow-sm bg-card hover:shadow-md transition-shadow"
+                        className={`border-l-4 ${getSlaCardBorderClass(
+                          readySla.urgency,
+                          'border-l-emerald-500'
+                        )} shadow-sm bg-card hover:shadow-md transition-shadow`}
                       >
                         <CardHeader className="p-3 pb-2 space-y-1">
                           <div className="flex items-center justify-between gap-1">
@@ -1227,6 +1400,11 @@ export function KitchenBoardClient({
                               </Badge>
                             </div>
                           </div>
+
+                          <KitchenSlaHeaderBadge
+                            sla={readySla}
+                            label={`${order.orderType === 'TAKEAWAY' ? 'Pickup' : order.orderType} SLA ${order.readyTimeoutMinutes || 10}m`}
+                          />
 
                           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                             {getOrderTypeBadge(order)}
@@ -1341,10 +1519,35 @@ export function KitchenBoardClient({
             </div>
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="flex-col gap-2 sm:flex-col">
+            <div className="w-full space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+              <label className="block text-xs font-semibold text-foreground">
+                Cancel this order & alert Owner to send customer recovery coupon:
+              </label>
+              <input
+                type="text"
+                value={shortageCancelReason}
+                onChange={(e) => setShortageCancelReason(e.target.value)}
+                placeholder="Optional extra kitchen note (e.g. Dough finished before rush)..."
+                className="w-full px-2.5 py-1.5 text-xs bg-background border border-border rounded-md focus:outline-none focus:border-destructive"
+              />
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={isCancellingShortage}
+                onClick={handleCancelShortageOrder}
+                className="w-full text-xs font-bold"
+              >
+                {isCancellingShortage
+                  ? 'Cancelling & Notifying Owner...'
+                  : 'Cancel Order & Notify Owner for Coupon'}
+              </Button>
+            </div>
+
             <Button
               type="button"
               variant="outline"
+              disabled={isCancellingShortage}
               onClick={() => setShortageDialogData(null)}
               className="w-full text-xs font-semibold"
             >

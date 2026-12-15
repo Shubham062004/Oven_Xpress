@@ -36,6 +36,8 @@ export async function GET(
     preparingAt: order.preparingAt,
     readyAt: order.readyAt,
     completedAt: order.completedAt,
+    cancellationReason: order.cancellationReason,
+    recoveryCouponCode: order.recoveryCoupon?.code ?? null,
     totalAmount: order.totalAmount,
   });
   const etag = `"trk-${createHash('sha1').update(versionSource).digest('hex')}"`;

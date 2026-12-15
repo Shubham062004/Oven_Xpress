@@ -14,7 +14,9 @@ import {
   Info,
   Calendar,
   Bug,
+  Tag,
 } from 'lucide-react';
+import { isRecoveryCouponActionUrl } from '@/lib/coupons/recovery-utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -312,8 +314,8 @@ export function NotificationBell() {
                         {item.message}
                       </p>
 
-                      <div className="flex items-center justify-between pt-1">
-                        <div className="flex items-center gap-1.5">
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           {item.branchName && (
                             <span className="inline-block text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border/50">
                               {item.branchName}
@@ -322,6 +324,16 @@ export function NotificationBell() {
                           <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/60">
                             {item.severity}
                           </span>
+                          {isRecoveryCouponActionUrl(item.actionUrl) && item.actionUrl && (
+                            <Link
+                              href={item.actionUrl}
+                              onClick={() => setIsOpen(false)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold transition-colors"
+                            >
+                              <Tag className="w-2.5 h-2.5" />
+                              Give Recovery Coupon
+                            </Link>
+                          )}
                         </div>
 
                         {isItemUnread && (

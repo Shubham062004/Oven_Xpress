@@ -33,6 +33,7 @@ import type { CouponDiscountType, CouponUserFilter } from '@/lib/coupons/coupon-
 import { toast } from 'sonner';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 import { formatCurrency } from '@/lib/utils/currency';
+import type { RecoveryCouponPrefill } from '@/lib/coupons/recovery-utils';
 
 interface BranchOption {
   id: string;
@@ -53,12 +54,24 @@ interface OwnerCouponsClientProps {
   initialCoupons: CouponWithStats[];
   branches: BranchOption[];
   targetableUsers: TargetableUser[];
+  initialRecoveryPrefill?: RecoveryCouponPrefill | null;
+}
+
+function resolveUniqueSuggestedCode(baseCode: string, existingCoupons: CouponWithStats[]): string {
+  const used = new Set(existingCoupons.map((c) => c.code.toUpperCase()));
+  if (!used.has(baseCode.toUpperCase())) return baseCode.toUpperCase();
+  for (let i = 1; i <= 99; i++) {
+    const candidate = `${baseCode.slice(0, 16)}-${i}`.toUpperCase();
+    if (!used.has(candidate)) return candidate;
+  }
+  return `${baseCode.slice(0, 12)}-${Date.now().toString().slice(-4)}`.toUpperCase();
 }
 
 export function OwnerCouponsClient({
   initialCoupons,
   branches,
   targetableUsers,
+  initialRecoveryPrefill = null,
 }: OwnerCouponsClientProps) {
   const [coupons, setCoupons] = useState<CouponWithStats[]>(initialCoupons);
   const [searchQuery, setSearchQuery] = useState('');
@@ -67,8 +80,16 @@ export function OwnerCouponsClient({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  // Modal states
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  // Modal & customer recovery context states
+  const [recoveryContext, setRecoveryContext] = useState<RecoveryCouponPrefill | null>(
+    initialRecoveryPrefill
+  );
+  const [issuedRecoveryBanner, setIssuedRecoveryBanner] = useState<{
+    code: string;
+    customerName: string;
+    message: string;
+  } | null>(null);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(Boolean(initialRecoveryPrefill));
   const [selectedCouponForUsage, setSelectedCouponForUsage] = useState<CouponWithStats | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
@@ -93,24 +114,50 @@ export function OwnerCouponsClient({
     maxUsesPerUser: number | '';
     totalMaxUses: number | '';
     isActive: boolean;
-  }>({
-    code: '',
-    title: '',
-    description: '',
-    discountType: 'FIXED_AMOUNT',
-    discountValue: 50,
-    minOrderAmount: 150,
-    maxDiscountAmount: '',
-    freeItemName: '',
-    requiresInstruction: false,
-    instructionPrompt: 'Name on cake / Birthday message',
-    allBranches: true,
-    branchIds: [],
-    userFilter: 'ALL_USERS',
-    targetedUserIds: [],
-    maxUsesPerUser: 1,
-    totalMaxUses: '',
-    isActive: true,
+  }>(() => {
+    if (initialRecoveryPrefill) {
+      return {
+        code: resolveUniqueSuggestedCode(initialRecoveryPrefill.suggestedCode, initialCoupons),
+        title: `Recovery Offer — Order #${initialRecoveryPrefill.orderNumber}`,
+        description: `Exclusive single-use apology coupon for ${initialRecoveryPrefill.customerName} after order #${initialRecoveryPrefill.orderNumber} cancellation.`,
+        discountType: 'FIXED_AMOUNT',
+        discountValue: 100,
+        minOrderAmount: 0,
+        maxDiscountAmount: '',
+        freeItemName: '',
+        requiresInstruction: false,
+        instructionPrompt: 'Name on cake / Birthday message',
+        allBranches: !initialRecoveryPrefill.branchId,
+        branchIds: initialRecoveryPrefill.branchId ? [initialRecoveryPrefill.branchId] : [],
+        userFilter: 'SPECIFIC_USERS',
+        targetedUserIds: initialRecoveryPrefill.customerUserId
+          ? [initialRecoveryPrefill.customerUserId]
+          : [],
+        maxUsesPerUser: 1,
+        totalMaxUses: 1,
+        isActive: true,
+      };
+    }
+
+    return {
+      code: '',
+      title: '',
+      description: '',
+      discountType: 'FIXED_AMOUNT',
+      discountValue: 50,
+      minOrderAmount: 150,
+      maxDiscountAmount: '',
+      freeItemName: '',
+      requiresInstruction: false,
+      instructionPrompt: 'Name on cake / Birthday message',
+      allBranches: true,
+      branchIds: [],
+      userFilter: 'ALL_USERS',
+      targetedUserIds: [],
+      maxUsesPerUser: 1,
+      totalMaxUses: '',
+      isActive: true,
+    };
   });
 
   const [userSearchQuery, setUserSearchQuery] = useState('');
@@ -258,6 +305,7 @@ export function OwnerCouponsClient({
       totalMaxUses:
         formData.totalMaxUses !== '' ? Number(formData.totalMaxUses) : undefined,
       isActive: formData.isActive,
+      recoveryOrderNumber: recoveryContext?.orderNumber,
     };
 
     startTransition(async () => {
@@ -265,6 +313,17 @@ export function OwnerCouponsClient({
       if (res.success && res.couponId) {
         toast.success(`Coupon "${payload.code}" created successfully!`);
         setIsCreateModalOpen(false);
+        if (recoveryContext) {
+          setIssuedRecoveryBanner({
+            code: payload.code,
+            customerName: recoveryContext.customerName,
+            message: `Hi ${recoveryContext.customerName}, we're sorry order #${recoveryContext.orderNumber} had to be cancelled due to stock shortage. Please use exclusive code ${payload.code} on your account for your next order!`,
+          });
+          setRecoveryContext(null);
+          if (typeof window !== 'undefined') {
+            window.history.replaceState(null, '', window.location.pathname);
+          }
+        }
 
         // Optimistically construct new item
         const newCoupon: CouponWithStats = {
@@ -404,6 +463,40 @@ export function OwnerCouponsClient({
           <span>Create New Coupon</span>
         </button>
       </div>
+
+      {/* Recovery Coupon Issued Copy Banner */}
+      {issuedRecoveryBanner && (
+        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="space-y-1">
+            <div className="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+              <Check className="size-4" />
+              Recovery Coupon {issuedRecoveryBanner.code} Issued for {issuedRecoveryBanner.customerName}
+            </div>
+            <p className="text-muted-foreground">{issuedRecoveryBanner.message}</p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(issuedRecoveryBanner.message);
+                toast.success('Copied apology message to clipboard!');
+              }}
+              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 transition-colors"
+            >
+              <Copy className="size-3.5" />
+              Copy Customer Message
+            </button>
+            <button
+              type="button"
+              onClick={() => setIssuedRecoveryBanner(null)}
+              className="p-1.5 rounded-lg text-muted-foreground hover:bg-muted"
+              aria-label="Dismiss message"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -1020,6 +1113,34 @@ export function OwnerCouponsClient({
 
             {/* Form */}
             <form onSubmit={handleCreateCouponSubmit} className="p-4 sm:p-5 overflow-y-auto space-y-4">
+              {/* Recovery Coupon Context Banner (when launched from Owner Notification) */}
+              {recoveryContext && (
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-black text-amber-800 dark:text-amber-300 uppercase tracking-wider text-[11px]">
+                      Customer Recovery Offer — #{recoveryContext.orderNumber}
+                    </span>
+                    {recoveryContext.customerUserId ? (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-bold text-[10px]">
+                        Locked to this customer only (1 use)
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 font-bold text-[10px]">
+                        Guest order — select account below
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-foreground font-semibold">
+                    Customer: {recoveryContext.customerName}
+                    {recoveryContext.customerPhone ? ` (${recoveryContext.customerPhone})` : ''}
+                    {recoveryContext.branchName ? ` • ${recoveryContext.branchName}` : ''}
+                  </p>
+                  <p className="text-muted-foreground leading-relaxed">
+                    Cancellation reason: {recoveryContext.reason}
+                  </p>
+                </div>
+              )}
+
               {/* Quick Template Buttons */}
               <div className="p-3 rounded-xl bg-muted/30 border border-border/80 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-muted-foreground flex items-center gap-1">
