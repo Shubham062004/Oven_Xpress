@@ -21,6 +21,11 @@ import { createAuditLog, getClientContext } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
 import type { ActionResult } from '@/lib/auth/types';
 import { getUserPreferences } from '@/lib/settings/settings-service';
+import { getMissingEmployeeProfileFields } from '@/lib/employees/profile-completeness';
+import {
+  resolveNotificationsForEntity,
+  syncEmployeeProfileNotification,
+} from '@/lib/notifications/notification-service';
 
 export interface ProfileDetails {
   user: {
@@ -47,6 +52,11 @@ export interface ProfileDetails {
     designation: string;
     joiningDate: Date;
     employmentStatus: string;
+    dateOfBirth: Date | null;
+    address: string | null;
+    emergencyContactName: string | null;
+    emergencyContactPhone: string | null;
+    missingFields: string[];
     branch: {
       id: string;
       name: string;
@@ -127,6 +137,11 @@ export async function getProfileData(): Promise<ProfileDetails> {
           designation: userRecord.employee.designation,
           joiningDate: userRecord.employee.joiningDate,
           employmentStatus: userRecord.employee.employmentStatus,
+          dateOfBirth: userRecord.employee.dateOfBirth,
+          address: userRecord.employee.address,
+          emergencyContactName: userRecord.employee.emergencyContactName,
+          emergencyContactPhone: userRecord.employee.emergencyContactPhone,
+          missingFields: getMissingEmployeeProfileFields(userRecord.employee),
           branch: userRecord.employee.branch
             ? {
                 id: userRecord.employee.branch.id,
@@ -151,7 +166,18 @@ export async function getProfileData(): Promise<ProfileDetails> {
  */
 export async function updateProfileAction(
   input: UpdateProfileInput
-): Promise<ActionResult<{ name: string; phone: string | null; avatarUrl: string | null }>> {
+): Promise<
+  ActionResult<{
+    name: string;
+    phone: string | null;
+    avatarUrl: string | null;
+    dateOfBirth?: Date | null;
+    address?: string | null;
+    emergencyContactName?: string | null;
+    emergencyContactPhone?: string | null;
+    missingFields?: string[];
+  }>
+> {
   const authUser = await requireAuthentication();
   const clientCtx = await getClientContext();
 
@@ -163,13 +189,22 @@ export async function updateProfileAction(
     };
   }
 
-  const { firstName, lastName, phone, avatarUrl } = parsed.data;
-  const newFullName = `${firstName.trim()} ${lastName.trim()}`.trim();
+  const {
+    firstName,
+    lastName,
+    phone,
+    avatarUrl,
+    dateOfBirth,
+    address,
+    emergencyContactName,
+    emergencyContactPhone,
+  } = parsed.data;
+  const newFullName = `${firstName.trim()} ${(lastName || '').trim()}`.trim();
 
   try {
     const existingUser = await prisma.user.findUnique({
       where: { id: authUser.id },
-      include: { employee: true },
+      include: { employee: true, role: { select: { name: true } } },
     });
 
     if (!existingUser) {
@@ -179,8 +214,29 @@ export async function updateProfileAction(
     const cleanPhone = phone?.trim() || null;
     const cleanAvatar = avatarUrl?.trim() || null;
 
+    // Only modify employee self-service personal fields when explicitly supplied
+    const employeePersonalUpdate: Record<string, unknown> = {
+      firstName: firstName.trim(),
+      lastName: (lastName || '').trim(),
+      ...(cleanPhone ? { phone: cleanPhone } : {}),
+    };
+
+    if (dateOfBirth !== undefined) {
+      employeePersonalUpdate.dateOfBirth =
+        dateOfBirth && dateOfBirth.trim().length > 0 ? new Date(dateOfBirth) : null;
+    }
+    if (address !== undefined) {
+      employeePersonalUpdate.address = address?.trim() || null;
+    }
+    if (emergencyContactName !== undefined) {
+      employeePersonalUpdate.emergencyContactName = emergencyContactName?.trim() || null;
+    }
+    if (emergencyContactPhone !== undefined) {
+      employeePersonalUpdate.emergencyContactPhone = emergencyContactPhone?.trim() || null;
+    }
+
     // Execute atomic transaction for User and linked Employee
-    const updatedUser = await prisma.$transaction(async (tx) => {
+    const { updatedUser, updatedEmployee } = await prisma.$transaction(async (tx) => {
       const u = await tx.user.update({
         where: { id: authUser.id },
         data: {
@@ -190,14 +246,11 @@ export async function updateProfileAction(
         },
       });
 
+      let emp = existingUser.employee;
       if (existingUser.employee) {
-        await tx.employee.update({
+        emp = await tx.employee.update({
           where: { id: existingUser.employee.id },
-          data: {
-            firstName: firstName.trim(),
-            lastName: lastName.trim(),
-            ...(cleanPhone ? { phone: cleanPhone } : {}),
-          },
+          data: employeePersonalUpdate,
         });
       }
 
@@ -213,11 +266,19 @@ export async function updateProfileAction(
             name: existingUser.name,
             phone: existingUser.phone,
             avatarUrl: existingUser.avatarUrl,
+            dateOfBirth: existingUser.employee?.dateOfBirth ?? null,
+            address: existingUser.employee?.address ?? null,
+            emergencyContactName: existingUser.employee?.emergencyContactName ?? null,
+            emergencyContactPhone: existingUser.employee?.emergencyContactPhone ?? null,
           },
           afterData: {
             name: newFullName,
             phone: cleanPhone,
             avatarUrl: cleanAvatar,
+            dateOfBirth: emp?.dateOfBirth ?? null,
+            address: emp?.address ?? null,
+            emergencyContactName: emp?.emergencyContactName ?? null,
+            emergencyContactPhone: emp?.emergencyContactPhone ?? null,
           },
           ipAddress: clientCtx.ipAddress ?? undefined,
           userAgent: clientCtx.userAgent ?? undefined,
@@ -225,10 +286,36 @@ export async function updateProfileAction(
         tx
       );
 
-      return u;
+      return { updatedUser: u, updatedEmployee: emp };
     });
 
+    const missingFields = updatedEmployee
+      ? getMissingEmployeeProfileFields(updatedEmployee)
+      : [];
+
+    if (updatedEmployee) {
+      if (missingFields.length === 0) {
+        await resolveNotificationsForEntity('EMPLOYEE_PROFILE', updatedEmployee.id).catch(
+          () => {}
+        );
+      } else {
+        await syncEmployeeProfileNotification({
+          userId: authUser.id,
+          employeeId: updatedEmployee.id,
+          branchId: updatedEmployee.branchId,
+          roleName: existingUser.role.name,
+          missingFields,
+        }).catch(() => {});
+      }
+    }
+
     revalidatePath('/profile');
+    revalidatePath('/staff/profile');
+    revalidatePath('/manager/profile');
+    revalidatePath('/owner/profile');
+    revalidatePath('/notifications');
+    revalidatePath('/employees');
+    revalidatePath('/owner/employees');
     revalidatePath('/', 'layout');
 
     return {
@@ -237,6 +324,11 @@ export async function updateProfileAction(
         name: updatedUser.name,
         phone: updatedUser.phone,
         avatarUrl: updatedUser.avatarUrl,
+        dateOfBirth: updatedEmployee?.dateOfBirth ?? null,
+        address: updatedEmployee?.address ?? null,
+        emergencyContactName: updatedEmployee?.emergencyContactName ?? null,
+        emergencyContactPhone: updatedEmployee?.emergencyContactPhone ?? null,
+        missingFields,
       },
     };
   } catch (error) {

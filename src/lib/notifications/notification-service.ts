@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db/prisma';
 import { Prisma } from '@prisma/client';
 import { resolveEligibleRecipients } from './recipient-resolver';
 import { publishNotification } from '@/lib/realtime/event-bus';
+import { getRoleHomePath } from '@/lib/permissions/definitions';
 import type {
   NotificationItem,
   NotificationListResponse,
@@ -186,6 +187,47 @@ export async function resolveNotificationsForEntity(
   });
 
   return result.count;
+}
+
+/**
+ * Ensures a non-blocking "Complete Your Staff Profile" notification exists
+ * for an employee whose personal details are still pending, or resolves it
+ * automatically once all details are complete.
+ */
+export async function syncEmployeeProfileNotification(input: {
+  userId: string;
+  employeeId: string;
+  branchId?: string | null;
+  roleName?: string | null;
+  missingFields: string[];
+}): Promise<void> {
+  if (input.missingFields.length === 0) {
+    await resolveNotificationsForEntity('EMPLOYEE_PROFILE', input.employeeId);
+    return;
+  }
+
+  const dedupeKey = `profile-incomplete:${input.userId}`;
+  const existing = await prisma.notification.findFirst({
+    where: { dedupeKey },
+    select: { id: true },
+  });
+  if (existing) {
+    return;
+  }
+
+  const roleHome = getRoleHomePath(input.roleName);
+  await createNotification({
+    recipientUserId: input.userId,
+    branchId: input.branchId ?? null,
+    type: 'OPERATIONAL_EXCEPTION',
+    severity: 'WARNING',
+    title: 'Complete Your Staff Profile',
+    message: `Please add your ${input.missingFields.join(', ')} anytime from Edit Profile.`,
+    entityType: 'EMPLOYEE_PROFILE',
+    entityId: input.employeeId,
+    actionUrl: `${roleHome}/profile?tab=edit`,
+    dedupeKey,
+  });
 }
 
 /**

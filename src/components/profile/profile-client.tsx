@@ -2,7 +2,7 @@
 
 import { useState, useTransition, useRef } from 'react';
 import Image from 'next/image';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
 import {
@@ -111,6 +111,7 @@ export function ProfileClient({
   allBranches = [],
 }: ProfileClientProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const queryTab = searchParams.get('tab') || initialTab;
 
@@ -136,6 +137,18 @@ export function ProfileClient({
   const [lastName, setLastName] = useState(initialLastName);
   const [phone, setPhone] = useState(profileData.user.phone || '');
   const [avatarUrl, setAvatarUrl] = useState(profileData.user.avatarUrl || '');
+  const [dateOfBirth, setDateOfBirth] = useState(
+    profileData.employee?.dateOfBirth
+      ? new Date(profileData.employee.dateOfBirth).toISOString().split('T')[0]
+      : ''
+  );
+  const [address, setAddress] = useState(profileData.employee?.address || '');
+  const [emergencyContactName, setEmergencyContactName] = useState(
+    profileData.employee?.emergencyContactName || ''
+  );
+  const [emergencyContactPhone, setEmergencyContactPhone] = useState(
+    profileData.employee?.emergencyContactPhone || ''
+  );
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -165,7 +178,7 @@ export function ProfileClient({
 
   const handleTabChange = (newTab: string) => {
     setTab(newTab);
-    router.replace(`/profile?tab=${newTab}`, { scroll: false });
+    router.replace(`${pathname || '/profile'}?tab=${newTab}`, { scroll: false });
   };
 
   // Password Complexity Validation Rules
@@ -283,8 +296,8 @@ export function ProfileClient({
   // Handle Profile Update Submission
   const handleProfileSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firstName.trim() || !lastName.trim()) {
-      toast.error('First and last name are required.');
+    if (!firstName.trim()) {
+      toast.error('First name is required.');
       return;
     }
 
@@ -294,6 +307,14 @@ export function ProfileClient({
         lastName,
         phone,
         avatarUrl,
+        ...(profileData.employee
+          ? {
+              dateOfBirth: dateOfBirth || null,
+              address: address || null,
+              emergencyContactName: emergencyContactName || null,
+              emergencyContactPhone: emergencyContactPhone || null,
+            }
+          : {}),
       });
 
       if (!res.success) {
@@ -317,6 +338,11 @@ export function ProfileClient({
               firstName: firstName.trim(),
               lastName: lastName.trim(),
               phone: res.data?.phone || prev.employee.phone,
+              dateOfBirth: res.data?.dateOfBirth ?? prev.employee.dateOfBirth,
+              address: res.data?.address ?? null,
+              emergencyContactName: res.data?.emergencyContactName ?? null,
+              emergencyContactPhone: res.data?.emergencyContactPhone ?? null,
+              missingFields: res.data?.missingFields ?? [],
             }
           : null,
       }));
@@ -529,6 +555,33 @@ export function ProfileClient({
       </Card>
 
       {/* ───────────────────────────────────────────────────────────── */}
+      {/* INCOMPLETE EMPLOYEE PROFILE REMINDER (Non-blocking)           */}
+      {/* ───────────────────────────────────────────────────────────── */}
+      {profileData.employee && profileData.employee.missingFields.length > 0 && (
+        <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300">
+          <ShieldAlert className="size-4" />
+          <AlertTitle className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-semibold">
+            <span>Complete Your Staff Profile</span>
+            {tab !== 'edit' && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => handleTabChange('edit')}
+                className="h-7 border-amber-500/40 bg-background/80 text-xs hover:bg-background"
+              >
+                Fill Missing Details
+              </Button>
+            )}
+          </AlertTitle>
+          <AlertDescription className="text-xs">
+            Please add the following details whenever convenient:{' '}
+            <strong>{profileData.employee.missingFields.join(', ')}</strong>.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* ───────────────────────────────────────────────────────────── */}
       {/* TABBED NAVIGATION & DETAILED SECTIONS                         */}
       {/* ───────────────────────────────────────────────────────────── */}
       <Tabs value={tab} onValueChange={handleTabChange} className="space-y-6">
@@ -618,6 +671,45 @@ export function ProfileClient({
                     {profileData.user.phone || 'No phone number provided'}
                   </p>
                 </div>
+
+                {profileData.employee && (
+                  <>
+                    <Separator />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <span className="text-xs text-muted-foreground uppercase font-medium">Date of Birth</span>
+                        <p className="text-sm font-semibold text-foreground mt-0.5">
+                          {profileData.employee.dateOfBirth
+                            ? new Date(profileData.employee.dateOfBirth).toLocaleDateString(undefined, {
+                                year: 'numeric',
+                                month: 'short',
+                                day: 'numeric',
+                              })
+                            : 'Not set'}
+                        </p>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground uppercase font-medium">Emergency Contact</span>
+                        <p className="text-sm font-semibold text-foreground mt-0.5">
+                          {profileData.employee.emergencyContactName
+                            ? `${profileData.employee.emergencyContactName}${
+                                profileData.employee.emergencyContactPhone
+                                  ? ` (${profileData.employee.emergencyContactPhone})`
+                                  : ''
+                              }`
+                            : 'Not set'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="text-xs text-muted-foreground uppercase font-medium">Residential Address</span>
+                      <p className="text-sm font-semibold text-foreground mt-0.5">
+                        {profileData.employee.address || 'Not set'}
+                      </p>
+                    </div>
+                  </>
+                )}
               </CardContent>
               <CardFooter className="pt-3 border-t">
                 <Button
@@ -883,14 +975,13 @@ export function ProfileClient({
 
                   <div className="space-y-2">
                     <Label htmlFor="lastName" className="text-xs font-semibold">
-                      Last Name <span className="text-destructive">*</span>
+                      Last Name
                     </Label>
                     <Input
                       id="lastName"
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
                       placeholder="e.g. Doe"
-                      required
                       maxLength={50}
                     />
                   </div>
@@ -926,6 +1017,74 @@ export function ProfileClient({
                     </p>
                   </div>
                 </div>
+
+                {profileData.employee && (
+                  <>
+                    <Separator />
+
+                    <div className="space-y-1">
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Personal &amp; Emergency Details (Staff Self-Service)
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground">
+                        Fill in these details to complete your onboarding profile.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="dateOfBirth" className="text-xs font-semibold">
+                          Date of Birth
+                        </Label>
+                        <Input
+                          id="dateOfBirth"
+                          type="date"
+                          value={dateOfBirth}
+                          onChange={(e) => setDateOfBirth(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="address" className="text-xs font-semibold">
+                          Residential Address
+                        </Label>
+                        <Input
+                          id="address"
+                          value={address}
+                          onChange={(e) => setAddress(e.target.value)}
+                          placeholder="Hostel / Street, City, PIN"
+                          maxLength={250}
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="emergencyContactName" className="text-xs font-semibold">
+                          Emergency Contact Name
+                        </Label>
+                        <Input
+                          id="emergencyContactName"
+                          value={emergencyContactName}
+                          onChange={(e) => setEmergencyContactName(e.target.value)}
+                          placeholder="Parent / Guardian name"
+                          maxLength={100}
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="emergencyContactPhone" className="text-xs font-semibold">
+                          Emergency Contact Phone
+                        </Label>
+                        <Input
+                          id="emergencyContactPhone"
+                          value={emergencyContactPhone}
+                          onChange={(e) => setEmergencyContactPhone(e.target.value)}
+                          placeholder="+91 98765 12345"
+                          maxLength={20}
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
               </CardContent>
               <CardFooter className="border-t flex justify-end gap-2">
                 <Button
@@ -936,6 +1095,14 @@ export function ProfileClient({
                     setFirstName(initialFirstName);
                     setLastName(initialLastName);
                     setPhone(profileData.user.phone || '');
+                    setDateOfBirth(
+                      profileData.employee?.dateOfBirth
+                        ? new Date(profileData.employee.dateOfBirth).toISOString().split('T')[0]
+                        : ''
+                    );
+                    setAddress(profileData.employee?.address || '');
+                    setEmergencyContactName(profileData.employee?.emergencyContactName || '');
+                    setEmergencyContactPhone(profileData.employee?.emergencyContactPhone || '');
                     handleTabChange('overview');
                   }}
                   disabled={isPending}

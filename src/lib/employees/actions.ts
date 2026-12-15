@@ -11,10 +11,17 @@ import {
   resetEmployeePasswordSchema,
   createLoginAccountSchema,
   assignBranchWorkSchema,
+  massHireSchema,
+  massFireSchema,
   DEFAULT_EMPLOYEE_INITIAL_PASSWORD,
   type AssignBranchWorkInput,
   APPROVED_DESIGNATIONS,
 } from '@/lib/validations/employee';
+import {
+  splitEmployeeFullName,
+  getMissingEmployeeProfileFields,
+} from '@/lib/employees/profile-completeness';
+import { syncEmployeeProfileNotification } from '@/lib/notifications/notification-service';
 import type { ActionResult } from '@/lib/auth/types';
 import type { EmploymentStatus, SalaryType } from '@prisma/client';
 import { createAuditLog } from '@/lib/audit/audit-service';
@@ -68,6 +75,20 @@ export interface EmployeeFormState extends ActionResult<EmployeeItem> {
     loginId: string;
     temporaryPassword: string;
   };
+}
+
+export interface MassHireResult {
+  createdCount: number;
+  employees: EmployeeItem[];
+  defaultPassword: string;
+  rowErrors?: Record<number, string[]>;
+}
+
+export interface MassFireResult {
+  deactivatedCount: number;
+  deletedCount: number;
+  skippedCount: number;
+  skippedReasons: string[];
 }
 
 export interface EmployeeListParams {
@@ -427,8 +448,26 @@ export async function createEmployee(
       };
     }
 
+    // Support streamlined single "name" / "fullName" payload as well as firstName/lastName
+    const normalizedPayload: Record<string, unknown> = { ...data };
+    if (
+      typeof normalizedPayload.name === 'string' &&
+      !normalizedPayload.firstName
+    ) {
+      const split = splitEmployeeFullName(normalizedPayload.name);
+      normalizedPayload.firstName = split.firstName;
+      normalizedPayload.lastName = split.lastName;
+    } else if (
+      typeof normalizedPayload.fullName === 'string' &&
+      !normalizedPayload.firstName
+    ) {
+      const split = splitEmployeeFullName(normalizedPayload.fullName);
+      normalizedPayload.firstName = split.firstName;
+      normalizedPayload.lastName = split.lastName;
+    }
+
     // Validate input
-    const parsed = createEmployeeSchema.safeParse(data);
+    const parsed = createEmployeeSchema.safeParse(normalizedPayload);
     if (!parsed.success) {
       const fieldErrors: Record<string, string[]> = {};
       for (const issue of parsed.error.issues) {
@@ -458,10 +497,10 @@ export async function createEmployee(
       };
     }
 
-    // Branch authorization check (if branchId is provided)
+    // Branch authorization check (if branchId is provided, or default to manager's branch)
+    const scope = await getAuthorizedBranchScope(currentUser);
     let resolvedBranchId: string | null = null;
     if (input.branchId && input.branchId.trim().length > 0) {
-      const scope = await getAuthorizedBranchScope(currentUser);
       if (!isBranchAuthorized(scope, input.branchId)) {
         return {
           success: false,
@@ -491,6 +530,8 @@ export async function createEmployee(
       }
 
       resolvedBranchId = input.branchId;
+    } else if (!scope.isAllBranches && scope.branchIds.length > 0) {
+      resolvedBranchId = scope.branchIds[0];
     }
 
     // Rule 9: Explicit user linking or inline account creation
@@ -566,7 +607,7 @@ export async function createEmployee(
             dateOfBirth,
             joiningDate,
             designation: targetDesignation,
-            branchId: input.branchId,
+            branchId: resolvedBranchId,
             employmentStatus: input.employmentStatus,
             salary: input.salary,
             salaryType: input.salaryType,
@@ -632,6 +673,17 @@ export async function createEmployee(
           salaryType: newEmployee.salaryType,
         },
       }).catch((e: unknown) => console.error('Failed to create employee audit log:', e));
+
+      const missingProfile = getMissingEmployeeProfileFields(newEmployee);
+      if (missingProfile.length > 0) {
+        await syncEmployeeProfileNotification({
+          userId: newUser.id,
+          employeeId: newEmployee.id,
+          branchId: newEmployee.branchId,
+          roleName: targetRoleName,
+          missingFields: missingProfile,
+        }).catch((e: unknown) => console.error('Failed to send profile reminder notification:', e));
+      }
 
       revalidatePath('/employees');
       revalidatePath('/owner/employees');
@@ -951,6 +1003,17 @@ export async function updateEmployee(
       actorUserId: currentUser.id,
       branchId: employee.branchId,
     });
+
+    const targetEmployeeForProfile = syncedUpdate.employee ?? employee;
+    if (targetEmployeeForProfile.userId) {
+      await syncEmployeeProfileNotification({
+        userId: targetEmployeeForProfile.userId,
+        employeeId: targetEmployeeForProfile.id,
+        branchId: targetEmployeeForProfile.branchId,
+        roleName: targetEmployeeForProfile.user?.role.name,
+        missingFields: getMissingEmployeeProfileFields(employee),
+      }).catch(() => {});
+    }
 
     await createAuditLog({
       actorUserId: currentUser.id,
@@ -1280,6 +1343,491 @@ export async function deleteEmployee(
     return {
       success: false,
       error: 'An unexpected error occurred while deleting the employee. Please try again.',
+    };
+  }
+}
+
+/**
+ * Mass hires up to 100 employees in one batch using only the 6 core hiring fields:
+ * name, email, phone, employeeCode, joiningDate, and salary.
+ * Automatically creates linked staff login accounts with the default initial password
+ * and sends a non-blocking notification to each new hire to finish their Edit Profile fields.
+ */
+export async function massHireEmployees(
+  rawRows: unknown
+): Promise<ActionResult<MassHireResult>> {
+  const effectiveDefaultPassword =
+    process.env.DEFAULT_EMPLOYEE_PASSWORD || DEFAULT_EMPLOYEE_INITIAL_PASSWORD;
+
+  try {
+    const currentUser = await requirePermission(PERMISSIONS.EMPLOYEE_CREATE);
+    const scope = await getAuthorizedBranchScope(currentUser);
+
+    if (!scope.isAllBranches && scope.branchIds.length === 0) {
+      return {
+        success: false,
+        error: 'Unauthorized: No active branch scope assigned to your manager account.',
+      };
+    }
+
+    const rateLimitCheck = await checkAccountCreationRateLimit(currentUser.id);
+    if (!rateLimitCheck.allowed) {
+      logTrafficAnomaly({
+        type: 'ACCOUNT_CREATION_THROTTLED',
+        path: '/employees/mass-hire',
+        method: 'POST',
+        userId: currentUser.id,
+        reason: rateLimitCheck.reason || 'Bulk hire rate limit exceeded',
+        details: { retryAfterSeconds: rateLimitCheck.retryAfterSeconds },
+      });
+      return {
+        success: false,
+        error: `Account creation rate limit reached. Please wait ${rateLimitCheck.retryAfterSeconds} second(s) before submitting another batch.`,
+      };
+    }
+
+    const parsed = massHireSchema.safeParse(rawRows);
+    const rowErrors: Record<number, string[]> = {};
+
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        const idx = typeof issue.path[0] === 'number' ? issue.path[0] : 0;
+        const field = issue.path[1] ? `${String(issue.path[1])}: ` : '';
+        if (!rowErrors[idx]) rowErrors[idx] = [];
+        rowErrors[idx].push(`${field}${issue.message}`);
+      }
+      return {
+        success: false,
+        error: 'Some employee rows contain validation errors. Please review and fix them.',
+        data: {
+          createdCount: 0,
+          employees: [],
+          defaultPassword: effectiveDefaultPassword,
+          rowErrors,
+        },
+      };
+    }
+
+    const rows = parsed.data.map((r) => ({
+      ...r,
+      email: r.email.trim().toLowerCase(),
+      employeeCode: r.employeeCode.trim().toUpperCase(),
+    }));
+
+    // Check in-batch duplicates for Employee ID and Email
+    const seenCodes = new Map<string, number>();
+    const seenEmails = new Map<string, number>();
+    rows.forEach((row, index) => {
+      if (seenCodes.has(row.employeeCode)) {
+        if (!rowErrors[index]) rowErrors[index] = [];
+        rowErrors[index].push(`Duplicate Employee ID "${row.employeeCode}" in this batch (row ${(seenCodes.get(row.employeeCode) ?? 0) + 1}).`);
+      } else {
+        seenCodes.set(row.employeeCode, index);
+      }
+
+      if (seenEmails.has(row.email)) {
+        if (!rowErrors[index]) rowErrors[index] = [];
+        rowErrors[index].push(`Duplicate email "${row.email}" in this batch (row ${(seenEmails.get(row.email) ?? 0) + 1}).`);
+      } else {
+        seenEmails.set(row.email, index);
+      }
+    });
+
+    // Check database collisions in 2 parallel queries
+    const [existingCodes, existingEmails, staffRole] = await Promise.all([
+      prisma.employee.findMany({
+        where: { employeeCode: { in: rows.map((r) => r.employeeCode) } },
+        select: { employeeCode: true },
+      }),
+      prisma.user.findMany({
+        where: { email: { in: rows.map((r) => r.email) } },
+        select: { email: true },
+      }),
+      prisma.role.findUnique({
+        where: { name: ROLES.STAFF },
+        select: { id: true, name: true },
+      }),
+    ]);
+
+    if (!staffRole) {
+      return {
+        success: false,
+        error: 'System role "STAFF" is not configured. Please contact administrator.',
+      };
+    }
+
+    const dbCodeSet = new Set(existingCodes.map((e) => e.employeeCode.toUpperCase()));
+    const dbEmailSet = new Set(existingEmails.map((u) => u.email.toLowerCase()));
+
+    rows.forEach((row, index) => {
+      if (dbCodeSet.has(row.employeeCode)) {
+        if (!rowErrors[index]) rowErrors[index] = [];
+        rowErrors[index].push(`Employee ID "${row.employeeCode}" already exists in the system.`);
+      }
+      if (dbEmailSet.has(row.email)) {
+        if (!rowErrors[index]) rowErrors[index] = [];
+        rowErrors[index].push(`Email "${row.email}" is already registered to an account.`);
+      }
+    });
+
+    if (Object.keys(rowErrors).length > 0) {
+      return {
+        success: false,
+        error: 'Please resolve duplicate or conflicting employee rows before submitting.',
+        data: {
+          createdCount: 0,
+          employees: [],
+          defaultPassword: effectiveDefaultPassword,
+          rowErrors,
+        },
+      };
+    }
+
+    const defaultBranchId =
+      !scope.isAllBranches && scope.branchIds.length > 0 ? scope.branchIds[0] : null;
+    const hashedPassword = await hashPassword(effectiveDefaultPassword);
+    const verifiedAt = new Date();
+
+    const createdEmployees = await prisma.$transaction(async (tx) => {
+      const createdList: EmployeeItem[] = [];
+
+      for (const row of rows) {
+        const { firstName, lastName } = splitEmployeeFullName(row.name);
+        const joiningDate = new Date(row.joiningDate);
+
+        const createdUser = await tx.user.create({
+          data: {
+            name: row.name,
+            email: row.email,
+            passwordHash: hashedPassword,
+            phone: row.phone,
+            roleId: staffRole.id,
+            isActive: true,
+            emailVerified: verifiedAt,
+            mustChangePassword: true,
+          },
+        });
+
+        const emp = await tx.employee.create({
+          data: {
+            employeeCode: row.employeeCode,
+            firstName,
+            lastName,
+            phone: row.phone,
+            email: row.email,
+            joiningDate,
+            designation: 'Unassigned',
+            branchId: defaultBranchId,
+            employmentStatus: 'ACTIVE',
+            salary: row.salary,
+            salaryType: 'MONTHLY',
+            userId: createdUser.id,
+          },
+          include: {
+            branch: {
+              select: { id: true, name: true, code: true, city: true, status: true },
+            },
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                role: { select: { name: true } },
+              },
+            },
+          },
+        });
+
+        createdList.push({
+          ...emp,
+          salary: Number(emp.salary),
+        });
+      }
+
+      return createdList;
+    });
+
+    // Fire non-blocking profile completion notifications & batch audit log
+    await Promise.all(
+      createdEmployees.map((emp) => {
+        if (!emp.userId) return Promise.resolve();
+        const missing = getMissingEmployeeProfileFields(emp);
+        if (missing.length === 0) return Promise.resolve();
+        return syncEmployeeProfileNotification({
+          userId: emp.userId,
+          employeeId: emp.id,
+          branchId: emp.branchId,
+          roleName: ROLES.STAFF,
+          missingFields: missing,
+        }).catch(() => {});
+      })
+    );
+
+    await createAuditLog({
+      actorUserId: currentUser.id,
+      branchId: defaultBranchId,
+      action: AUDIT_ACTIONS.CREATE,
+      entityType: AUDIT_ENTITY_TYPES.EMPLOYEE,
+      entityId: createdEmployees[0]?.id ?? 'bulk-hire',
+      description: `Mass hired ${createdEmployees.length} employee(s): ${createdEmployees
+        .slice(0, 10)
+        .map((e) => e.employeeCode)
+        .join(', ')}${createdEmployees.length > 10 ? '...' : ''}`,
+      afterData: {
+        count: createdEmployees.length,
+        employeeCodes: createdEmployees.map((e) => e.employeeCode),
+      },
+    }).catch((e) => console.error('Failed to log mass hire audit:', e));
+
+    revalidatePath('/employees');
+    revalidatePath('/owner/employees');
+    revalidatePath('/branches');
+    revalidatePath('/owner/branches');
+    revalidatePath('/users');
+    revalidatePath('/owner/users');
+
+    return {
+      success: true,
+      data: {
+        createdCount: createdEmployees.length,
+        employees: createdEmployees,
+        defaultPassword: effectiveDefaultPassword,
+      },
+      message: `Successfully hired ${createdEmployees.length} employee(s) with default login password.`,
+    };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    console.error('Failed to mass hire employees:', error);
+    return {
+      success: false,
+      error: 'An unexpected error occurred during mass hiring. No employees were partially created.',
+    };
+  }
+}
+
+/**
+ * Mass fires (deactivates or permanently removes when zero history exists) multiple selected employees.
+ * Preserves historical payroll/attendance audit compliance and strictly blocks firing self or OWNER accounts.
+ */
+export async function massFireEmployees(
+  rawInput: unknown
+): Promise<ActionResult<MassFireResult>> {
+  try {
+    const currentUser = await requirePermission(PERMISSIONS.EMPLOYEE_DEACTIVATE);
+    const scope = await getAuthorizedBranchScope(currentUser);
+
+    const parsed = massFireSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: parsed.error.issues[0]?.message ?? 'Invalid mass fire request.',
+      };
+    }
+
+    const { employeeIds, mode, reason } = parsed.data;
+    const uniqueIds = Array.from(new Set(employeeIds));
+
+    const targets = await prisma.employee.findMany({
+      where: { id: { in: uniqueIds } },
+      include: {
+        user: {
+          include: {
+            role: { select: { name: true } },
+          },
+        },
+      },
+    });
+
+    if (targets.length === 0) {
+      return {
+        success: false,
+        error: 'None of the selected employees were found.',
+      };
+    }
+
+    const skippedReasons: string[] = [];
+    const authorizedTargets: typeof targets = [];
+
+    for (const emp of targets) {
+      if (emp.userId === currentUser.id) {
+        skippedReasons.push(`${emp.firstName} ${emp.lastName} (${emp.employeeCode}): cannot fire your own logged-in account.`);
+        continue;
+      }
+      if (emp.user?.role.name === ROLES.OWNER) {
+        skippedReasons.push(`${emp.firstName} ${emp.lastName} (${emp.employeeCode}): owner accounts cannot be fired.`);
+        continue;
+      }
+      if (emp.branchId) {
+        if (!isBranchAuthorized(scope, emp.branchId)) {
+          skippedReasons.push(`${emp.firstName} ${emp.lastName} (${emp.employeeCode}): outside your authorized branch scope.`);
+          continue;
+        }
+      } else if (!scope.isAllBranches) {
+        skippedReasons.push(`${emp.firstName} ${emp.lastName} (${emp.employeeCode}): unassigned employees require Owner access.`);
+        continue;
+      }
+      authorizedTargets.push(emp);
+    }
+
+    if (authorizedTargets.length === 0) {
+      return {
+        success: false,
+        error: skippedReasons[0] || 'No eligible employees selected.',
+      };
+    }
+
+    await ensureSessionHistorySchema();
+
+    const deletableIds: string[] = [];
+    const deletableUserIds: string[] = [];
+    const deactivateIds: string[] = [];
+    const deactivateUserIds: string[] = [];
+
+    if (mode === 'DEACTIVATE') {
+      for (const emp of authorizedTargets) {
+        if (emp.employmentStatus === 'INACTIVE') {
+          skippedReasons.push(`${emp.firstName} ${emp.lastName} (${emp.employeeCode}): already inactive.`);
+          continue;
+        }
+        deactivateIds.push(emp.id);
+        if (emp.userId) deactivateUserIds.push(emp.userId);
+      }
+    } else {
+      // mode === 'REMOVE': delete cleanly if zero operational history, otherwise safely deactivate
+      const authIds = authorizedTargets.map((e) => e.id);
+      const [att, salRec, salStruct, bon, inc, iss] = await Promise.all([
+        prisma.attendance.groupBy({ by: ['employeeId'], where: { employeeId: { in: authIds } }, _count: { _all: true } }),
+        prisma.salaryRecord.groupBy({ by: ['employeeId'], where: { employeeId: { in: authIds } }, _count: { _all: true } }),
+        prisma.salaryStructure.groupBy({ by: ['employeeId'], where: { employeeId: { in: authIds } }, _count: { _all: true } }),
+        prisma.bonus.groupBy({ by: ['employeeId'], where: { employeeId: { in: authIds } }, _count: { _all: true } }),
+        prisma.incentive.groupBy({ by: ['employeeId'], where: { employeeId: { in: authIds } }, _count: { _all: true } }),
+        prisma.customerIssue.groupBy({
+          by: ['assignedTo'],
+          where: { assignedTo: { in: authIds } },
+          _count: { _all: true },
+        }),
+      ]);
+
+      const historySet = new Set<string>();
+      for (const g of [...att, ...salRec, ...salStruct, ...bon, ...inc]) {
+        if (g._count._all > 0) historySet.add(g.employeeId);
+      }
+      for (const g of iss) {
+        if (g.assignedTo && g._count._all > 0) historySet.add(g.assignedTo);
+      }
+
+      for (const emp of authorizedTargets) {
+        if (historySet.has(emp.id)) {
+          if (emp.employmentStatus === 'INACTIVE') {
+            skippedReasons.push(
+              `${emp.firstName} ${emp.lastName} (${emp.employeeCode}): already inactive with compliance history.`
+            );
+            continue;
+          }
+          deactivateIds.push(emp.id);
+          if (emp.userId) deactivateUserIds.push(emp.userId);
+        } else {
+          deletableIds.push(emp.id);
+          if (emp.userId) deletableUserIds.push(emp.userId);
+        }
+      }
+    }
+
+    if (deletableIds.length === 0 && deactivateIds.length === 0) {
+      return {
+        success: false,
+        error: skippedReasons[0] || 'No active or removable employees to process.',
+      };
+    }
+
+    const now = new Date();
+    const allAffectedIds = [...deletableIds, ...deactivateIds];
+
+    await prisma.$transaction(async (tx) => {
+      // Dismiss any open profile completion alerts
+      await tx.notification.updateMany({
+        where: { entityType: 'EMPLOYEE_PROFILE', entityId: { in: allAffectedIds }, isDismissed: false },
+        data: { isDismissed: true, dismissedAt: now },
+      });
+
+      if (deactivateIds.length > 0) {
+        await tx.employee.updateMany({
+          where: { id: { in: deactivateIds } },
+          data: { employmentStatus: 'INACTIVE' },
+        });
+        if (deactivateUserIds.length > 0) {
+          await tx.user.updateMany({
+            where: { id: { in: deactivateUserIds } },
+            data: { isActive: false },
+          });
+          await tx.session.updateMany({
+            where: { userId: { in: deactivateUserIds }, revokedAt: null },
+            data: { revokedAt: now, endReason: 'USER_INACTIVE' },
+          });
+        }
+      }
+
+      if (deletableIds.length > 0) {
+        await tx.employee.deleteMany({
+          where: { id: { in: deletableIds } },
+        });
+        if (deletableUserIds.length > 0) {
+          await tx.session.deleteMany({
+            where: { userId: { in: deletableUserIds } },
+          });
+          await tx.user.deleteMany({
+            where: { id: { in: deletableUserIds } },
+          });
+        }
+      }
+    });
+
+    await createAuditLog({
+      actorUserId: currentUser.id,
+      branchId: null,
+      action: deletableIds.length > 0 ? AUDIT_ACTIONS.DELETE : AUDIT_ACTIONS.DEACTIVATE,
+      entityType: AUDIT_ENTITY_TYPES.EMPLOYEE,
+      entityId: allAffectedIds[0] ?? 'mass-fire',
+      description: `Mass fire (${mode}): deactivated ${deactivateIds.length}, permanently deleted ${deletableIds.length} employee(s)${
+        reason ? ` — Reason: ${reason}` : ''
+      }`,
+      metadata: {
+        mode,
+        reason: reason || null,
+        deactivatedIds: deactivateIds,
+        deletedIds: deletableIds,
+        skippedReasons,
+      },
+    }).catch((e) => console.error('Failed to log mass fire audit:', e));
+
+    revalidatePath('/employees');
+    revalidatePath('/owner/employees');
+    revalidatePath('/branches');
+    revalidatePath('/owner/branches');
+    revalidatePath('/users');
+    revalidatePath('/owner/users');
+
+    const parts: string[] = [];
+    if (deactivateIds.length > 0) parts.push(`${deactivateIds.length} deactivated`);
+    if (deletableIds.length > 0) parts.push(`${deletableIds.length} permanently deleted`);
+    if (skippedReasons.length > 0) parts.push(`${skippedReasons.length} skipped`);
+
+    return {
+      success: true,
+      data: {
+        deactivatedCount: deactivateIds.length,
+        deletedCount: deletableIds.length,
+        skippedCount: skippedReasons.length,
+        skippedReasons,
+      },
+      message: `Mass fire completed: ${parts.join(', ')}.`,
+    };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    console.error('Failed to mass fire employees:', error);
+    return {
+      success: false,
+      error: 'An unexpected error occurred during mass firing. Please try again.',
     };
   }
 }

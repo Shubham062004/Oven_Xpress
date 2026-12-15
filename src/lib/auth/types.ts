@@ -15,6 +15,8 @@ export interface AuthUser {
   branchId?: string | null;
   designation?: string | null;
   employeeCode?: string | null;
+  employeeId?: string | null;
+  missingProfileFields?: string[];
 }
 
 export interface SessionData {

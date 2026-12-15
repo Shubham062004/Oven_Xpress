@@ -163,8 +163,8 @@ export function EmployeeDetailClient({
       <div className="flex flex-col gap-4 rounded-xl border bg-card p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-4">
           <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xl font-bold text-primary">
-            {employee.firstName[0]}
-            {employee.lastName[0]}
+            {employee.firstName?.[0] || ''}
+            {employee.lastName?.[0] || ''}
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">

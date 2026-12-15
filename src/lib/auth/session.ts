@@ -10,6 +10,7 @@ import { logAuthAttempt } from '@/lib/security/security-logger';
 import { signRoleCookieValue } from '@/lib/auth/role-cookie';
 import { ensureSessionHistorySchema } from '@/lib/auth/session-schema';
 import { isMissingSessionColumnError } from '@/lib/auth/session-error-utils';
+import { getMissingEmployeeProfileFields } from '@/lib/employees/profile-completeness';
 
 export const SESSION_COOKIE_NAME = 'ox_session';
 export const ROLE_COOKIE_NAME = 'ox_user_role';
@@ -333,6 +334,8 @@ export async function validateSession(): Promise<SessionValidationResult> {
       branchId: employee?.branchId ?? null,
       designation: employee?.designation ?? null,
       employeeCode: employee?.employeeCode ?? null,
+      employeeId: employee?.id ?? null,
+      missingProfileFields: getMissingEmployeeProfileFields(employee),
     };
 
     const session: SessionData = {

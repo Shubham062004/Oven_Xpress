@@ -19,6 +19,7 @@ import {
   markNotificationAsRead,
   markAllNotificationsAsRead,
   dismissNotification,
+  syncEmployeeProfileNotification,
 } from './notification-service';
 import { evaluateAlerts } from './alert-service';
 import { getUserBranchScope } from './recipient-resolver';
@@ -49,6 +50,16 @@ export async function getNotificationsAction(
   try {
     const user = await requirePermission(PERMISSIONS.NOTIFICATION_READ);
     const scope = await getUserBranchScope(user.id);
+
+    if (user.employeeId && user.missingProfileFields && user.missingProfileFields.length > 0) {
+      await syncEmployeeProfileNotification({
+        userId: user.id,
+        employeeId: user.employeeId,
+        branchId: user.branchId,
+        roleName: user.role,
+        missingFields: user.missingProfileFields,
+      }).catch(() => {});
+    }
 
     const parsed = notificationFilterSchema.parse(input || {});
 
@@ -115,6 +126,16 @@ export async function getRecentNotificationsAction(
           unreadCount: 0,
         },
       };
+    }
+
+    if (user.employeeId && user.missingProfileFields && user.missingProfileFields.length > 0) {
+      await syncEmployeeProfileNotification({
+        userId: user.id,
+        employeeId: user.employeeId,
+        branchId: user.branchId,
+        roleName: user.role,
+        missingFields: user.missingProfileFields,
+      }).catch(() => {});
     }
     const [listRes, count] = await Promise.all([
       getNotifications(user.id, {
@@ -226,6 +247,16 @@ export async function evaluateAlertsAction(
   try {
     const user = await requirePermission(PERMISSIONS.NOTIFICATION_READ);
     const scope = await getUserBranchScope(user.id);
+
+    if (user.employeeId && user.missingProfileFields && user.missingProfileFields.length > 0) {
+      await syncEmployeeProfileNotification({
+        userId: user.id,
+        employeeId: user.employeeId,
+        branchId: user.branchId,
+        roleName: user.role,
+        missingFields: user.missingProfileFields,
+      }).catch(() => {});
+    }
 
     const parsed = evaluateAlertsSchema.parse({ branchId });
 

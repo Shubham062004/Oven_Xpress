@@ -30,13 +30,14 @@ export const baseEmployeeSchema = z.object({
   firstName: z
     .string()
     .trim()
-    .min(1, { message: 'First name is required' })
+    .min(1, { message: 'Name is required' })
     .max(50, { message: 'First name must be 50 characters or less' }),
   lastName: z
     .string()
     .trim()
-    .min(1, { message: 'Last name is required' })
-    .max(50, { message: 'Last name must be 50 characters or less' }),
+    .max(50, { message: 'Last name must be 50 characters or less' })
+    .optional()
+    .default(''),
   phone: z
     .string()
     .trim()
@@ -269,9 +270,72 @@ export const assignBranchWorkSchema = z.object({
   designation: z.string().min(1, 'Please select or enter a job designation/work'),
 });
 
+/**
+ * Streamlined 6-field schema for "Add New Employee" and "Mass Hire" rows:
+ * Owner provides Name, Email, Phone, Employee ID, Date of Joining, Salary.
+ * Remaining personal details (DOB, residential address, emergency contact) are completed by staff from Edit Profile.
+ */
+export const quickEmployeeInputSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, { message: 'Name is required' })
+    .max(100, { message: 'Name must be 100 characters or less' }),
+  email: z
+    .string()
+    .trim()
+    .min(1, { message: 'Email address is required' })
+    .email({ message: 'Please enter a valid email address' }),
+  phone: z
+    .string()
+    .trim()
+    .min(1, { message: 'Phone number is required' })
+    .refine((val) => phoneRegex.test(val), {
+      message: 'Please enter a valid phone number (7-20 digits)',
+    }),
+  employeeCode: z
+    .string()
+    .trim()
+    .min(2, { message: 'Employee ID is required (at least 2 characters)' })
+    .max(20, { message: 'Employee ID must be 20 characters or less' })
+    .transform((val) => val.toUpperCase())
+    .pipe(
+      z.string().regex(employeeCodeRegex, {
+        message: 'Employee ID must contain only uppercase letters, digits, and hyphens',
+      })
+    ),
+  joiningDate: z
+    .string()
+    .trim()
+    .min(1, { message: 'Date of joining is required' }),
+  salary: z.coerce
+    .number({ message: 'Salary must be a valid number' })
+    .min(0, { message: 'Salary cannot be negative' }),
+});
+
+export const massHireSchema = z
+  .array(quickEmployeeInputSchema)
+  .min(1, { message: 'Please add at least one employee row' })
+  .max(100, { message: 'You can hire up to 100 employees per batch' });
+
+export const massFireSchema = z.object({
+  employeeIds: z
+    .array(z.string().min(1))
+    .min(1, { message: 'Select at least one employee to fire' })
+    .max(100, { message: 'You can process up to 100 employees per batch' }),
+  mode: z.enum(['DEACTIVATE', 'REMOVE']).default('DEACTIVATE'),
+  reason: z
+    .string()
+    .trim()
+    .max(250, { message: 'Reason must be 250 characters or less' })
+    .optional(),
+});
+
 export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;
 export type UpdateEmployeeInput = z.infer<typeof updateEmployeeSchema>;
 export type EmployeeFilterInput = z.infer<typeof employeeFilterSchema>;
 export type AssignBranchWorkInput = z.infer<typeof assignBranchWorkSchema>;
+export type QuickEmployeeInput = z.infer<typeof quickEmployeeInputSchema>;
+export type MassFireInput = z.infer<typeof massFireSchema>;
 export type ResetEmployeePasswordInput = z.infer<typeof resetEmployeePasswordSchema>;
 export type CreateLoginAccountInput = z.infer<typeof createLoginAccountSchema>;

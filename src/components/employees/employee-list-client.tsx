@@ -17,6 +17,8 @@ import {
   ArrowDown,
   ArrowUpDown,
   Briefcase,
+  UsersRound,
+  UserMinus,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -52,6 +54,8 @@ import { EmployeeFormDialog } from '@/components/employees/employee-form-dialog'
 import { EmployeeDeleteDialog } from '@/components/employees/employee-delete-dialog';
 import { AssignBranchWorkDialog } from '@/components/employees/assign-branch-work-dialog';
 import { CredentialDeliveryDialog } from '@/components/employees/credential-delivery-dialog';
+import { MassHireDialog } from '@/components/employees/mass-hire-dialog';
+import { MassFireDialog } from '@/components/employees/mass-fire-dialog';
 
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -128,11 +132,14 @@ export function EmployeeListClient({
 
   // Dialog state
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [massHireDialogOpen, setMassHireDialogOpen] = useState(false);
+  const [massFireDialogOpen, setMassFireDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [assignWorkDialogOpen, setAssignWorkDialogOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<EmployeeItem | null>(null);
   const [assignWorkEmployee, setAssignWorkEmployee] = useState<EmployeeItem | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [deliveredCredentials, setDeliveredCredentials] = useState<{
     employeeName: string;
     loginId: string;
@@ -357,6 +364,54 @@ export function EmployeeListClient({
     refreshData();
   };
 
+  const handleMassFireSuccess = () => {
+    setMassFireDialogOpen(false);
+    setSelectedIds(new Set());
+    refreshData();
+  };
+
+  const isFireableEmployee = useCallback(
+    (emp: EmployeeItem) =>
+      emp.userId !== user?.id && emp.user?.role.name !== 'OWNER',
+    [user?.id]
+  );
+
+  const selectablePageEmployees = useMemo(
+    () => paginatedEmployees.filter(isFireableEmployee),
+    [paginatedEmployees, isFireableEmployee]
+  );
+
+  const allPageSelected =
+    selectablePageEmployees.length > 0 &&
+    selectablePageEmployees.every((emp) => selectedIds.has(emp.id));
+
+  const toggleSelectEmployee = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectCurrentPage = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allPageSelected) {
+        selectablePageEmployees.forEach((emp) => next.delete(emp.id));
+      } else {
+        selectablePageEmployees.forEach((emp) => next.add(emp.id));
+      }
+      return next;
+    });
+  };
+
+  const selectAllFilteredEmployees = () => {
+    setSelectedIds(
+      new Set(sortedEmployees.filter(isFireableEmployee).map((emp) => emp.id))
+    );
+  };
+
   // ─── Formatters ───────────────────────────────────────────────────────────
 
   const formatCurrency = (amount: number, type: string) => {
@@ -399,12 +454,34 @@ export function EmployeeListClient({
         title="Employees"
         description="Manage staff across restaurant branches."
       >
-        {canCreate && (
-          <Button onClick={() => setCreateDialogOpen(true)}>
-            <Plus className="mr-1.5 size-4" />
-            Add Employee
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {canCreate && (
+            <Button variant="outline" onClick={() => setMassHireDialogOpen(true)}>
+              <UsersRound className="mr-1.5 size-4" />
+              Mass Hire
+            </Button>
+          )}
+          {canDeactivate && (
+            <Button
+              variant={selectedIds.size > 0 ? 'destructive' : 'outline'}
+              onClick={() => setMassFireDialogOpen(true)}
+              className={
+                selectedIds.size === 0
+                  ? 'border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive'
+                  : ''
+              }
+            >
+              <UserMinus className="mr-1.5 size-4" />
+              {selectedIds.size > 0 ? `Mass Fire (${selectedIds.size})` : 'Mass Fire'}
+            </Button>
+          )}
+          {canCreate && (
+            <Button onClick={() => setCreateDialogOpen(true)}>
+              <Plus className="mr-1.5 size-4" />
+              Add Employee
+            </Button>
+          )}
+        </div>
       </PageHeader>
 
       {/* Summary Cards */}
@@ -504,12 +581,64 @@ export function EmployeeListClient({
         />
       )}
 
+      {/* Selection Toolbar for Mass Fire */}
+      {canDeactivate && selectedIds.size > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-foreground">
+              {selectedIds.size} employee{selectedIds.size === 1 ? '' : 's'} selected
+            </span>
+            {sortedEmployees.filter(isFireableEmployee).length > selectedIds.size && (
+              <button
+                type="button"
+                onClick={selectAllFilteredEmployees}
+                className="font-medium text-primary hover:underline"
+              >
+                Select all {sortedEmployees.filter(isFireableEmployee).length} eligible
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => setSelectedIds(new Set())}
+            >
+              Clear
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              className="h-7 gap-1 px-2.5 text-xs"
+              onClick={() => setMassFireDialogOpen(true)}
+            >
+              <UserMinus className="size-3.5" />
+              Mass Fire Selected
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Desktop / Tablet Data Table with Clickable Sort Headers & Visibility Controls */}
       {sortedEmployees.length > 0 && (
         <div className="hidden rounded-lg border md:block overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
+                {canDeactivate && (
+                  <TableHead className="w-10">
+                    <input
+                      type="checkbox"
+                      checked={allPageSelected}
+                      onChange={toggleSelectCurrentPage}
+                      aria-label="Select all employees on this page"
+                      className="size-4 accent-destructive rounded cursor-pointer"
+                    />
+                  </TableHead>
+                )}
                 {/* Employee Header */}
                 <TableHead>
                   <button
@@ -626,13 +755,31 @@ export function EmployeeListClient({
             <TableBody>
               {paginatedEmployees.map((emp) => {
                 const isSalaryRevealed = revealedSalaries.has(emp.id);
+                const fireable = isFireableEmployee(emp);
 
                 return (
                   <TableRow
                     key={emp.id}
-                    className="cursor-pointer hover:bg-muted/50 transition-colors"
+                    className={`cursor-pointer hover:bg-muted/50 transition-colors ${
+                      selectedIds.has(emp.id) ? 'bg-destructive/5' : ''
+                    }`}
                     onClick={() => handleRowClick(emp)}
                   >
+                    {canDeactivate && (
+                      <TableCell
+                        className="w-10"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(emp.id)}
+                          disabled={!fireable}
+                          onChange={() => toggleSelectEmployee(emp.id)}
+                          aria-label={`Select ${emp.firstName} ${emp.lastName}`}
+                          className="size-4 accent-destructive rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                        />
+                      </TableCell>
+                    )}
                     {/* Employee Name & Contact */}
                     <TableCell>
                       <div className="flex items-center gap-3">
@@ -830,6 +977,16 @@ export function EmployeeListClient({
                 <CardContent className="pt-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5">
+                      {canDeactivate && (
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(emp.id)}
+                          disabled={!isFireableEmployee(emp)}
+                          onChange={() => toggleSelectEmployee(emp.id)}
+                          aria-label={`Select ${emp.firstName} ${emp.lastName}`}
+                          className="size-4 accent-destructive rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 shrink-0"
+                        />
+                      )}
                       <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
                         {getInitials(emp.firstName, emp.lastName)}
                       </div>
@@ -1007,6 +1164,30 @@ export function EmployeeListClient({
           employee={assignWorkEmployee}
           branches={branches}
           onSuccess={handleFormSuccess}
+        />
+      )}
+
+      {/* Mass Hire Dialog */}
+      {canCreate && (
+        <MassHireDialog
+          open={massHireDialogOpen}
+          onOpenChange={setMassHireDialogOpen}
+          existingCodes={employees.map((e) => e.employeeCode)}
+          onSuccess={refreshData}
+        />
+      )}
+
+      {/* Mass Fire Dialog */}
+      {canDeactivate && (
+        <MassFireDialog
+          key={massFireDialogOpen ? `open-${selectedIds.size}` : 'closed'}
+          open={massFireDialogOpen}
+          onOpenChange={setMassFireDialogOpen}
+          employees={employees}
+          branches={branches}
+          initialSelectedIds={Array.from(selectedIds)}
+          currentUserId={user?.id}
+          onSuccess={handleMassFireSuccess}
         />
       )}
 

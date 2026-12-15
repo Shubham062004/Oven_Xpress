@@ -148,6 +148,8 @@ export const changePasswordSchema = z
     path: ['newPassword'],
   });
 
+const profilePhoneRegex = /^[+]?[\d\s\-()]{7,20}$/;
+
 export const updateProfileSchema = z.object({
   firstName: z
     .string()
@@ -157,19 +159,58 @@ export const updateProfileSchema = z.object({
   lastName: z
     .string()
     .trim()
-    .min(1, { message: 'Last name is required' })
-    .max(50, { message: 'Last name cannot exceed 50 characters' }),
+    .max(50, { message: 'Last name cannot exceed 50 characters' })
+    .optional()
+    .default(''),
   phone: z
     .string()
     .trim()
     .max(20, { message: 'Phone number cannot exceed 20 characters' })
     .optional()
-    .nullable(),
+    .nullable()
+    .refine((val) => !val || profilePhoneRegex.test(val), {
+      message: 'Please enter a valid phone number',
+    }),
   avatarUrl: z
     .string()
     .trim()
     .optional()
     .nullable(),
+  dateOfBirth: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .refine(
+      (val) => {
+        if (!val) return true;
+        const parsed = new Date(val);
+        if (Number.isNaN(parsed.getTime())) return false;
+        const today = new Date();
+        return parsed <= today && parsed.getFullYear() >= 1940;
+      },
+      { message: 'Please enter a valid date of birth' }
+    ),
+  address: z
+    .string()
+    .trim()
+    .max(250, { message: 'Address cannot exceed 250 characters' })
+    .optional()
+    .nullable(),
+  emergencyContactName: z
+    .string()
+    .trim()
+    .max(100, { message: 'Emergency contact name cannot exceed 100 characters' })
+    .optional()
+    .nullable(),
+  emergencyContactPhone: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .refine((val) => !val || profilePhoneRegex.test(val), {
+      message: 'Please enter a valid emergency contact phone number',
+    }),
 });
 
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
