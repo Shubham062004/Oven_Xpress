@@ -3,9 +3,15 @@
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
 import { revalidateMenuCaches } from '@/lib/customer/revalidate-storefront';
-import { requirePermission, requireAuthentication, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
+import {
+  requirePermission,
+  requireAuthentication,
+  requireAuthOrActionError,
+  getAuthorizedBranchScope,
+  isBranchAuthorized,
+} from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
-import { hasPermission } from '@/lib/permissions/check';
+import { hasPermission, hasAnyPermission } from '@/lib/permissions/check';
 import { publishKitchenStatusChanged, publishOrderStatusChanged } from '@/lib/realtime/event-bus';
 import { createNotification } from '@/lib/notifications/notification-service';
 import { evaluateAndAuto86MenuItems } from '@/lib/inventory/auto-86-service';
@@ -28,11 +34,44 @@ import {
   NotificationType,
   Prisma,
 } from '@prisma/client';
-import {
-  calculateCurrentStock,
-} from '@/lib/inventory/actions';
 import { isScheduledOrderReadyForKitchen } from '@/lib/kitchen/schedule-utils';
-import { invalidateDashboardCaches } from '@/lib/cache/cache-service';
+import {
+  invalidateDashboardCaches,
+  invalidateStockCaches,
+} from '@/lib/cache/cache-service';
+import {
+  buildIngredientStockMap,
+  formatKitchenActionError,
+} from '@/lib/kitchen/action-utils';
+
+const KITCHEN_TX_OPTIONS = {
+  maxWait: 10000,
+  timeout: 25000,
+} as const;
+
+async function safeRevalidateKitchenPaths(
+  orderId: string,
+  includeInventory: boolean = false
+): Promise<void> {
+  try {
+    if (includeInventory) {
+      await invalidateStockCaches();
+    } else {
+      await invalidateDashboardCaches();
+    }
+    revalidatePath('/kitchen');
+    revalidatePath('/orders');
+    revalidatePath('/owner');
+    revalidatePath('/manager');
+    revalidatePath('/staff');
+    revalidatePath(`/orders/${orderId}`);
+    if (includeInventory) {
+      revalidatePath('/inventory');
+    }
+  } catch (err) {
+    console.error('[Kitchen] Post-commit cache/path revalidation warning:', err);
+  }
+}
 
 function isRedirectError(error: unknown): boolean {
   return (
@@ -218,7 +257,22 @@ export async function startOrderPreparation(
   orderId: string
 ): Promise<ActionResult<KitchenStartOrderResult>> {
   try {
-    const user = await requirePermission(PERMISSIONS.KITCHEN_START);
+    const auth = await requireAuthOrActionError();
+    if (!auth.ok) {
+      return {
+        success: false,
+        code: auth.errorResult.code,
+        error: auth.errorResult.error,
+        message: auth.errorResult.message,
+      };
+    }
+    const user = auth.user;
+    if (!hasPermission(user, PERMISSIONS.KITCHEN_START)) {
+      return {
+        success: false,
+        error: 'Unauthorized: Missing kitchen preparation permission.',
+      };
+    }
     const scope = await getAuthorizedBranchScope(user);
 
     type TxOutcome =
@@ -248,7 +302,7 @@ export async function startOrderPreparation(
     // Single atomic transaction with FOR UPDATE row lock + branch stock advisory lock
     const txResult: TxOutcome = await prisma.$transaction(async (tx) => {
       // 1. Lock this exact Order row exclusively to prevent double-click / concurrent start races
-      await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
+      await tx.$executeRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
 
       const order = await tx.order.findUnique({
         where: { id: orderId },
@@ -324,8 +378,8 @@ export async function startOrderPreparation(
         };
       }
 
-      // 3. Acquire per-branch stock advisory lock so concurrent starts on different orders serialize safely
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`kds-stock:${order.branchId}`}))`;
+      // 3. Acquire per-branch stock advisory lock using $executeRaw (void return type must not use $queryRaw)
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`kds-stock:${order.branchId}`}))`;
 
       // 4. Resolve Recipe BOM for all ordered items
       const missingRecipeItemNames: string[] = [];
@@ -367,24 +421,33 @@ export async function startOrderPreparation(
         }
       }
 
-      // 5. Verify stock availability INSIDE the transaction & lock
-      const shortages: InsufficientStockDetail[] = [];
-      for (const [ingredientId, req] of requiredMap.entries()) {
-        const currentStock = await calculateCurrentStock(
-          tx,
-          order.branchId,
-          ingredientId
-        );
+      const requiredIngredientIds = Array.from(requiredMap.keys());
 
-        const roundedReq = Math.round(req.totalRequired * 1000) / 1000;
-        if (currentStock < roundedReq) {
-          shortages.push({
-            ingredientId,
-            ingredientName: req.ingredientName,
-            requiredQuantity: roundedReq,
-            availableQuantity: currentStock,
-            unit: req.baseUnit,
-          });
+      // 5. Verify stock availability in ONE batched query INSIDE the transaction & lock
+      const shortages: InsufficientStockDetail[] = [];
+      if (requiredIngredientIds.length > 0) {
+        const stockGroups = await tx.stockTransaction.groupBy({
+          by: ['ingredientId', 'type'],
+          where: {
+            branchId: order.branchId,
+            ingredientId: { in: requiredIngredientIds },
+          },
+          _sum: { quantity: true },
+        });
+        const stockMap = buildIngredientStockMap(stockGroups);
+
+        for (const [ingredientId, req] of requiredMap.entries()) {
+          const currentStock = stockMap.get(ingredientId) ?? 0;
+          const roundedReq = Math.round(req.totalRequired * 1000) / 1000;
+          if (currentStock < roundedReq) {
+            shortages.push({
+              ingredientId,
+              ingredientName: req.ingredientName,
+              requiredQuantity: roundedReq,
+              availableQuantity: currentStock,
+              unit: req.baseUnit,
+            });
+          }
         }
       }
 
@@ -405,40 +468,53 @@ export async function startOrderPreparation(
         };
       }
 
-      // 6. Atomic Execution: Create consumption transactions, update order, and record audit log
+      // 6. Atomic Batched Execution: Ensure InventoryItems, create CONSUMPTION rows, update order & audit log
       const now = new Date();
-      for (const req of requiredMap.values()) {
-        const roundedQty = Math.round(req.totalRequired * 1000) / 1000;
-
-        await tx.inventoryItem.upsert({
+      if (requiredIngredientIds.length > 0) {
+        const existingInvItems = await tx.inventoryItem.findMany({
           where: {
-            branchId_ingredientId: {
-              branchId: order.branchId,
-              ingredientId: req.ingredientId,
-            },
-          },
-          create: {
             branchId: order.branchId,
-            ingredientId: req.ingredientId,
+            ingredientId: { in: requiredIngredientIds },
+          },
+          select: { ingredientId: true },
+        });
+        const existingInvSet = new Set(existingInvItems.map((item) => item.ingredientId));
+
+        const missingInvRows = requiredIngredientIds
+          .filter((ingId) => !existingInvSet.has(ingId))
+          .map((ingId) => ({
+            branchId: order.branchId,
+            ingredientId: ingId,
             minimumStock: 0,
             reorderLevel: 0,
-          },
-          update: {},
-        });
+          }));
 
-        await tx.stockTransaction.create({
-          data: {
+        if (missingInvRows.length > 0) {
+          await tx.inventoryItem.createMany({
+            data: missingInvRows,
+            skipDuplicates: true,
+          });
+        }
+
+        const stockTxRows = Array.from(requiredMap.values())
+          .map((req) => ({
             branchId: order.branchId,
             ingredientId: req.ingredientId,
             type: StockTransactionType.CONSUMPTION,
-            quantity: new Prisma.Decimal(roundedQty.toFixed(3)),
+            quantity: new Prisma.Decimal(
+              (Math.round(req.totalRequired * 1000) / 1000).toFixed(3)
+            ),
             unit: req.baseUnit,
             referenceId: order.id,
             note: `KDS Order ${order.orderNumber} preparation`,
             performedBy: user.name,
             createdAt: now,
-          },
-        });
+          }))
+          .filter((row) => Number(row.quantity) > 0);
+
+        if (stockTxRows.length > 0) {
+          await tx.stockTransaction.createMany({ data: stockTxRows });
+        }
       }
 
       const updatedOrder = await tx.order.update({
@@ -485,7 +561,7 @@ export async function startOrderPreparation(
         consumedIngredientIds: Array.from(requiredMap.keys()),
         missingRecipeItemNames,
       };
-    });
+    }, KITCHEN_TX_OPTIONS);
 
     if (txResult.kind === 'ERROR') {
       return { success: false, error: txResult.error };
@@ -505,9 +581,7 @@ export async function startOrderPreparation(
     }
 
     if (txResult.kind === 'ALREADY_CONSUMED') {
-      revalidatePath('/kitchen');
-      revalidatePath('/orders');
-      revalidatePath(`/orders/${txResult.order.id}`);
+      await safeRevalidateKitchenPaths(txResult.order.id);
 
       return {
         success: true,
@@ -535,14 +609,7 @@ export async function startOrderPreparation(
       };
     }
 
-    await invalidateDashboardCaches();
-    revalidatePath('/kitchen');
-    revalidatePath('/orders');
-    revalidatePath('/owner');
-    revalidatePath('/manager');
-    revalidatePath('/staff');
-    revalidatePath(`/orders/${txResult.order.id}`);
-    revalidatePath('/inventory');
+    await safeRevalidateKitchenPaths(txResult.order.id, true);
 
     // Emit real-time kitchen status update
     try {
@@ -607,7 +674,10 @@ export async function startOrderPreparation(
   } catch (error) {
     if (isRedirectError(error)) throw error;
     console.error('Failed to start order preparation:', error);
-    return { success: false, error: 'Failed to start order preparation' };
+    return {
+      success: false,
+      error: formatKitchenActionError(error, 'Failed to start order preparation'),
+    };
   }
 }
 
@@ -619,41 +689,76 @@ export async function markOrderReady(
   orderId: string
 ): Promise<ActionResult<{ orderId: string; status: OrderStatus }>> {
   try {
-    const user = await requirePermission(PERMISSIONS.KITCHEN_READY);
-    const scope = await getAuthorizedBranchScope(user);
-
-    const order = await prisma.order.findUnique({
-      where: { id: orderId },
-      select: {
-        id: true,
-        branchId: true,
-        status: true,
-        orderNumber: true,
-        orderType: true,
-        customer: {
-          select: {
-            userId: true,
-          },
-        },
-      },
-    });
-
-    if (!order) {
-      return { success: false, error: 'Order not found' };
-    }
-
-    if (!isBranchAuthorized(scope, order.branchId)) {
-      return { success: false, error: 'Unauthorized branch access' };
-    }
-
-    if (order.status !== OrderStatus.PREPARING) {
+    const auth = await requireAuthOrActionError();
+    if (!auth.ok) {
       return {
         success: false,
-        error: `Cannot mark ready: order is currently ${order.status}. Only PREPARING orders can be marked READY.`,
+        code: auth.errorResult.code,
+        error: auth.errorResult.error,
+        message: auth.errorResult.message,
       };
     }
+    const user = auth.user;
+    if (!hasPermission(user, PERMISSIONS.KITCHEN_READY)) {
+      return {
+        success: false,
+        error: 'Unauthorized: Missing permission to mark orders ready.',
+      };
+    }
+    const scope = await getAuthorizedBranchScope(user);
 
-    await prisma.$transaction(async (tx) => {
+    type ReadyTxOutcome =
+      | { kind: 'ERROR'; error: string }
+      | { kind: 'ALREADY_READY'; orderId: string }
+      | {
+          kind: 'MARKED_READY';
+          order: {
+            id: string;
+            branchId: string;
+            orderNumber: string;
+            orderType: OrderType;
+            customerUserId: string | null;
+          };
+        };
+
+    const txResult: ReadyTxOutcome = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
+
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        select: {
+          id: true,
+          branchId: true,
+          status: true,
+          orderNumber: true,
+          orderType: true,
+          customer: {
+            select: {
+              userId: true,
+            },
+          },
+        },
+      });
+
+      if (!order) {
+        return { kind: 'ERROR', error: 'Order not found' };
+      }
+
+      if (!isBranchAuthorized(scope, order.branchId)) {
+        return { kind: 'ERROR', error: 'Unauthorized branch access' };
+      }
+
+      if (order.status === OrderStatus.READY) {
+        return { kind: 'ALREADY_READY', orderId: order.id };
+      }
+
+      if (order.status !== OrderStatus.PREPARING) {
+        return {
+          kind: 'ERROR',
+          error: `Cannot mark ready: order is currently ${order.status}. Only PREPARING orders can be marked READY.`,
+        };
+      }
+
       const now = new Date();
       await tx.order.update({
         where: { id: order.id },
@@ -674,15 +779,33 @@ export async function markOrderReady(
           notes: 'KDS: Order marked READY for serving / delivery dispatch.',
         },
       });
-    });
 
-    await invalidateDashboardCaches();
-    revalidatePath('/kitchen');
-    revalidatePath('/orders');
-    revalidatePath('/owner');
-    revalidatePath('/manager');
-    revalidatePath('/staff');
-    revalidatePath(`/orders/${order.id}`);
+      return {
+        kind: 'MARKED_READY',
+        order: {
+          id: order.id,
+          branchId: order.branchId,
+          orderNumber: order.orderNumber,
+          orderType: order.orderType,
+          customerUserId: order.customer?.userId ?? null,
+        },
+      };
+    }, KITCHEN_TX_OPTIONS);
+
+    if (txResult.kind === 'ERROR') {
+      return { success: false, error: txResult.error };
+    }
+
+    if (txResult.kind === 'ALREADY_READY') {
+      await safeRevalidateKitchenPaths(txResult.orderId);
+      return {
+        success: true,
+        data: { orderId: txResult.orderId, status: OrderStatus.READY },
+      };
+    }
+
+    const order = txResult.order;
+    await safeRevalidateKitchenPaths(order.id);
 
     // Emit real-time kitchen ready update
     try {
@@ -705,9 +828,9 @@ export async function markOrderReady(
         updatedAt: new Date().toISOString(),
       });
 
-      if (order.customer?.userId) {
+      if (order.customerUserId) {
         await createNotification({
-          recipientUserId: order.customer.userId,
+          recipientUserId: order.customerUserId,
           branchId: order.branchId,
           type: NotificationType.ORDER_READY,
           severity: NotificationSeverity.INFO,
@@ -733,7 +856,10 @@ export async function markOrderReady(
   } catch (error) {
     if (isRedirectError(error)) throw error;
     console.error('Failed to mark order ready:', error);
-    return { success: false, error: 'Failed to mark order ready' };
+    return {
+      success: false,
+      error: formatKitchenActionError(error, 'Failed to mark order ready'),
+    };
   }
 }
 
@@ -745,37 +871,73 @@ export async function completeKitchenOrder(
   orderId: string
 ): Promise<ActionResult<{ orderId: string; status: OrderStatus }>> {
   try {
-    const user = await requirePermission(PERMISSIONS.KITCHEN_COMPLETE);
-    const scope = await getAuthorizedBranchScope(user);
-
-    const order = await prisma.order.findUnique({
-      where: { id: orderId },
-      select: {
-        id: true,
-        branchId: true,
-        status: true,
-        orderType: true,
-        tableId: true,
-        orderNumber: true,
-      },
-    });
-
-    if (!order) {
-      return { success: false, error: 'Order not found' };
-    }
-
-    if (!isBranchAuthorized(scope, order.branchId)) {
-      return { success: false, error: 'Unauthorized branch access' };
-    }
-
-    if (order.status !== OrderStatus.READY) {
+    const auth = await requireAuthOrActionError();
+    if (!auth.ok) {
       return {
         success: false,
-        error: `Cannot complete order: order is currently ${order.status}. Only READY orders can be completed.`,
+        code: auth.errorResult.code,
+        error: auth.errorResult.error,
+        message: auth.errorResult.message,
       };
     }
+    const user = auth.user;
+    if (
+      !hasAnyPermission(user, [PERMISSIONS.KITCHEN_COMPLETE, PERMISSIONS.ORDER_STATUS])
+    ) {
+      return {
+        success: false,
+        error: 'Unauthorized: Missing order completion permission.',
+      };
+    }
+    const scope = await getAuthorizedBranchScope(user);
 
-    await prisma.$transaction(async (tx) => {
+    type CompleteTxOutcome =
+      | { kind: 'ERROR'; error: string }
+      | { kind: 'ALREADY_COMPLETED'; orderId: string }
+      | {
+          kind: 'COMPLETED';
+          order: {
+            id: string;
+            branchId: string;
+            orderNumber: string;
+            orderType: OrderType;
+          };
+        };
+
+    const txResult: CompleteTxOutcome = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
+
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        select: {
+          id: true,
+          branchId: true,
+          status: true,
+          orderType: true,
+          tableId: true,
+          orderNumber: true,
+        },
+      });
+
+      if (!order) {
+        return { kind: 'ERROR', error: 'Order not found' };
+      }
+
+      if (!isBranchAuthorized(scope, order.branchId)) {
+        return { kind: 'ERROR', error: 'Unauthorized branch access' };
+      }
+
+      if (order.status === OrderStatus.COMPLETED) {
+        return { kind: 'ALREADY_COMPLETED', orderId: order.id };
+      }
+
+      if (order.status !== OrderStatus.READY) {
+        return {
+          kind: 'ERROR',
+          error: `Cannot complete order: order is currently ${order.status}. Only READY orders can be completed.`,
+        };
+      }
+
       const now = new Date();
       await tx.order.update({
         where: { id: order.id },
@@ -786,9 +948,9 @@ export async function completeKitchenOrder(
         },
       });
 
-      // Free table to CLEANING if Dine-in
+      // Free table to CLEANING if Dine-in (updateMany safely avoids P2025 if table missing)
       if (order.orderType === OrderType.DINE_IN && order.tableId) {
-        await tx.restaurantTable.update({
+        await tx.restaurantTable.updateMany({
           where: { id: order.tableId },
           data: { status: TableStatus.CLEANING },
         });
@@ -804,15 +966,32 @@ export async function completeKitchenOrder(
           notes: 'KDS: Order completed and finalized.',
         },
       });
-    });
 
-    await invalidateDashboardCaches();
-    revalidatePath('/kitchen');
-    revalidatePath('/orders');
-    revalidatePath('/owner');
-    revalidatePath('/manager');
-    revalidatePath('/staff');
-    revalidatePath(`/orders/${order.id}`);
+      return {
+        kind: 'COMPLETED',
+        order: {
+          id: order.id,
+          branchId: order.branchId,
+          orderNumber: order.orderNumber,
+          orderType: order.orderType,
+        },
+      };
+    }, KITCHEN_TX_OPTIONS);
+
+    if (txResult.kind === 'ERROR') {
+      return { success: false, error: txResult.error };
+    }
+
+    if (txResult.kind === 'ALREADY_COMPLETED') {
+      await safeRevalidateKitchenPaths(txResult.orderId);
+      return {
+        success: true,
+        data: { orderId: txResult.orderId, status: OrderStatus.COMPLETED },
+      };
+    }
+
+    const order = txResult.order;
+    await safeRevalidateKitchenPaths(order.id);
 
     // Emit real-time kitchen completed update
     try {
@@ -843,7 +1022,10 @@ export async function completeKitchenOrder(
   } catch (error) {
     if (isRedirectError(error)) throw error;
     console.error('Failed to complete kitchen order:', error);
-    return { success: false, error: 'Failed to complete kitchen order' };
+    return {
+      success: false,
+      error: formatKitchenActionError(error, 'Failed to complete kitchen order'),
+    };
   }
 }
 

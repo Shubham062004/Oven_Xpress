@@ -378,7 +378,7 @@ export function KitchenBoardClient({
           if (res.data.warnings && res.data.warnings.length > 0) {
             toast.warning(res.data.warnings[0]);
           }
-          await fetchBoard();
+          await fetchBoard(selectedBranch, orderTypeFilter, true);
         } else {
           // If insufficient inventory, open detail dialog
           if (res.data?.shortages && res.data.shortages.length > 0) {
@@ -388,6 +388,7 @@ export function KitchenBoardClient({
             });
           } else {
             toast.error(res.error || 'Failed to start preparation');
+            await fetchBoard(selectedBranch, orderTypeFilter, true);
           }
         }
       } catch (err) {
@@ -407,9 +408,10 @@ export function KitchenBoardClient({
         const res = await markOrderReady(order.id);
         if (res.success) {
           toast.success(`Order ${order.orderNumber} is READY!`);
-          await fetchBoard();
+          await fetchBoard(selectedBranch, orderTypeFilter, true);
         } else {
           toast.error(res.error || 'Failed to mark order ready');
+          await fetchBoard(selectedBranch, orderTypeFilter, true);
         }
       } catch (err) {
         console.error(err);
@@ -428,9 +430,10 @@ export function KitchenBoardClient({
         const res = await completeKitchenOrder(order.id);
         if (res.success) {
           toast.success(`Order ${order.orderNumber} completed!`);
-          await fetchBoard();
+          await fetchBoard(selectedBranch, orderTypeFilter, true);
         } else {
           toast.error(res.error || 'Failed to complete order');
+          await fetchBoard(selectedBranch, orderTypeFilter, true);
         }
       } catch (err) {
         console.error(err);

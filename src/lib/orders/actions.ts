@@ -3,7 +3,13 @@
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
 import { invalidateDashboardCaches } from '@/lib/cache/cache-service';
-import { requirePermission, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
+import {
+  requirePermission,
+  requireAuthOrActionError,
+  getAuthorizedBranchScope,
+  isBranchAuthorized,
+} from '@/lib/auth/guards';
+import { hasAnyPermission } from '@/lib/permissions/check';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { publishOrderCreated, publishOrderStatusChanged } from '@/lib/realtime/event-bus';
 import { isValidOrderStatusTransition } from '@/lib/orders/transitions';
@@ -51,14 +57,18 @@ function isRedirectError(error: unknown): boolean {
 }
 
 async function revalidateOrderRoutes(orderId?: string): Promise<void> {
-  await invalidateDashboardCaches();
-  revalidatePath('/orders');
-  revalidatePath('/owner');
-  revalidatePath('/manager');
-  revalidatePath('/staff');
-  revalidatePath('/kitchen');
-  if (orderId) {
-    revalidatePath(`/orders/${orderId}`);
+  try {
+    await invalidateDashboardCaches();
+    revalidatePath('/orders');
+    revalidatePath('/owner');
+    revalidatePath('/manager');
+    revalidatePath('/staff');
+    revalidatePath('/kitchen');
+    if (orderId) {
+      revalidatePath(`/orders/${orderId}`);
+    }
+  } catch (err) {
+    console.error('[Orders] Post-commit cache/path revalidation warning:', err);
   }
 }
 
@@ -1041,7 +1051,25 @@ export async function updateOrderStatus(
   newStatus: OrderStatus
 ): Promise<ActionResult<{ id: string; status: OrderStatus }>> {
   try {
-    const user = await requirePermission(PERMISSIONS.ORDER_STATUS);
+    const auth = await requireAuthOrActionError();
+    if (!auth.ok) {
+      return {
+        success: false,
+        code: auth.errorResult.code,
+        error: auth.errorResult.error,
+        message: auth.errorResult.message,
+      };
+    }
+    const user = auth.user;
+    if (
+      !hasAnyPermission(user, [
+        PERMISSIONS.ORDER_STATUS,
+        ...(newStatus === OrderStatus.COMPLETED ? [PERMISSIONS.KITCHEN_COMPLETE] : []),
+      ])
+    ) {
+      return { success: false, error: 'Unauthorized: Missing order status permission' };
+    }
+
     const order = await prisma.order.findUnique({
       where: { id },
       select: {
@@ -1051,6 +1079,10 @@ export async function updateOrderStatus(
         branchId: true,
         orderType: true,
         tableId: true,
+        confirmedAt: true,
+        preparingAt: true,
+        readyAt: true,
+        completedAt: true,
       },
     });
 
@@ -1063,6 +1095,10 @@ export async function updateOrderStatus(
       return { success: false, error: 'Unauthorized branch access' };
     }
 
+    if (order.status === newStatus) {
+      return { success: true, data: { id, status: newStatus } };
+    }
+
     // Validate state machine transition
     if (!isValidOrderStatusTransition(order.status, newStatus)) {
       return {
@@ -1071,38 +1107,67 @@ export async function updateOrderStatus(
       };
     }
 
-    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      await tx.order.update({
-        where: { id },
-        data: { status: newStatus },
-      });
+    const now = new Date();
+    const statusPatch: Prisma.OrderUpdateInput = { status: newStatus };
+    if (newStatus === OrderStatus.CONFIRMED && !order.confirmedAt) {
+      statusPatch.confirmedAt = now;
+    } else if (newStatus === OrderStatus.PREPARING && !order.preparingAt) {
+      statusPatch.preparingAt = now;
+      statusPatch.preparedBy = user.name;
+    } else if (newStatus === OrderStatus.READY && !order.readyAt) {
+      statusPatch.readyAt = now;
+      statusPatch.readyBy = user.name;
+    } else if (newStatus === OrderStatus.COMPLETED && !order.completedAt) {
+      statusPatch.completedAt = now;
+      statusPatch.completedBy = user.name;
+    }
 
-      // If dine-in order is COMPLETED, table transitions to CLEANING
-      if (
-        order.orderType === OrderType.DINE_IN &&
-        order.tableId &&
-        newStatus === OrderStatus.COMPLETED
-      ) {
-        await tx.restaurantTable.update({
-          where: { id: order.tableId },
-          data: { status: TableStatus.CLEANING },
+    await prisma.$transaction(
+      async (tx: Prisma.TransactionClient) => {
+        await tx.order.update({
+          where: { id },
+          data: statusPatch,
         });
-      }
 
-      await createAuditLog(
-        {
-          actorUserId: user.id,
-          branchId: order.branchId,
-          action: AUDIT_ACTIONS.ORDER_STATUS_CHANGE,
-          entityType: AUDIT_ENTITY_TYPES.ORDER,
-          entityId: order.id,
-          description: `Changed order ${order.orderNumber} status from ${order.status} to ${newStatus}`,
-          beforeData: { status: order.status },
-          afterData: { status: newStatus },
-        },
-        tx
-      );
-    });
+        // If dine-in order is COMPLETED, table transitions to CLEANING
+        if (
+          order.orderType === OrderType.DINE_IN &&
+          order.tableId &&
+          newStatus === OrderStatus.COMPLETED
+        ) {
+          await tx.restaurantTable.updateMany({
+            where: { id: order.tableId },
+            data: { status: TableStatus.CLEANING },
+          });
+        }
+
+        await tx.orderAuditLog.create({
+          data: {
+            orderId: order.id,
+            fromStatus: order.status,
+            toStatus: newStatus,
+            performedBy: user.name,
+            userId: user.id,
+            notes: `Order status changed from ${order.status} to ${newStatus}.`,
+          },
+        });
+
+        await createAuditLog(
+          {
+            actorUserId: user.id,
+            branchId: order.branchId,
+            action: AUDIT_ACTIONS.ORDER_STATUS_CHANGE,
+            entityType: AUDIT_ENTITY_TYPES.ORDER,
+            entityId: order.id,
+            description: `Changed order ${order.orderNumber} status from ${order.status} to ${newStatus}`,
+            beforeData: { status: order.status },
+            afterData: { status: newStatus },
+          },
+          tx
+        );
+      },
+      { maxWait: 10000, timeout: 25000 }
+    );
 
     await revalidateOrderRoutes(id);
 
