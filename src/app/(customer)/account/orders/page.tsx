@@ -9,6 +9,7 @@ import {
   Package,
 } from 'lucide-react';
 import { ReorderButton } from '@/components/customer/reorder-button';
+import { CancelPendingOrderButton } from '@/components/customer/cancel-pending-order-button';
 import type { Metadata } from 'next';
 
 export const dynamic = 'force-dynamic';
@@ -68,6 +69,11 @@ export default async function CustomerOrdersPage() {
           {orders.map((order) => {
             const isCompleted = order.status === 'COMPLETED';
             const isCancelled = order.status === 'CANCELLED';
+            const isUnpaidPending =
+              order.status === 'PENDING' &&
+              order.paymentStatus !== 'SUCCESS' &&
+              order.paymentMethod !== 'CASH';
+            const isPaid = order.paymentStatus === 'SUCCESS';
 
             return (
               <div
@@ -77,7 +83,7 @@ export default async function CustomerOrdersPage() {
                 {/* Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-border/50">
                   <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-black text-sm text-foreground">
                         #{order.orderNumber}
                       </span>
@@ -87,10 +93,12 @@ export default async function CustomerOrdersPage() {
                             ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                             : isCancelled
                             ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                            : isUnpaidPending
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
                             : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 animate-pulse'
                         }`}
                       >
-                        {order.status}
+                        {isUnpaidPending ? 'PAYMENT PENDING (UNPAID)' : order.status}
                       </span>
                       <span className="text-[10px] font-semibold uppercase bg-muted/60 text-muted-foreground px-2 py-0.5 rounded-md">
                         {order.orderType}
@@ -107,35 +115,44 @@ export default async function CustomerOrdersPage() {
                         minute: '2-digit',
                       })}
                     </p>
+                    {isUnpaidPending && (
+                      <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400 pt-0.5">
+                        Online payment wasn&apos;t completed — not sent to kitchen. Complete payment or cancel.
+                      </p>
+                    )}
                   </div>
 
-                  <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
-                    <ReorderButton
-                      orderNumber={order.orderNumber}
-                      items={order.items.map((i) => ({
-                        id: i.menuItemId || i.id,
-                        name: i.name,
-                        price: i.price,
-                        quantity: i.quantity,
-                        imageUrl: i.imageUrl,
-                        description: i.description,
-                      }))}
-                      branch={{
-                        id: order.branchId || '',
-                        name: order.branchName,
-                        slug: order.branchSlug,
-                        phone: order.branchPhone,
-                        address: order.branchAddress,
-                      }}
-                      orderType={order.orderType}
-                      variant="primary"
-                    />
+                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+                    {isUnpaidPending ? (
+                      <CancelPendingOrderButton orderNumber={order.orderNumber} />
+                    ) : (
+                      <ReorderButton
+                        orderNumber={order.orderNumber}
+                        items={order.items.map((i) => ({
+                          id: i.menuItemId || i.id,
+                          name: i.name,
+                          price: i.price,
+                          quantity: i.quantity,
+                          imageUrl: i.imageUrl,
+                          description: i.description,
+                        }))}
+                        branch={{
+                          id: order.branchId || '',
+                          name: order.branchName,
+                          slug: order.branchSlug,
+                          phone: order.branchPhone,
+                          address: order.branchAddress,
+                        }}
+                        orderType={order.orderType}
+                        variant="primary"
+                      />
+                    )}
 
                     <Link
                       href={`/track/${order.orderNumber}`}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border/80 hover:border-primary/50 bg-card hover:bg-muted font-bold text-xs text-foreground transition-colors"
                     >
-                      <span>Track</span>
+                      <span>{isUnpaidPending ? 'Pay / Track' : 'Track'}</span>
                       <ChevronRight className="size-3.5" />
                     </Link>
                   </div>
@@ -165,10 +182,17 @@ export default async function CustomerOrdersPage() {
                     <span className="font-semibold text-foreground uppercase">
                       {order.paymentMethod}
                     </span>
+                    {!isPaid && (
+                      <span className="ml-1.5 text-[10px] font-semibold uppercase text-muted-foreground">
+                        ({order.paymentStatus})
+                      </span>
+                    )}
                   </div>
 
                   <div className="text-right">
-                    <span className="text-muted-foreground mr-1.5">Total Paid:</span>
+                    <span className="text-muted-foreground mr-1.5">
+                      {isPaid ? 'Total Paid:' : isCancelled ? 'Order Total:' : 'Total Payable:'}
+                    </span>
                     <span className="font-black text-sm text-foreground">
                       {formatCurrency(order.totalAmount)}
                     </span>

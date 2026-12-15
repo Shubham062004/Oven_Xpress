@@ -18,6 +18,8 @@ import {
   PackageCheck,
   QrCode,
   Clock,
+  AlertTriangle,
+  ExternalLink,
 } from 'lucide-react';
 import { useCart } from '@/context/cart-context';
 import { formatCurrency } from '@/lib/utils/currency';
@@ -28,7 +30,24 @@ import {
   roundUpToNext15MinSlotIST,
 } from '@/lib/customer/branch-utils';
 import type { BranchLiveEtaInfo, CheckoutSlotItem } from '@/lib/customer/capacity-utils';
-import { createCustomerOrderAction } from '@/lib/customer/order-actions';
+import {
+  abandonPendingOrderAction,
+  checkDuplicateCustomerOrderAction,
+  createCustomerOrderAction,
+} from '@/lib/customer/order-actions';
+import {
+  formatMinutesAgoLabel,
+  type DuplicateOrderInfo,
+} from '@/lib/orders/duplicate-order-utils';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 import {
   initiateRazorpayOrderAction,
   verifyAndCompleteRazorpayPaymentAction,
@@ -181,6 +200,16 @@ export function CheckoutClient({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [lastInitResult, setLastInitResult] = useState<any>(null);
 
+  // Duplicate & unpaid pending order prevention state
+  const [duplicateAlertOrder, setDuplicateAlertOrder] = useState<DuplicateOrderInfo | null>(null);
+  const [duplicateAlertOpen, setDuplicateAlertOpen] = useState(false);
+  const [pendingUnpaidAttempt, setPendingUnpaidAttempt] = useState<{
+    orderId: string;
+    orderNumber: string;
+    trackingToken?: string;
+  } | null>(null);
+  const [isCancellingPending, setIsCancellingPending] = useState(false);
+
   // Mock modal state for testing/demo environments without live keys
   const [mockModalOpen, setMockModalOpen] = useState(false);
   const [mockOrderDetails, setMockOrderDetails] = useState<{
@@ -241,6 +270,7 @@ export function CheckoutClient({
             });
 
             if (verifyResult.success && verifyResult.trackingUrl) {
+              setPendingUnpaidAttempt(null);
               clearCart();
               toast.success('Payment verified & order confirmed!');
               router.push(verifyResult.trackingUrl);
@@ -308,44 +338,12 @@ export function CheckoutClient({
     }
   };
 
-  const handlePlaceOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage(null);
-
-    if (!branch?.id) {
-      setErrorMessage('Please select a branch before checking out.');
-      return;
-    }
-
-    if (!customerName.trim() || !customerPhone.trim()) {
-      setErrorMessage('Please provide your name and contact phone number.');
-      return;
-    }
-
+  const getCheckoutFormPayload = () => {
     let finalAddress = customAddress;
     if (selectedAddressIndex >= 0 && savedAddresses[selectedAddressIndex]) {
       const addr = savedAddresses[selectedAddressIndex];
       finalAddress = `${addr.street}, ${addr.city} ${addr.pincode || ''}`.trim();
     }
-
-    if (orderType === 'DELIVERY' && !finalAddress.trim()) {
-      setErrorMessage('Please enter a delivery address.');
-      return;
-    }
-
-    if (orderType === 'DELIVERY' && !meetsMinOrder) {
-      setErrorMessage(
-        `Add ${formatCurrency(minOrderShortfall)} more to meet the minimum order of ${formatCurrency(pricingConfig.minOrderValue)} for Delivery, or switch to Pickup.`
-      );
-      return;
-    }
-
-    if (paymentMethod === 'CASH' && !pricingConfig.allowPayAtCounter) {
-      setErrorMessage('Pay at counter / Cash is currently disabled. Please choose UPI or Card.');
-      return;
-    }
-
-    setIsSubmitting(true);
 
     const checkoutItemsPayload = items.map((i) => ({
       menuItemId: i.menuItemId || i.id,
@@ -354,6 +352,26 @@ export function CheckoutClient({
       addOnIds: i.addOns?.map((a) => a.id),
     }));
     const scheduledForIso = scheduleEnabled || !isBranchOpenNow ? scheduledSlot : undefined;
+
+    return {
+      finalAddress,
+      checkoutItemsPayload,
+      scheduledForIso,
+    };
+  };
+
+  const executeCheckoutSubmission = async (options?: {
+    allowDuplicate?: boolean;
+    replacePendingOrderId?: string;
+  }) => {
+    if (!branch?.id) return;
+
+    const { finalAddress, checkoutItemsPayload, scheduledForIso } = getCheckoutFormPayload();
+    const allowDuplicate = Boolean(options?.allowDuplicate);
+    const effectiveReplacePendingId =
+      options?.replacePendingOrderId ?? pendingUnpaidAttempt?.orderId;
+
+    setIsSubmitting(true);
 
     // ==========================================
     // 1. CASH ON DELIVERY FLOW
@@ -374,9 +392,12 @@ export function CheckoutClient({
           couponInstruction: appliedCoupon?.instruction,
           paymentMethod: 'CASH',
           scheduledFor: scheduledForIso,
+          allowDuplicate,
+          replacePendingOrderId: effectiveReplacePendingId,
         });
 
         if (result.success && result.orderNumber) {
+          setPendingUnpaidAttempt(null);
           clearCart();
           toast.success('Order placed successfully!');
           const targetUrl =
@@ -385,6 +406,10 @@ export function CheckoutClient({
               ? `/track/${result.orderNumber}?token=${result.trackingToken}`
               : `/track/${result.orderNumber}`);
           router.push(targetUrl);
+        } else if (result.code === 'DUPLICATE_ORDER' && result.duplicateOrder) {
+          setDuplicateAlertOrder(result.duplicateOrder);
+          setDuplicateAlertOpen(true);
+          setIsSubmitting(false);
         } else {
           setErrorMessage(result.error || 'Failed to place order. Please try again.');
           setIsSubmitting(false);
@@ -395,6 +420,22 @@ export function CheckoutClient({
         setIsSubmitting(false);
       }
       return;
+    }
+
+    // Before initiating a new Razorpay attempt, cancel any previous unpaid session attempt
+    if (effectiveReplacePendingId) {
+      const tokenForCleanup =
+        pendingUnpaidAttempt?.orderId === effectiveReplacePendingId
+          ? pendingUnpaidAttempt.trackingToken
+          : undefined;
+      await abandonPendingOrderAction(
+        effectiveReplacePendingId,
+        tokenForCleanup,
+        'Replaced by a new online payment checkout attempt'
+      );
+      if (pendingUnpaidAttempt?.orderId === effectiveReplacePendingId) {
+        setPendingUnpaidAttempt(null);
+      }
     }
 
     // ==========================================
@@ -426,6 +467,11 @@ export function CheckoutClient({
 
         setIsSubmitting(false);
         setLastInitResult(initResult);
+        setPendingUnpaidAttempt({
+          orderId: initResult.orderId,
+          orderNumber: initResult.orderNumber || '',
+          trackingToken: initResult.trackingToken,
+        });
 
         if (initResult.isMock) {
           setMockOrderDetails({
@@ -484,6 +530,12 @@ export function CheckoutClient({
         return;
       }
 
+      setPendingUnpaidAttempt({
+        orderId: initResult.orderId,
+        orderNumber: initResult.orderNumber || '',
+        trackingToken: initResult.trackingToken,
+      });
+
       // Check if running in mock sandbox environment
       if (initResult.isMock) {
         setIsSubmitting(false);
@@ -507,6 +559,85 @@ export function CheckoutClient({
     }
   };
 
+  const handlePlaceOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+
+    if (!branch?.id) {
+      setErrorMessage('Please select a branch before checking out.');
+      return;
+    }
+
+    if (!customerName.trim() || !customerPhone.trim()) {
+      setErrorMessage('Please provide your name and contact phone number.');
+      return;
+    }
+
+    const { finalAddress, checkoutItemsPayload } = getCheckoutFormPayload();
+
+    if (orderType === 'DELIVERY' && !finalAddress.trim()) {
+      setErrorMessage('Please enter a delivery address.');
+      return;
+    }
+
+    if (orderType === 'DELIVERY' && !meetsMinOrder) {
+      setErrorMessage(
+        `Add ${formatCurrency(minOrderShortfall)} more to meet the minimum order of ${formatCurrency(pricingConfig.minOrderValue)} for Delivery, or switch to Pickup.`
+      );
+      return;
+    }
+
+    if (paymentMethod === 'CASH' && !pricingConfig.allowPayAtCounter) {
+      setErrorMessage('Pay at counter / Cash is currently disabled. Please choose UPI or Card.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setSubmittingLabel('Checking for recent duplicate orders...');
+
+    try {
+      const dupCheck = await checkDuplicateCustomerOrderAction({
+        branchId: branch.id,
+        orderType,
+        customerPhone,
+        items: checkoutItemsPayload,
+      });
+
+      if (dupCheck.hasDuplicate && dupCheck.duplicateOrder) {
+        setIsSubmitting(false);
+        setDuplicateAlertOrder(dupCheck.duplicateOrder);
+        setDuplicateAlertOpen(true);
+        return;
+      }
+    } catch {
+      // Fall through to server-side transactional check inside createCustomerOrderAction
+    }
+
+    await executeCheckoutSubmission();
+  };
+
+  const handleCancelUnfinishedSessionPending = async () => {
+    if (!pendingUnpaidAttempt) return;
+    setIsCancellingPending(true);
+    try {
+      const res = await abandonPendingOrderAction(
+        pendingUnpaidAttempt.orderId,
+        pendingUnpaidAttempt.trackingToken,
+        'Cancelled unfinished online payment from checkout'
+      );
+      if (res.success) {
+        toast.success(`Pending order #${pendingUnpaidAttempt.orderNumber} was cancelled.`);
+        setPendingUnpaidAttempt(null);
+      } else {
+        toast.error(res.error || 'Could not cancel pending order.');
+      }
+    } catch {
+      toast.error('Failed to cancel pending order.');
+    } finally {
+      setIsCancellingPending(false);
+    }
+  };
+
   // Mock modal simulation actions
   const handleSimulateMockSuccess = async () => {
     if (!mockOrderDetails) return;
@@ -526,6 +657,7 @@ export function CheckoutClient({
       });
 
       if (verifyResult.success && verifyResult.trackingUrl) {
+        setPendingUnpaidAttempt(null);
         clearCart();
         toast.success('Test payment simulated & order confirmed!');
         router.push(verifyResult.trackingUrl);
@@ -580,6 +712,46 @@ export function CheckoutClient({
           >
             Sign in instead →
           </Link>
+        </div>
+      )}
+
+      {pendingUnpaidAttempt && !upiQrModalOpen && !mockModalOpen && (
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2 text-amber-900 dark:text-amber-200">
+            <AlertTriangle className="size-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <div>
+              <p className="font-bold">
+                Unfinished Payment Attempt (#{pendingUnpaidAttempt.orderNumber})
+              </p>
+              <p className="text-muted-foreground mt-0.5">
+                Your previous online payment was closed before completion so it hasn&apos;t gone to the kitchen yet.
+                Cancel it or place a new order below to avoid duplicate pending orders.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isCancellingPending}
+              onClick={handleCancelUnfinishedSessionPending}
+              className="h-8 text-xs font-semibold cursor-pointer"
+            >
+              {isCancellingPending ? 'Cancelling...' : `Cancel #${pendingUnpaidAttempt.orderNumber}`}
+            </Button>
+            <Link
+              href={
+                pendingUnpaidAttempt.trackingToken
+                  ? `/track/${pendingUnpaidAttempt.orderNumber}?token=${pendingUnpaidAttempt.trackingToken}`
+                  : `/track/${pendingUnpaidAttempt.orderNumber}`
+              }
+              className="h-8 px-3 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold inline-flex items-center gap-1"
+            >
+              <span>Complete Payment</span>
+              <ExternalLink className="size-3" />
+            </Link>
+          </div>
         </div>
       )}
 
@@ -1176,6 +1348,7 @@ export function CheckoutClient({
           onOpenChange={setUpiQrModalOpen}
           details={upiQrDetails}
           onPaymentSuccess={(trackingUrl) => {
+            setPendingUnpaidAttempt(null);
             clearCart();
             setUpiQrModalOpen(false);
             router.push(trackingUrl);
@@ -1186,6 +1359,142 @@ export function CheckoutClient({
             }
           }}
         />
+      )}
+
+      {/* Duplicate / Unpaid Pending Order Confirmation Dialog */}
+      {duplicateAlertOrder && (
+        <Dialog open={duplicateAlertOpen} onOpenChange={setDuplicateAlertOpen}>
+          <DialogContent className="sm:max-w-md bg-card border-border/80 shadow-2xl">
+            <DialogHeader className="space-y-2">
+              <div className="flex items-center gap-2.5 text-amber-600 dark:text-amber-400">
+                <AlertTriangle className="size-5 shrink-0" />
+                <DialogTitle className="text-base font-black text-foreground">
+                  {duplicateAlertOrder.isUnpaidPending
+                    ? 'Unpaid Pending Order Already Exists'
+                    : 'You Ordered This Exact Order Again'}
+                </DialogTitle>
+              </div>
+              <DialogDescription className="text-xs leading-relaxed text-muted-foreground">
+                {duplicateAlertOrder.isUnpaidPending ? (
+                  <>
+                    You started order{' '}
+                    <span className="font-bold text-foreground">
+                      #{duplicateAlertOrder.orderNumber}
+                    </span>{' '}
+                    ({duplicateAlertOrder.itemCount} item{duplicateAlertOrder.itemCount === 1 ? '' : 's'},{' '}
+                    <span className="font-bold text-foreground">
+                      {formatCurrency(duplicateAlertOrder.totalAmount)}
+                    </span>
+                    ){' '}
+                    <span className="font-semibold text-foreground">
+                      {formatMinutesAgoLabel(duplicateAlertOrder.minutesAgo)}
+                    </span>
+                    , and online payment is still{' '}
+                    <span className="font-bold text-amber-600 dark:text-amber-400">PENDING</span>. To
+                    prevent a duplicate order, you can replace that pending attempt or complete payment on
+                    the existing order.
+                  </>
+                ) : (
+                  <>
+                    You already placed an identical order{' '}
+                    <span className="font-bold text-foreground">
+                      #{duplicateAlertOrder.orderNumber}
+                    </span>{' '}
+                    for{' '}
+                    <span className="font-bold text-foreground">
+                      {formatCurrency(duplicateAlertOrder.totalAmount)}
+                    </span>{' '}
+                    <span className="font-semibold text-foreground">
+                      {formatMinutesAgoLabel(duplicateAlertOrder.minutesAgo)}
+                    </span>{' '}
+                    (Status:{' '}
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                      {duplicateAlertOrder.status}
+                    </span>
+                    ). Please confirm whether this was accidental or intentional.
+                  </>
+                )}
+              </DialogDescription>
+            </DialogHeader>
+
+            <DialogFooter className="flex-col gap-2 sm:flex-col pt-2">
+              {duplicateAlertOrder.isUnpaidPending ? (
+                <>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      const replaceId = duplicateAlertOrder.orderId;
+                      setDuplicateAlertOpen(false);
+                      void executeCheckoutSubmission({ replacePendingOrderId: replaceId });
+                    }}
+                    className="w-full font-bold text-xs cursor-pointer"
+                  >
+                    Cancel Pending #{duplicateAlertOrder.orderNumber} &amp; Place New Order
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      const targetUrl =
+                        pendingUnpaidAttempt?.orderId === duplicateAlertOrder.orderId &&
+                        pendingUnpaidAttempt.trackingToken
+                          ? `/track/${duplicateAlertOrder.orderNumber}?token=${pendingUnpaidAttempt.trackingToken}`
+                          : duplicateAlertOrder.trackingUrl;
+                      setDuplicateAlertOpen(false);
+                      router.push(targetUrl);
+                    }}
+                    className="w-full font-semibold text-xs gap-1.5 cursor-pointer"
+                  >
+                    <span>Complete Payment on #{duplicateAlertOrder.orderNumber}</span>
+                    <ExternalLink className="size-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setDuplicateAlertOpen(false)}
+                    className="w-full text-xs text-muted-foreground cursor-pointer"
+                  >
+                    Go Back
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      const targetUrl = duplicateAlertOrder.trackingUrl;
+                      setDuplicateAlertOpen(false);
+                      router.push(targetUrl);
+                    }}
+                    className="w-full font-bold text-xs gap-1.5 cursor-pointer"
+                  >
+                    <span>View Existing Order #{duplicateAlertOrder.orderNumber}</span>
+                    <ExternalLink className="size-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setDuplicateAlertOpen(false);
+                      void executeCheckoutSubmission({ allowDuplicate: true });
+                    }}
+                    className="w-full font-semibold text-xs cursor-pointer"
+                  >
+                    Yes, Place a Second Identical Order
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setDuplicateAlertOpen(false)}
+                    className="w-full text-xs text-muted-foreground cursor-pointer"
+                  >
+                    Cancel (Don&apos;t Order Again)
+                  </Button>
+                </>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
 
       {/* Razorpay Mock Sandbox Modal (active when real keys are not in .env) */}

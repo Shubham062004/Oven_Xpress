@@ -19,6 +19,7 @@ import { logoutAction } from '@/lib/auth/actions';
 import { SavedAddressesCard } from '@/components/customer/saved-addresses-card';
 import { ReorderButton } from '@/components/customer/reorder-button';
 import type { SavedCustomerAddress } from '@/lib/customer/customer-profile-actions';
+import { expireStalePendingOnlineOrders } from '@/lib/orders/pending-expiry';
 import type { Metadata } from 'next';
 
 export const dynamic = 'force-dynamic';
@@ -56,6 +57,11 @@ export default async function CustomerAccountPage() {
   const savedAddresses: SavedCustomerAddress[] = Array.isArray(rawAddresses)
     ? (rawAddresses as SavedCustomerAddress[])
     : [];
+
+  await expireStalePendingOnlineOrders({
+    userId: user.id,
+    customerId: dbUser?.customer?.id,
+  });
 
   // Strictly query ONLY the authenticated user's orders with full item details for reordering
   const recentOrders = await prisma.order.findMany({
@@ -241,8 +247,16 @@ export default async function CustomerAccountPage() {
                         <span className="font-black text-foreground block">
                           {formatCurrency(Number(order.totalAmount))}
                         </span>
-                        <span className="text-[10px] font-bold text-emerald-600 uppercase">
-                          {order.status}
+                        <span
+                          className={`text-[10px] font-bold uppercase ${
+                            order.status === 'PENDING'
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : order.status === 'CANCELLED'
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-emerald-600 dark:text-emerald-400'
+                          }`}
+                        >
+                          {order.status === 'PENDING' ? 'AWAITING PAYMENT' : order.status}
                         </span>
                       </div>
 

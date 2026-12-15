@@ -4,7 +4,8 @@ import { randomInt } from 'node:crypto';
 import { prisma } from '@/lib/db/prisma';
 import { getCurrentUser } from '@/lib/auth/guards';
 import { revalidatePath } from 'next/cache';
-import type { OrderType, PaymentMethod } from '@prisma/client';
+import type { OrderType, PaymentMethod, Prisma } from '@prisma/client';
+import { OrderStatus, PaymentStatus } from '@prisma/client';
 import { publishOrderCreated, publishOrderStatusChanged, publishPaymentUpdated } from '@/lib/realtime/event-bus';
 import { generateTrackingToken, authorizeOrderAccess } from '@/lib/customer/tracking-token';
 import { recordCouponUsage } from '@/lib/coupons/coupon-service';
@@ -14,11 +15,29 @@ import { canCustomerCancelOrderStatus } from '@/lib/orders/transitions';
 import { generateOrderNumber, formatOrderNumberDateKeyIST } from '@/lib/orders/order-number';
 import { assertBranchCapacityAvailable } from '@/lib/customer/capacity-service';
 import { invalidateDashboardCaches } from '@/lib/cache/cache-service';
+import {
+  buildOrderFingerprint,
+  DUPLICATE_ORDER_WINDOW_MINUTES,
+  extractStoredAddOnIds,
+  formatMinutesAgoLabel,
+  type DuplicateOrderInfo,
+} from '@/lib/orders/duplicate-order-utils';
+import { expireStalePendingOnlineOrders } from '@/lib/orders/pending-expiry';
 
 class BranchCapacityExceededError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'BranchCapacityExceededError';
+  }
+}
+
+class DuplicateOrderDetectedError extends Error {
+  duplicateOrder: DuplicateOrderInfo;
+
+  constructor(duplicateOrder: DuplicateOrderInfo, message: string) {
+    super(message);
+    this.name = 'DuplicateOrderDetectedError';
+    this.duplicateOrder = duplicateOrder;
   }
 }
 
@@ -42,15 +61,356 @@ export interface CheckoutPayload {
   couponInstruction?: string;
   paymentMethod: 'CASH' | 'UPI' | 'ONLINE' | 'CARD';
   scheduledFor?: string;
+  allowDuplicate?: boolean;
+  replacePendingOrderId?: string;
 }
 
 export interface CheckoutResult {
   success: boolean;
   error?: string;
+  code?: 'DUPLICATE_ORDER';
+  duplicateOrder?: DuplicateOrderInfo;
   orderNumber?: string;
   orderId?: string;
   trackingToken?: string;
   trackingUrl?: string;
+}
+
+type DbReader = Prisma.TransactionClient | typeof prisma;
+
+function normalizePhoneDigits(phone?: string | null): string {
+  return (phone || '').replace(/\D/g, '');
+}
+
+async function resolveCustomerLookupForActor(params: {
+  currentUserId?: string;
+  customerPhone?: string;
+}) {
+  if (params.currentUserId) {
+    const linkedCustomer = await prisma.customer.findUnique({
+      where: { userId: params.currentUserId },
+      select: { id: true },
+    });
+    return linkedCustomer?.id ?? null;
+  }
+  const cleanPhone = params.customerPhone?.trim();
+  if (cleanPhone) {
+    const guestCustomer = await prisma.customer.findUnique({
+      where: { phone: cleanPhone },
+      select: { id: true, userId: true },
+    });
+    if (guestCustomer && !guestCustomer.userId) {
+      return guestCustomer.id;
+    }
+  }
+  return null;
+}
+
+async function findRecentMatchingCustomerOrder(
+  db: DbReader,
+  params: {
+    branchId: string;
+    orderType: string;
+    items: CheckoutOrderItem[];
+    currentUserId?: string;
+    customerId?: string | null;
+    customerPhone?: string;
+    excludeOrderId?: string;
+  }
+): Promise<DuplicateOrderInfo | null> {
+  const {
+    branchId,
+    orderType,
+    items,
+    currentUserId,
+    customerId,
+    customerPhone,
+    excludeOrderId,
+  } = params;
+
+  if (!items || items.length === 0 || !branchId) return null;
+
+  const cleanPhone = customerPhone?.trim() || '';
+  const phoneDigits = normalizePhoneDigits(cleanPhone);
+
+  const actorConditions: Prisma.OrderWhereInput[] = [];
+  if (currentUserId) {
+    actorConditions.push({ createdBy: currentUserId });
+  }
+  if (customerId) {
+    actorConditions.push({ customerId });
+  }
+  if (cleanPhone && phoneDigits.length >= 8) {
+    if (currentUserId) {
+      actorConditions.push({ customerPhone: cleanPhone });
+    } else {
+      actorConditions.push({
+        customerPhone: cleanPhone,
+        createdBy: 'CUSTOMER_SELF_SERVICE',
+      });
+    }
+  }
+
+  if (actorConditions.length === 0) {
+    return null;
+  }
+
+  const cutoff = new Date(Date.now() - DUPLICATE_ORDER_WINDOW_MINUTES * 60 * 1000);
+  const targetFingerprint = buildOrderFingerprint({ branchId, orderType, items });
+
+  const recentCandidates = await db.order.findMany({
+    where: {
+      branchId,
+      orderType: orderType as OrderType,
+      createdAt: { gte: cutoff },
+      status: {
+        in: [
+          OrderStatus.PENDING,
+          OrderStatus.CONFIRMED,
+          OrderStatus.PREPARING,
+          OrderStatus.READY,
+        ],
+      },
+      ...(excludeOrderId ? { id: { not: excludeOrderId } } : {}),
+      OR: actorConditions,
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 10,
+    select: {
+      id: true,
+      orderNumber: true,
+      branchId: true,
+      orderType: true,
+      status: true,
+      totalAmount: true,
+      createdAt: true,
+      items: {
+        select: {
+          menuItemId: true,
+          quantity: true,
+          variantName: true,
+          addOns: true,
+        },
+      },
+      payments: {
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+        select: {
+          method: true,
+          status: true,
+        },
+      },
+    },
+  });
+
+  const nowMs = Date.now();
+  const orderedCandidates = [...recentCandidates].sort((a, b) => {
+    const aIsPending = a.status === OrderStatus.PENDING ? 1 : 0;
+    const bIsPending = b.status === OrderStatus.PENDING ? 1 : 0;
+    if (aIsPending !== bIsPending) return aIsPending - bIsPending;
+    return b.createdAt.getTime() - a.createdAt.getTime();
+  });
+
+  for (const candidate of orderedCandidates) {
+    const candidateFingerprint = buildOrderFingerprint({
+      branchId: candidate.branchId,
+      orderType: candidate.orderType,
+      items: candidate.items.map((i) => ({
+        menuItemId: i.menuItemId,
+        quantity: i.quantity,
+        variantName: i.variantName,
+        addOnIds: extractStoredAddOnIds(i.addOns),
+      })),
+    });
+
+    if (candidateFingerprint !== targetFingerprint) {
+      continue;
+    }
+
+    const paymentMethod = candidate.payments[0]?.method || 'CASH';
+    const paymentStatus = candidate.payments[0]?.status || 'PENDING';
+    const isUnpaidPending =
+      candidate.status === OrderStatus.PENDING && paymentStatus !== PaymentStatus.SUCCESS;
+    const minutesAgo = Math.max(
+      0,
+      Math.floor((nowMs - candidate.createdAt.getTime()) / 60000)
+    );
+
+    return {
+      orderId: candidate.id,
+      orderNumber: candidate.orderNumber,
+      status: candidate.status,
+      paymentStatus,
+      paymentMethod,
+      orderType: candidate.orderType,
+      totalAmount: Number(candidate.totalAmount),
+      createdAt: candidate.createdAt.toISOString(),
+      minutesAgo,
+      trackingUrl: `/track/${candidate.orderNumber}`,
+      isUnpaidPending,
+      itemCount: candidate.items.reduce((sum, i) => sum + i.quantity, 0),
+    };
+  }
+
+  return null;
+}
+
+export async function checkDuplicateCustomerOrderAction(params: {
+  branchId: string;
+  orderType: 'DELIVERY' | 'TAKEAWAY' | 'DINE_IN';
+  customerPhone?: string;
+  items: CheckoutOrderItem[];
+  excludeOrderId?: string;
+}): Promise<{ hasDuplicate: boolean; duplicateOrder?: DuplicateOrderInfo }> {
+  try {
+    const currentUser = await getCurrentUser();
+    const customerId = await resolveCustomerLookupForActor({
+      currentUserId: currentUser?.id,
+      customerPhone: params.customerPhone,
+    });
+
+    await expireStalePendingOnlineOrders({
+      userId: currentUser?.id,
+      customerId: customerId || undefined,
+    });
+
+    const match = await findRecentMatchingCustomerOrder(prisma, {
+      branchId: params.branchId,
+      orderType: params.orderType,
+      items: params.items,
+      currentUserId: currentUser?.id,
+      customerId,
+      customerPhone: params.customerPhone,
+      excludeOrderId: params.excludeOrderId,
+    });
+
+    if (!match) {
+      return { hasDuplicate: false };
+    }
+
+    return { hasDuplicate: true, duplicateOrder: match };
+  } catch (err) {
+    console.error('checkDuplicateCustomerOrderAction error:', err);
+    return { hasDuplicate: false };
+  }
+}
+
+export async function abandonPendingOrderAction(
+  orderId: string,
+  trackingToken?: string,
+  reason?: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (!orderId) return { success: false, error: 'Missing order ID.' };
+
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        branchId: true,
+        orderType: true,
+        customerId: true,
+        trackingTokenHash: true,
+        createdBy: true,
+        payments: {
+          select: { status: true },
+        },
+      },
+    });
+
+    if (!order) {
+      return { success: false, error: 'Pending order not found.' };
+    }
+
+    const currentUser = await getCurrentUser();
+    const auth = await authorizeOrderAccess(order, currentUser, trackingToken);
+    if (!auth.authorized) {
+      return { success: false, error: 'Not authorized to cancel this pending order.' };
+    }
+
+    if (order.status !== OrderStatus.PENDING) {
+      return { success: false, error: `Order #${order.orderNumber} is already ${order.status}.` };
+    }
+
+    if (order.payments.some((p) => p.status === PaymentStatus.SUCCESS)) {
+      return {
+        success: false,
+        error: `Order #${order.orderNumber} already has a verified payment.`,
+      };
+    }
+
+    const now = new Date();
+    const cancellationReason =
+      reason || 'Abandoned unpaid online checkout before completing payment';
+
+    await prisma.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: order.id },
+        data: {
+          status: OrderStatus.CANCELLED,
+          cancelledAt: now,
+          cancellationReason,
+        },
+      });
+
+      await tx.payment.updateMany({
+        where: {
+          orderId: order.id,
+          status: { in: [PaymentStatus.PENDING, PaymentStatus.FAILED] },
+        },
+        data: {
+          status: PaymentStatus.CANCELLED,
+          notes: cancellationReason,
+        },
+      });
+
+      await tx.orderAuditLog.create({
+        data: {
+          orderId: order.id,
+          fromStatus: OrderStatus.PENDING,
+          toStatus: OrderStatus.CANCELLED,
+          performedBy: currentUser?.name || 'CUSTOMER',
+          userId: currentUser?.id || null,
+          notes: cancellationReason,
+        },
+      });
+    });
+
+    try {
+      publishOrderStatusChanged({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        branchId: order.branchId,
+        fromStatus: 'PENDING',
+        toStatus: 'CANCELLED',
+        orderType: order.orderType,
+        updatedAt: now.toISOString(),
+      });
+    } catch {
+      // Non-critical realtime error
+    }
+
+    try {
+      await invalidateDashboardCaches();
+      revalidatePath('/orders');
+      revalidatePath('/owner');
+      revalidatePath('/manager');
+      revalidatePath('/staff');
+      revalidatePath('/kitchen');
+      revalidatePath('/account');
+      revalidatePath('/account/orders');
+      revalidatePath(`/track/${order.orderNumber}`);
+    } catch {
+      // Non-critical revalidation error
+    }
+
+    return { success: true };
+  } catch (err) {
+    console.error('abandonPendingOrderAction error:', err);
+    return { success: false, error: 'Could not cancel pending order.' };
+  }
 }
 
 export async function createCustomerOrderAction(
@@ -69,6 +429,8 @@ export async function createCustomerOrderAction(
       couponCode,
       couponInstruction,
       paymentMethod,
+      allowDuplicate = false,
+      replacePendingOrderId,
     } = payload;
 
     if (!items || items.length === 0) {
@@ -187,12 +549,97 @@ export async function createCustomerOrderAction(
     }
 
     // 6. Generate paymentNumber & tracking token; generate sequential OX orderNumber atomically inside tx
+    await expireStalePendingOnlineOrders({
+      userId: currentUser?.id,
+      customerId: customerId || undefined,
+    });
+
     const datePrefix = formatOrderNumberDateKeyIST();
     const paymentNumber = `PAY-${datePrefix}-${randomInt(1000, 9999)}`;
     const { token: trackingToken, tokenHash: trackingTokenHash } = generateTrackingToken();
+    const actorLockKey = currentUser?.id || customerId || normalizePhoneDigits(customerPhone) || 'guest';
 
-    // 7. Atomic transaction to verify rush/slot capacity, generate sequential OX orderNumber, create order & payment
+    // 7. Atomic transaction to serialize actor+branch, replace any abandoned pending order,
+    //    guard against accidental duplicates, verify rush/slot capacity, and create order + payment
     const createdOrder = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('dup-ord:' || ${actorLockKey} || ':' || ${branchId}))`;
+
+      if (replacePendingOrderId) {
+        const pendingToCancel = await tx.order.findUnique({
+          where: { id: replacePendingOrderId },
+          select: {
+            id: true,
+            orderNumber: true,
+            status: true,
+            createdBy: true,
+            customerId: true,
+            customerPhone: true,
+            payments: { select: { status: true } },
+          },
+        });
+
+        const canCancelPending =
+          pendingToCancel &&
+          pendingToCancel.status === OrderStatus.PENDING &&
+          pendingToCancel.payments.every((p) => p.status !== PaymentStatus.SUCCESS) &&
+          ((currentUser?.id &&
+            (pendingToCancel.createdBy === currentUser.id ||
+              (customerId && pendingToCancel.customerId === customerId))) ||
+            (pendingToCancel.createdBy === 'CUSTOMER_SELF_SERVICE' &&
+              pendingToCancel.customerPhone === customerPhone.trim()));
+
+        if (canCancelPending && pendingToCancel) {
+          const now = new Date();
+          await tx.order.update({
+            where: { id: pendingToCancel.id },
+            data: {
+              status: OrderStatus.CANCELLED,
+              cancelledAt: now,
+              cancellationReason: 'Replaced by new customer order before online payment completion',
+            },
+          });
+          await tx.payment.updateMany({
+            where: {
+              orderId: pendingToCancel.id,
+              status: { in: [PaymentStatus.PENDING, PaymentStatus.FAILED] },
+            },
+            data: {
+              status: PaymentStatus.CANCELLED,
+              notes: 'Replaced by new customer order attempt',
+            },
+          });
+          await tx.orderAuditLog.create({
+            data: {
+              orderId: pendingToCancel.id,
+              fromStatus: OrderStatus.PENDING,
+              toStatus: OrderStatus.CANCELLED,
+              performedBy: currentUser?.name || 'CUSTOMER',
+              userId: currentUser?.id || null,
+              notes: 'Customer replaced unfinished online order with a new checkout submission.',
+            },
+          });
+        }
+      }
+
+      if (!allowDuplicate) {
+        const duplicateOrder = await findRecentMatchingCustomerOrder(tx, {
+          branchId,
+          orderType,
+          items,
+          currentUserId: currentUser?.id,
+          customerId,
+          customerPhone,
+          excludeOrderId: replacePendingOrderId,
+        });
+
+        if (duplicateOrder) {
+          throw new DuplicateOrderDetectedError(
+            duplicateOrder,
+            `You already placed an identical order (#${duplicateOrder.orderNumber}) ${formatMinutesAgoLabel(duplicateOrder.minutesAgo)}.`
+          );
+        }
+      }
+
       // Serialize capacity check per branch + target bucket across concurrent checkout requests
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('branch-cap:' || ${branchId}))`;
       const capacityCheck = await assertBranchCapacityAvailable(
@@ -340,6 +787,14 @@ export async function createCustomerOrderAction(
       trackingUrl: `/track/${createdOrder.orderNumber}?token=${trackingToken}`,
     };
   } catch (error) {
+    if (error instanceof DuplicateOrderDetectedError) {
+      return {
+        success: false,
+        code: 'DUPLICATE_ORDER',
+        duplicateOrder: error.duplicateOrder,
+        error: error.message,
+      };
+    }
     if (error instanceof BranchCapacityExceededError) {
       return {
         success: false,
@@ -361,6 +816,11 @@ export async function getCustomerOrdersAction() {
   // Strictly query customer record belonging to this authenticated user account
   const customer = await prisma.customer.findUnique({
     where: { userId: user.id },
+  });
+
+  await expireStalePendingOnlineOrders({
+    userId: user.id,
+    customerId: customer?.id,
   });
 
   // Query only orders that were created by this user ID,
@@ -636,6 +1096,17 @@ export async function cancelCustomerOrderAction(
           status: 'CANCELLED',
           cancelledAt: new Date(),
           cancellationReason: 'Cancelled by customer before preparation started',
+        },
+      });
+
+      await tx.payment.updateMany({
+        where: {
+          orderId: order.id,
+          status: { in: [PaymentStatus.PENDING, PaymentStatus.FAILED] },
+        },
+        data: {
+          status: PaymentStatus.CANCELLED,
+          notes: 'Order cancelled by customer before preparation started',
         },
       });
 

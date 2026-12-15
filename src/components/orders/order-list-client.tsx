@@ -192,7 +192,12 @@ export function OrderListClient({
         const searchVal = overrides?.search !== undefined ? overrides.search : search;
         const limitVal = overrides?.limit !== undefined ? overrides.limit : pageSize;
 
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Kolkata',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(new Date());
 
         const [ordersRes, statsRes] = await Promise.all([
           getOrders({
@@ -503,7 +508,7 @@ export function OrderListClient({
               </span>
               <AlertCircle className="size-4 text-blue-600" />
             </div>
-            <p className="text-[11px] text-muted-foreground mt-1">Pending & confirmed</p>
+            <p className="text-[11px] text-muted-foreground mt-1">Confirmed awaiting prep</p>
           </CardContent>
         </Card>
 
@@ -550,7 +555,7 @@ export function OrderListClient({
           <CardContent className="px-4 pb-4">
             <div className="flex items-center justify-between">
               <span className="text-2xl font-bold tracking-tight text-foreground">
-                ${stats.todayRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                ₹{stats.todayRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
               <DollarSign className="size-4 text-muted-foreground" aria-label="Revenue" />
             </div>
@@ -969,7 +974,7 @@ export function OrderListClient({
                               <DropdownMenuSeparator />
                               {[
                                 { label: 'All Statuses', value: 'ALL' },
-                                { label: 'Pending', value: OrderStatus.PENDING },
+                                { label: 'Unpaid / Pending Payment', value: OrderStatus.PENDING },
                                 { label: 'Confirmed', value: OrderStatus.CONFIRMED },
                                 { label: 'Preparing', value: OrderStatus.PREPARING },
                                 { label: 'Ready', value: OrderStatus.READY },

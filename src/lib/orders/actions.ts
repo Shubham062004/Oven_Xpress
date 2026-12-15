@@ -44,6 +44,9 @@ import { createAuditLog } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
 import { getSetting, getCustomerPricingConfig } from '@/lib/settings/settings-service';
 import { generateOrderNumber } from '@/lib/orders/order-number';
+import { formatDateIST, getISTDayBoundsUTC } from '@/lib/reports/ist-date-utils';
+import { PLACED_ORDER_STATUSES } from '@/lib/reports/constants';
+import { expireStalePendingOnlineOrders } from '@/lib/orders/pending-expiry';
 
 function isRedirectError(error: unknown): boolean {
   return (
@@ -109,26 +112,38 @@ export async function getOrders(
       branchFilter = branchId;
     }
 
-    // Date range filter
+    await expireStalePendingOnlineOrders(branchFilter ? { branchId: branchFilter } : undefined);
+
+    // Date range filter (IST calendar bounds for YYYY-MM-DD inputs)
     let dateFilter: Prisma.DateTimeFilter | undefined;
     if (startDate || endDate) {
       dateFilter = {};
       if (startDate) {
-        const start = new Date(startDate);
-        start.setHours(0, 0, 0, 0);
-        dateFilter.gte = start;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+          dateFilter.gte = getISTDayBoundsUTC(startDate).startDateTime;
+        } else {
+          const start = new Date(startDate);
+          start.setHours(0, 0, 0, 0);
+          dateFilter.gte = start;
+        }
       }
       if (endDate) {
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
-        dateFilter.lte = end;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+          dateFilter.lte = getISTDayBoundsUTC(endDate).endDateTime;
+        } else {
+          const end = new Date(endDate);
+          end.setHours(23, 59, 59, 999);
+          dateFilter.lte = end;
+        }
       }
     }
 
     const where: Prisma.OrderWhereInput = {
       ...(branchFilter && { branchId: branchFilter }),
       ...(orderType && orderType !== 'ALL' && { orderType: orderType as OrderType }),
-      ...(status && status !== 'ALL' && { status: status as OrderStatus }),
+      ...(status && status !== 'ALL'
+        ? { status: status as OrderStatus }
+        : { status: { not: OrderStatus.PENDING } }),
       ...(dateFilter && { createdAt: dateFilter }),
       ...(search && {
         OR: [
@@ -224,24 +239,25 @@ export async function getOrderStats(
       branchWhere = branchId;
     }
 
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    await expireStalePendingOnlineOrders(branchWhere ? { branchId: branchWhere } : undefined);
 
-    const endOfToday = new Date();
-    endOfToday.setHours(23, 59, 59, 999);
+    const todayIST = formatDateIST(new Date());
+    const { startDateTime: startOfToday, endDateTime: endOfToday } = getISTDayBoundsUTC(todayIST);
+    const placedStatuses = [...PLACED_ORDER_STATUSES] as OrderStatus[];
 
     const [todayCount, activeCount, preparingCount, completedTodayOrders] =
       await Promise.all([
         prisma.order.count({
           where: {
             ...(branchWhere && { branchId: branchWhere }),
+            status: { in: placedStatuses },
             createdAt: { gte: startOfToday, lte: endOfToday },
           },
         }),
         prisma.order.count({
           where: {
             ...(branchWhere && { branchId: branchWhere }),
-            status: { in: [OrderStatus.PENDING, OrderStatus.CONFIRMED] },
+            status: OrderStatus.CONFIRMED,
           },
         }),
         prisma.order.count({

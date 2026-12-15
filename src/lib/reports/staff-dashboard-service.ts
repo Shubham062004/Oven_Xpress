@@ -3,6 +3,8 @@ import { prisma } from '@/lib/db/prisma';
 import { OrderStatus } from '@prisma/client';
 import { getOrSetCache, CACHE_KEYS, isDistributedCacheEnabled } from '@/lib/cache/cache-service';
 import { formatDateIST, formatTimeIST, getISTDayBoundsUTC } from './ist-date-utils';
+import { PLACED_ORDER_STATUSES } from './constants';
+import { expireStalePendingOnlineOrders } from '@/lib/orders/pending-expiry';
 
 export interface StaffDashboardData {
   employee: {
@@ -66,6 +68,9 @@ export async function getStaffDashboardData(userId: string): Promise<StaffDashbo
   const { startDateTime: startOfDay, endDateTime: endOfDay } = getISTDayBoundsUTC(todayIST);
 
   const orderWhere = branchId ? { branchId } : {};
+  const placedStatuses = [...PLACED_ORDER_STATUSES] as OrderStatus[];
+
+  await expireStalePendingOnlineOrders(branchId ? { branchId } : undefined);
 
   // Parallelize all staff dashboard data queries in a single Promise.all
   const [
@@ -94,13 +99,14 @@ export async function getStaffDashboardData(userId: string): Promise<StaffDashbo
     prisma.order.count({
       where: {
         ...orderWhere,
+        status: { in: placedStatuses },
         createdAt: { gte: startOfDay, lte: endOfDay },
       },
     }),
     prisma.order.count({
       where: {
         ...orderWhere,
-        status: { in: [OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PREPARING] },
+        status: { in: [OrderStatus.CONFIRMED, OrderStatus.PREPARING] },
       },
     }),
     prisma.order.count({
@@ -117,7 +123,10 @@ export async function getStaffDashboardData(userId: string): Promise<StaffDashbo
       },
     }),
     prisma.order.findMany({
-      where: orderWhere,
+      where: {
+        ...orderWhere,
+        status: { in: placedStatuses },
+      },
       orderBy: { createdAt: 'desc' },
       take: 6,
       select: {
