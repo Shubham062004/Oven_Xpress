@@ -7,6 +7,11 @@ import { getCurrentUser, getAuthorizedBranchScope, isBranchAuthorized } from '@/
 import { hasPermission } from '@/lib/permissions/check';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { Prisma } from '@prisma/client';
+import {
+  buildPhoneMatchVariants,
+  normalizeEmailAddress,
+  normalizeIndianPhone,
+} from '@/lib/utils/phone';
 import type {
   CustomerListItem,
   CustomerDetail,
@@ -410,22 +415,44 @@ export async function createCustomer(
       return { success: false, error: 'Forbidden: Insufficient permissions' };
     }
 
-    const validated = customerSchema.parse(input);
+    const parsed = customerSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: parsed.error.issues[0]?.message || 'Invalid customer details',
+      };
+    }
+    const validated = parsed.data;
+    const normalizedPhone = validated.phone
+      ? (normalizeIndianPhone(validated.phone) ?? validated.phone)
+      : null;
+    const normalizedEmail = validated.email ? normalizeEmailAddress(validated.email) : null;
 
-    if (validated.phone) {
-      const existing = await prisma.customer.findUnique({
-        where: { phone: validated.phone },
+    if (normalizedPhone) {
+      const existing = await prisma.customer.findFirst({
+        where: { phone: { in: buildPhoneMatchVariants(normalizedPhone) } },
+        select: { id: true },
       });
       if (existing) {
         return { success: false, error: 'A customer with this phone number already exists' };
       }
     }
 
+    if (normalizedEmail) {
+      const existingEmail = await prisma.customer.findFirst({
+        where: { email: { equals: normalizedEmail, mode: 'insensitive' } },
+        select: { id: true },
+      });
+      if (existingEmail) {
+        return { success: false, error: 'A customer with this email address already exists' };
+      }
+    }
+
     const customer = await prisma.customer.create({
       data: {
         name: validated.name,
-        phone: validated.phone || null,
-        email: validated.email || null,
+        phone: normalizedPhone,
+        email: normalizedEmail,
         address: validated.address || null,
         notes: validated.notes || null,
         status: 'ACTIVE',
@@ -455,14 +482,42 @@ export async function updateCustomer(
       return { success: false, error: 'Forbidden: Insufficient permissions' };
     }
 
-    const validated = updateCustomerSchema.parse(input);
+    const parsed = updateCustomerSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: parsed.error.issues[0]?.message || 'Invalid customer details',
+      };
+    }
+    const validated = parsed.data;
+    const normalizedPhone = validated.phone
+      ? (normalizeIndianPhone(validated.phone) ?? validated.phone)
+      : null;
+    const normalizedEmail = validated.email ? normalizeEmailAddress(validated.email) : null;
 
-    if (validated.phone) {
+    if (normalizedPhone) {
       const existing = await prisma.customer.findFirst({
-        where: { phone: validated.phone, id: { not: id } },
+        where: {
+          phone: { in: buildPhoneMatchVariants(normalizedPhone) },
+          id: { not: id },
+        },
+        select: { id: true },
       });
       if (existing) {
-        return { success: false, error: 'Another customer has this phone number' };
+        return { success: false, error: 'Another customer already uses this phone number' };
+      }
+    }
+
+    if (normalizedEmail) {
+      const existingEmail = await prisma.customer.findFirst({
+        where: {
+          email: { equals: normalizedEmail, mode: 'insensitive' },
+          id: { not: id },
+        },
+        select: { id: true },
+      });
+      if (existingEmail) {
+        return { success: false, error: 'Another customer already uses this email address' };
       }
     }
 
@@ -470,8 +525,8 @@ export async function updateCustomer(
       where: { id },
       data: {
         name: validated.name,
-        phone: validated.phone || null,
-        email: validated.email || null,
+        phone: normalizedPhone,
+        email: normalizedEmail,
         address: validated.address || null,
         notes: validated.notes || null,
         status: validated.status || undefined,
@@ -1463,10 +1518,15 @@ export async function lookupCustomerByPhone(
     }
 
     const clean = phone.trim();
+    const tenDigit = normalizeIndianPhone(clean);
+    const phoneVariants = tenDigit ? buildPhoneMatchVariants(tenDigit) : [];
     const customer = await prisma.customer.findFirst({
       where: {
-        phone: { contains: clean, mode: 'insensitive' },
         status: 'ACTIVE',
+        OR: [
+          ...(phoneVariants.length > 0 ? [{ phone: { in: phoneVariants } }] : []),
+          { phone: { contains: clean, mode: 'insensitive' } },
+        ],
       },
     });
 

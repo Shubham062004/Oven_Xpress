@@ -30,6 +30,7 @@ import { getBranchTables } from '@/lib/tables/actions';
 import { lookupCustomerByPhone, type CustomerSummary } from '@/lib/customers/actions';
 import type { BranchMenuItemOption } from '@/lib/orders/types';
 import type { TableItem } from '@/lib/tables/types';
+import { isValidIndianMobile, sanitizePhoneInput } from '@/lib/utils/phone';
 
 import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
@@ -316,6 +317,11 @@ export function OrderFormClient({
       return;
     }
 
+    if (customerPhone.trim() && !isValidIndianMobile(customerPhone)) {
+      toast.error('Please enter a valid 10-digit Indian mobile number (starting with 6-9)');
+      return;
+    }
+
     if (orderType === OrderType.DELIVERY) {
       if (!customerName.trim()) {
         toast.error('Customer name is required for delivery orders');
@@ -599,9 +605,12 @@ export function OrderFormClient({
                     <Phone className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="customerPhone"
-                      placeholder="e.g. 9876543210"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      placeholder="10-digit mobile (e.g. 9876543210)"
                       value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      onChange={(e) => setCustomerPhone(sanitizePhoneInput(e.target.value))}
                       onBlur={handlePhoneBlur}
                       className="pl-9 h-9 text-sm"
                     />

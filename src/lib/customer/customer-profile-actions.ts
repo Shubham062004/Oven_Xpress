@@ -7,6 +7,12 @@ import { requireAuthentication } from '@/lib/auth/guards';
 import { createAuditLog, getClientContext } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
 import type { ActionResult } from '@/lib/auth/types';
+import {
+  buildPhoneMatchVariants,
+  isValidIndianMobile,
+  isValidIndianPincode,
+  normalizeIndianPhone,
+} from '@/lib/utils/phone';
 
 export interface CustomerProfileData {
   id: string;
@@ -27,24 +33,6 @@ export interface CustomerProfileData {
   }[];
   ordersCount: number;
   wishlistCount: number;
-}
-
-/**
- * Normalizes telephone numbers into clean digits.
- */
-function normalizePhoneNumber(rawPhone: string): string {
-  // Strip spaces, dashes, parentheses
-  const cleaned = rawPhone.replace(/[\s\-\(\)]/g, '');
-  // If Indian 10-digit without country code, keep as 10 digits
-  return cleaned;
-}
-
-/**
- * Validates phone numbers: accepts 10 digits or international E.164.
- */
-function isValidPhone(phone: string): boolean {
-  const digitsOnly = phone.replace(/\D/g, '');
-  return digitsOnly.length >= 10 && digitsOnly.length <= 15;
 }
 
 /**
@@ -125,18 +113,19 @@ export async function updateCustomerProfileAction(
   let normalizedPhone: string | null = null;
   if (input.phone && input.phone.trim().length > 0) {
     const raw = input.phone.trim();
-    if (!isValidPhone(raw)) {
+    if (!isValidIndianMobile(raw)) {
       return {
         success: false,
-        error: 'Please enter a valid 10-digit mobile phone number.',
+        error: 'Please enter a valid 10-digit Indian mobile number (starting with 6-9).',
       };
     }
-    normalizedPhone = normalizePhoneNumber(raw);
+    normalizedPhone = normalizeIndianPhone(raw)!;
+    const phoneVariants = buildPhoneMatchVariants(normalizedPhone);
 
-    // Check for duplicate phone on another user
+    // Check for duplicate phone on another user or another customer
     const phoneOwner = await prisma.user.findFirst({
       where: {
-        phone: normalizedPhone,
+        phone: { in: phoneVariants },
         id: { not: authUser.id },
       },
       select: { id: true },
@@ -151,13 +140,13 @@ export async function updateCustomerProfileAction(
 
     const customerPhoneOwner = await prisma.customer.findFirst({
       where: {
-        phone: normalizedPhone,
-        userId: { not: authUser.id },
+        phone: { in: phoneVariants },
+        OR: [{ userId: null }, { userId: { not: authUser.id } }],
       },
-      select: { id: true },
+      select: { id: true, userId: true },
     });
 
-    if (customerPhoneOwner) {
+    if (customerPhoneOwner && customerPhoneOwner.userId) {
       return {
         success: false,
         error: 'This phone number is already associated with another customer account.',
@@ -298,6 +287,9 @@ export async function saveCustomerAddressAction(
   }
   if (!cleanCity || cleanCity.length < 2) {
     return { success: false, error: 'City name must be at least 2 characters long.' };
+  }
+  if (cleanPincode && !isValidIndianPincode(cleanPincode)) {
+    return { success: false, error: 'Please enter a valid 6-digit Indian PIN code.' };
   }
 
   try {

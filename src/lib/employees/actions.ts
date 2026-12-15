@@ -23,12 +23,117 @@ import {
 } from '@/lib/employees/profile-completeness';
 import { syncEmployeeProfileNotification } from '@/lib/notifications/notification-service';
 import type { ActionResult } from '@/lib/auth/types';
-import type { EmploymentStatus, SalaryType } from '@prisma/client';
+import type { Prisma, EmploymentStatus, SalaryType } from '@prisma/client';
 import { createAuditLog } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
 import { checkAccountCreationRateLimit } from '@/lib/security/abuse-protection';
 import { logTrafficAnomaly } from '@/lib/security/security-logger';
 import { ensureSessionHistorySchema } from '@/lib/auth/session-schema';
+import {
+  buildPhoneMatchVariants,
+  normalizeEmailAddress,
+  normalizeEmployeeCode,
+  normalizeIndianPhone,
+} from '@/lib/utils/phone';
+
+class EmployeeIdentityConflictError extends Error {
+  fieldErrors: Record<string, string[]>;
+
+  constructor(message: string, fieldErrors: Record<string, string[]>) {
+    super(message);
+    this.name = 'EmployeeIdentityConflictError';
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+type EmployeeDbReader = Prisma.TransactionClient | typeof prisma;
+
+async function findEmployeeIdentityConflicts(
+  db: EmployeeDbReader,
+  params: {
+    employeeCode?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    excludeEmployeeId?: string;
+    excludeUserId?: string | null;
+  }
+): Promise<{ message: string; fieldErrors: Record<string, string[]> } | null> {
+  const fieldErrors: Record<string, string[]> = {};
+  const cleanCode = params.employeeCode ? normalizeEmployeeCode(params.employeeCode) : null;
+  const cleanEmail = params.email ? normalizeEmailAddress(params.email) : null;
+  const cleanPhone = params.phone ? normalizeIndianPhone(params.phone) ?? params.phone.trim() : null;
+  const phoneVariants = cleanPhone ? buildPhoneMatchVariants(cleanPhone) : [];
+
+  if (cleanCode) {
+    const existingCode = await db.employee.findFirst({
+      where: {
+        employeeCode: { equals: cleanCode, mode: 'insensitive' },
+        ...(params.excludeEmployeeId ? { id: { not: params.excludeEmployeeId } } : {}),
+      },
+      select: { id: true, employeeCode: true },
+    });
+    if (existingCode) {
+      fieldErrors.employeeCode = [`Employee ID "${cleanCode}" is already assigned to another staff member.`];
+    }
+  }
+
+  if (cleanEmail) {
+    const [existingEmpEmail, existingUserEmail] = await Promise.all([
+      db.employee.findFirst({
+        where: {
+          email: { equals: cleanEmail, mode: 'insensitive' },
+          ...(params.excludeEmployeeId ? { id: { not: params.excludeEmployeeId } } : {}),
+        },
+        select: { id: true },
+      }),
+      db.user.findFirst({
+        where: {
+          email: { equals: cleanEmail, mode: 'insensitive' },
+          ...(params.excludeUserId ? { id: { not: params.excludeUserId } } : {}),
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    if (existingEmpEmail || existingUserEmail) {
+      fieldErrors.email = [`Email "${cleanEmail}" is already used by another account or staff member.`];
+    }
+  }
+
+  if (phoneVariants.length > 0) {
+    const [existingEmpPhone, existingUserPhone] = await Promise.all([
+      db.employee.findFirst({
+        where: {
+          phone: { in: phoneVariants },
+          ...(params.excludeEmployeeId ? { id: { not: params.excludeEmployeeId } } : {}),
+        },
+        select: { id: true },
+      }),
+      db.user.findFirst({
+        where: {
+          phone: { in: phoneVariants },
+          ...(params.excludeUserId ? { id: { not: params.excludeUserId } } : {}),
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    if (existingEmpPhone || existingUserPhone) {
+      fieldErrors.phone = [`Phone number "${cleanPhone}" is already registered to another user or staff member.`];
+    }
+  }
+
+  const keys = Object.keys(fieldErrors);
+  if (keys.length === 0) return null;
+
+  const message =
+    fieldErrors.employeeCode?.[0] ||
+    fieldErrors.email?.[0] ||
+    fieldErrors.phone?.[0] ||
+    'Duplicate identity details found.';
+
+  return { message, fieldErrors };
+}
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -483,17 +588,22 @@ export async function createEmployee(
     }
 
     const input = parsed.data;
+    const normalizedPhone = normalizeIndianPhone(input.phone) ?? input.phone.trim();
+    const effectiveLoginEmail = normalizeEmailAddress(input.loginEmail || input.email || '');
+    const normalizedEmployeeEmail = input.email ? normalizeEmailAddress(input.email) : '';
 
-    // Duplicate employeeCode check up-front
-    const duplicateCode = await prisma.employee.findUnique({
-      where: { employeeCode: input.employeeCode },
-      select: { id: true },
+    // Check employeeCode, email, and phone uniqueness up-front across BOTH Employee & User tables
+    const conflict = await findEmployeeIdentityConflicts(prisma, {
+      employeeCode: input.employeeCode,
+      email: effectiveLoginEmail || normalizedEmployeeEmail || null,
+      phone: normalizedPhone,
+      excludeUserId: input.userId || undefined,
     });
-    if (duplicateCode) {
+    if (conflict) {
       return {
         success: false,
-        error: `Employee code "${input.employeeCode}" already exists.`,
-        fieldErrors: { employeeCode: ['This employee code is already in use.'] },
+        error: conflict.message,
+        fieldErrors: conflict.fieldErrors,
       };
     }
 
@@ -538,7 +648,6 @@ export async function createEmployee(
     let linkedUserId: string | null = null;
     let createdCredentials: { loginId: string; temporaryPassword: string } | undefined;
 
-    const effectiveLoginEmail = (input.loginEmail || input.email || '').trim().toLowerCase();
     const shouldCreateLogin =
       !input.userId && input.createLoginAccount !== false && effectiveLoginEmail.length > 0;
     const effectiveLoginPassword =
@@ -549,17 +658,6 @@ export async function createEmployee(
     if (shouldCreateLogin) {
       // Inline account creation requested (email + default/provided password)
       const normalizedEmail = effectiveLoginEmail;
-      const existingUserEmail = await prisma.user.findUnique({
-        where: { email: normalizedEmail },
-      });
-
-      if (existingUserEmail) {
-        return {
-          success: false,
-          error: 'A system user with this login ID (email) already exists.',
-          fieldErrors: { email: ['This email is already registered to another user account.'] },
-        };
-      }
 
       // Determine least-privileged role based on designation
       const targetDesignation = input.designation || 'Unassigned';
@@ -582,14 +680,24 @@ export async function createEmployee(
       const joiningDate = new Date(input.joiningDate);
       const dateOfBirth = input.dateOfBirth ? new Date(input.dateOfBirth) : null;
 
-      // Create User and Employee atomically in a transaction
+      // Create User and Employee atomically in a transaction guarded against races
       const { newEmployee, newUser } = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('emp-identity-lock'))`;
+        const txConflict = await findEmployeeIdentityConflicts(tx, {
+          employeeCode: input.employeeCode,
+          email: normalizedEmail,
+          phone: normalizedPhone,
+        });
+        if (txConflict) {
+          throw new EmployeeIdentityConflictError(txConflict.message, txConflict.fieldErrors);
+        }
+
         const createdUser = await tx.user.create({
           data: {
-            name: `${input.firstName} ${input.lastName}`,
+            name: `${input.firstName} ${input.lastName}`.trim(),
             email: normalizedEmail,
             passwordHash: hashedPassword,
-            phone: input.phone,
+            phone: normalizedPhone,
             roleId: roleRecord.id,
             isActive: input.employmentStatus === 'ACTIVE',
             emailVerified: new Date(),
@@ -602,7 +710,7 @@ export async function createEmployee(
             employeeCode: input.employeeCode,
             firstName: input.firstName,
             lastName: input.lastName,
-            phone: input.phone,
+            phone: normalizedPhone,
             email: normalizedEmail,
             dateOfBirth,
             joiningDate,
@@ -734,49 +842,62 @@ export async function createEmployee(
     const joiningDate = new Date(input.joiningDate);
     const dateOfBirth = input.dateOfBirth ? new Date(input.dateOfBirth) : null;
 
-    // Create employee
-    const employee = await prisma.employee.create({
-      data: {
+    // Create employee inside serialized check
+    const employee = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('emp-identity-lock'))`;
+      const txConflict = await findEmployeeIdentityConflicts(tx, {
         employeeCode: input.employeeCode,
-        firstName: input.firstName,
-        lastName: input.lastName,
-        phone: input.phone,
-        email: input.email || null,
-        dateOfBirth,
-        joiningDate,
-        designation: input.designation || 'Unassigned',
-        branchId: resolvedBranchId,
-        employmentStatus: input.employmentStatus,
-        salary: input.salary,
-        salaryType: input.salaryType,
-        address: input.address || null,
-        emergencyContactName: input.emergencyContactName || null,
-        emergencyContactPhone: input.emergencyContactPhone || null,
-        userId: linkedUserId,
-      },
-      include: {
-        branch: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-            city: true,
-            status: true,
-          },
+        email: normalizedEmployeeEmail || null,
+        phone: normalizedPhone,
+        excludeUserId: linkedUserId || undefined,
+      });
+      if (txConflict) {
+        throw new EmployeeIdentityConflictError(txConflict.message, txConflict.fieldErrors);
+      }
+
+      return tx.employee.create({
+        data: {
+          employeeCode: input.employeeCode,
+          firstName: input.firstName,
+          lastName: input.lastName,
+          phone: normalizedPhone,
+          email: normalizedEmployeeEmail || null,
+          dateOfBirth,
+          joiningDate,
+          designation: input.designation || 'Unassigned',
+          branchId: resolvedBranchId,
+          employmentStatus: input.employmentStatus,
+          salary: input.salary,
+          salaryType: input.salaryType,
+          address: input.address || null,
+          emergencyContactName: input.emergencyContactName || null,
+          emergencyContactPhone: input.emergencyContactPhone || null,
+          userId: linkedUserId,
         },
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            role: {
-              select: {
-                name: true,
+        include: {
+          branch: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+              city: true,
+              status: true,
+            },
+          },
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: {
+                select: {
+                  name: true,
+                },
               },
             },
           },
         },
-      },
+      });
     });
 
     await createAuditLog({
@@ -814,6 +935,13 @@ export async function createEmployee(
     };
   } catch (error) {
     if (isRedirectError(error)) throw error;
+    if (error instanceof EmployeeIdentityConflictError) {
+      return {
+        success: false,
+        error: error.message,
+        fieldErrors: error.fieldErrors,
+      };
+    }
     console.error('Failed to create employee:', error);
     return {
       success: false,
@@ -942,53 +1070,103 @@ export async function updateEmployee(
           : null
         : undefined;
 
-    // Update employee
-    const employee = await prisma.employee.update({
-      where: { id },
-      data: {
-        ...(input.firstName !== undefined && { firstName: input.firstName }),
-        ...(input.lastName !== undefined && { lastName: input.lastName }),
-        ...(input.phone !== undefined && { phone: input.phone }),
-        ...(input.email !== undefined && { email: input.email || null }),
-        ...(dateOfBirth !== undefined && { dateOfBirth }),
-        ...(joiningDate !== undefined && { joiningDate }),
-        ...(input.designation !== undefined && { designation: input.designation }),
-        ...(input.branchId !== undefined && { branchId: input.branchId }),
-        ...(input.employmentStatus !== undefined && { employmentStatus: input.employmentStatus }),
-        ...(input.salary !== undefined && { salary: input.salary }),
-        ...(input.salaryType !== undefined && { salaryType: input.salaryType }),
-        ...(input.address !== undefined && { address: input.address || null }),
-        ...(input.emergencyContactName !== undefined && {
-          emergencyContactName: input.emergencyContactName || null,
-        }),
-        ...(input.emergencyContactPhone !== undefined && {
-          emergencyContactPhone: input.emergencyContactPhone || null,
-        }),
-        userId: resolvedUserId,
-      },
-      include: {
-        branch: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-            city: true,
-            status: true,
-          },
+    const normalizedUpdatePhone =
+      input.phone !== undefined ? (normalizeIndianPhone(input.phone) ?? input.phone.trim()) : undefined;
+    const normalizedUpdateEmail =
+      input.email !== undefined ? (input.email ? normalizeEmailAddress(input.email) : null) : undefined;
+
+    // Prevent email or phone collisions with any other Employee or User
+    const updateConflict = await findEmployeeIdentityConflicts(prisma, {
+      email: normalizedUpdateEmail ?? null,
+      phone: normalizedUpdatePhone ?? null,
+      excludeEmployeeId: id,
+      excludeUserId: resolvedUserId || existing.userId || undefined,
+    });
+    if (updateConflict) {
+      return {
+        success: false,
+        error: updateConflict.message,
+        fieldErrors: updateConflict.fieldErrors,
+      };
+    }
+
+    // Update employee & sync linked User contact fields atomically
+    const employee = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('emp-identity-lock'))`;
+      const txConflict = await findEmployeeIdentityConflicts(tx, {
+        email: normalizedUpdateEmail ?? null,
+        phone: normalizedUpdatePhone ?? null,
+        excludeEmployeeId: id,
+        excludeUserId: resolvedUserId || existing.userId || undefined,
+      });
+      if (txConflict) {
+        throw new EmployeeIdentityConflictError(txConflict.message, txConflict.fieldErrors);
+      }
+
+      const updatedEmp = await tx.employee.update({
+        where: { id },
+        data: {
+          ...(input.firstName !== undefined && { firstName: input.firstName }),
+          ...(input.lastName !== undefined && { lastName: input.lastName }),
+          ...(normalizedUpdatePhone !== undefined && { phone: normalizedUpdatePhone }),
+          ...(normalizedUpdateEmail !== undefined && { email: normalizedUpdateEmail }),
+          ...(dateOfBirth !== undefined && { dateOfBirth }),
+          ...(joiningDate !== undefined && { joiningDate }),
+          ...(input.designation !== undefined && { designation: input.designation }),
+          ...(input.branchId !== undefined && { branchId: input.branchId }),
+          ...(input.employmentStatus !== undefined && { employmentStatus: input.employmentStatus }),
+          ...(input.salary !== undefined && { salary: input.salary }),
+          ...(input.salaryType !== undefined && { salaryType: input.salaryType }),
+          ...(input.address !== undefined && { address: input.address || null }),
+          ...(input.emergencyContactName !== undefined && {
+            emergencyContactName: input.emergencyContactName || null,
+          }),
+          ...(input.emergencyContactPhone !== undefined && {
+            emergencyContactPhone: input.emergencyContactPhone || null,
+          }),
+          userId: resolvedUserId,
         },
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            role: {
-              select: {
-                name: true,
+        include: {
+          branch: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+              city: true,
+              status: true,
+            },
+          },
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: {
+                select: {
+                  name: true,
+                },
               },
             },
           },
         },
-      },
+      });
+
+      if (resolvedUserId) {
+        const linkedFullName = `${updatedEmp.firstName} ${updatedEmp.lastName}`.trim();
+        await tx.user.update({
+          where: { id: resolvedUserId },
+          data: {
+            ...(linkedFullName ? { name: linkedFullName } : {}),
+            ...(normalizedUpdatePhone !== undefined ? { phone: normalizedUpdatePhone } : {}),
+            ...(normalizedUpdateEmail ? { email: normalizedUpdateEmail } : {}),
+            ...(input.employmentStatus !== undefined
+              ? { isActive: input.employmentStatus === 'ACTIVE' }
+              : {}),
+          },
+        });
+      }
+
+      return updatedEmp;
     });
 
     const syncedUpdate = await syncEmployeeLinkedUserAndRole({
@@ -1061,6 +1239,13 @@ export async function updateEmployee(
     };
   } catch (error) {
     if (isRedirectError(error)) throw error;
+    if (error instanceof EmployeeIdentityConflictError) {
+      return {
+        success: false,
+        error: error.message,
+        fieldErrors: error.fieldErrors,
+      };
+    }
     console.error('Failed to update employee:', error);
     return {
       success: false,
@@ -1410,13 +1595,15 @@ export async function massHireEmployees(
 
     const rows = parsed.data.map((r) => ({
       ...r,
-      email: r.email.trim().toLowerCase(),
-      employeeCode: r.employeeCode.trim().toUpperCase(),
+      email: normalizeEmailAddress(r.email),
+      phone: normalizeIndianPhone(r.phone) ?? r.phone.trim(),
+      employeeCode: normalizeEmployeeCode(r.employeeCode),
     }));
 
-    // Check in-batch duplicates for Employee ID and Email
+    // Check in-batch duplicates for Employee ID, Email, AND Phone
     const seenCodes = new Map<string, number>();
     const seenEmails = new Map<string, number>();
+    const seenPhones = new Map<string, number>();
     rows.forEach((row, index) => {
       if (seenCodes.has(row.employeeCode)) {
         if (!rowErrors[index]) rowErrors[index] = [];
@@ -1431,17 +1618,41 @@ export async function massHireEmployees(
       } else {
         seenEmails.set(row.email, index);
       }
+
+      if (seenPhones.has(row.phone)) {
+        if (!rowErrors[index]) rowErrors[index] = [];
+        rowErrors[index].push(`Duplicate phone "${row.phone}" in this batch (row ${(seenPhones.get(row.phone) ?? 0) + 1}).`);
+      } else {
+        seenPhones.set(row.phone, index);
+      }
     });
 
-    // Check database collisions in 2 parallel queries
-    const [existingCodes, existingEmails, staffRole] = await Promise.all([
+    const allEmailCandidates = rows.map((r) => r.email);
+    const allPhoneVariants = Array.from(
+      new Set(rows.flatMap((r) => buildPhoneMatchVariants(r.phone)))
+    );
+
+    // Check database collisions across BOTH Employee & User in parallel
+    const [existingCodes, existingEmpEmails, existingUserEmails, existingEmpPhones, existingUserPhones, staffRole] = await Promise.all([
       prisma.employee.findMany({
         where: { employeeCode: { in: rows.map((r) => r.employeeCode) } },
         select: { employeeCode: true },
       }),
-      prisma.user.findMany({
-        where: { email: { in: rows.map((r) => r.email) } },
+      prisma.employee.findMany({
+        where: { email: { in: allEmailCandidates, mode: 'insensitive' } },
         select: { email: true },
+      }),
+      prisma.user.findMany({
+        where: { email: { in: allEmailCandidates, mode: 'insensitive' } },
+        select: { email: true },
+      }),
+      prisma.employee.findMany({
+        where: { phone: { in: allPhoneVariants } },
+        select: { phone: true },
+      }),
+      prisma.user.findMany({
+        where: { phone: { in: allPhoneVariants } },
+        select: { phone: true },
       }),
       prisma.role.findUnique({
         where: { name: ROLES.STAFF },
@@ -1457,7 +1668,14 @@ export async function massHireEmployees(
     }
 
     const dbCodeSet = new Set(existingCodes.map((e) => e.employeeCode.toUpperCase()));
-    const dbEmailSet = new Set(existingEmails.map((u) => u.email.toLowerCase()));
+    const dbEmailSet = new Set([
+      ...existingEmpEmails.map((e) => (e.email || '').toLowerCase()).filter(Boolean),
+      ...existingUserEmails.map((u) => u.email.toLowerCase()),
+    ]);
+    const dbPhoneSet = new Set([
+      ...existingEmpPhones.map((e) => normalizeIndianPhone(e.phone) ?? e.phone.trim()),
+      ...existingUserPhones.map((u) => normalizeIndianPhone(u.phone) ?? (u.phone || '').trim()).filter(Boolean),
+    ]);
 
     rows.forEach((row, index) => {
       if (dbCodeSet.has(row.employeeCode)) {
@@ -1466,7 +1684,11 @@ export async function massHireEmployees(
       }
       if (dbEmailSet.has(row.email)) {
         if (!rowErrors[index]) rowErrors[index] = [];
-        rowErrors[index].push(`Email "${row.email}" is already registered to an account.`);
+        rowErrors[index].push(`Email "${row.email}" is already used by another staff member or user.`);
+      }
+      if (dbPhoneSet.has(row.phone)) {
+        if (!rowErrors[index]) rowErrors[index] = [];
+        rowErrors[index].push(`Phone "${row.phone}" is already registered to another user or staff member.`);
       }
     });
 
@@ -2000,15 +2222,19 @@ export async function createLoginAccountForExistingEmployee(
       };
     }
 
-    // Check unique email
-    const existingUser = await prisma.user.findUnique({
-      where: { email: parsed.data.email.toLowerCase() },
+    const cleanLoginEmail = normalizeEmailAddress(parsed.data.email);
+    const empNormalizedPhone = normalizeIndianPhone(employee.phone) ?? employee.phone.trim();
+
+    const loginConflict = await findEmployeeIdentityConflicts(prisma, {
+      email: cleanLoginEmail,
+      phone: empNormalizedPhone,
+      excludeEmployeeId: employee.id,
     });
 
-    if (existingUser) {
+    if (loginConflict) {
       return {
         success: false,
-        error: 'A system user with this login email already exists. Please choose another email.',
+        error: loginConflict.message,
       };
     }
 
@@ -2031,10 +2257,10 @@ export async function createLoginAccountForExistingEmployee(
     const user = await prisma.$transaction(async (tx) => {
       const newUser = await tx.user.create({
         data: {
-          name: `${employee.firstName} ${employee.lastName}`,
-          email: parsed.data.email.toLowerCase(),
+          name: `${employee.firstName} ${employee.lastName}`.trim(),
+          email: cleanLoginEmail,
           passwordHash: hashedPassword,
-          phone: employee.phone,
+          phone: empNormalizedPhone,
           roleId: roleRecord.id,
           isActive: employee.employmentStatus === 'ACTIVE',
           emailVerified: new Date(),
@@ -2044,7 +2270,10 @@ export async function createLoginAccountForExistingEmployee(
 
       await tx.employee.update({
         where: { id: employee.id },
-        data: { userId: newUser.id },
+        data: {
+          userId: newUser.id,
+          ...(!employee.email ? { email: cleanLoginEmail } : {}),
+        },
       });
 
       return newUser;

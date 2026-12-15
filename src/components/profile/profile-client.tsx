@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
+import { sanitizePhoneInput } from '@/lib/utils/phone';
 import {
   Building2,
   Calendar,
@@ -995,10 +996,12 @@ export function ProfileClient({
                     </Label>
                     <Input
                       id="phone"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+1 (555) 000-0000"
-                      maxLength={20}
+                      onChange={(e) => setPhone(sanitizePhoneInput(e.target.value))}
+                      placeholder="10-digit mobile (e.g. 9876543210)"
                     />
                   </div>
 
@@ -1076,10 +1079,14 @@ export function ProfileClient({
                         </Label>
                         <Input
                           id="emergencyContactPhone"
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={10}
                           value={emergencyContactPhone}
-                          onChange={(e) => setEmergencyContactPhone(e.target.value)}
-                          placeholder="+91 98765 12345"
-                          maxLength={20}
+                          onChange={(e) =>
+                            setEmergencyContactPhone(sanitizePhoneInput(e.target.value))
+                          }
+                          placeholder="10-digit mobile (e.g. 9876543210)"
                         />
                       </div>
                     </div>

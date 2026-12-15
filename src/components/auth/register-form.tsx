@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { registerAction, type RegisterFormState } from '@/lib/auth/actions';
 import { HONEYPOT_FIELD_NAME } from '@/lib/security/constants';
+import { sanitizePhoneInput } from '@/lib/utils/phone';
 
 const INITIAL_STATE: RegisterFormState = {
   success: false,
@@ -32,6 +33,7 @@ export function RegisterForm() {
   const [state, formAction, isPending] = useActionState(registerAction, INITIAL_STATE);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [phoneValue, setPhoneValue] = useState('');
   const [passwordValue, setPasswordValue] = useState('');
 
   // Password strength heuristics
@@ -101,6 +103,10 @@ export function RegisterForm() {
               id="phone"
               name="phone"
               type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              value={phoneValue}
+              onChange={(e) => setPhoneValue(sanitizePhoneInput(e.target.value))}
               placeholder="10-digit mobile number"
               required
               disabled={isPending}

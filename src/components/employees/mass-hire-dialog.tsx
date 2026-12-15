@@ -21,6 +21,12 @@ import {
   DEFAULT_EMPLOYEE_INITIAL_PASSWORD,
   quickEmployeeInputSchema,
 } from '@/lib/validations/employee';
+import {
+  normalizeEmailAddress,
+  normalizeEmployeeCode,
+  normalizeIndianPhone,
+  sanitizePhoneInput,
+} from '@/lib/utils/phone';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -102,7 +108,7 @@ function parseSpreadsheetLines(raw: string, fallbackJoiningDate: string): MassHi
       localId: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
       name,
       email,
-      phone,
+      phone: sanitizePhoneInput(phone),
       employeeCode: code.toUpperCase(),
       joiningDate: /^\d{4}-\d{2}-\d{2}$/.test(joining) ? joining : fallbackJoiningDate,
       salary: salary.replace(/[^\d.]/g, ''),
@@ -208,9 +214,9 @@ export function MassHireDialog({
   const handleDownloadSampleCsv = () => {
     const sample = [
       'Name,Email,Phone,Employee ID,Date of Joining,Salary',
-      `Rahul Sharma,rahul.sharma@ovenxpress.com,+91 9876543210,EMP-301,${defaultJoiningDate},18000`,
-      `Priya Verma,priya.verma@ovenxpress.com,+91 9876543211,EMP-302,${defaultJoiningDate},18000`,
-      `Aman Singh,aman.singh@ovenxpress.com,+91 9876543212,EMP-303,${defaultJoiningDate},16500`,
+      `Rahul Sharma,rahul.sharma@ovenxpress.com,9876543210,EMP-301,${defaultJoiningDate},18000`,
+      `Priya Verma,priya.verma@ovenxpress.com,9876543211,EMP-302,${defaultJoiningDate},18000`,
+      `Aman Singh,aman.singh@ovenxpress.com,9876543212,EMP-303,${defaultJoiningDate},16500`,
     ].join('\n');
 
     const blob = new Blob([sample], { type: 'text/csv;charset=utf-8;' });
@@ -281,6 +287,10 @@ export function MassHireDialog({
     }
 
     const clientErrors: Record<number, string[]> = {};
+    const seenCodes = new Map<string, number>();
+    const seenEmails = new Map<string, number>();
+    const seenPhones = new Map<string, number>();
+
     const payload = nonEmptyEntries.map(({ row, originalIndex }) => {
       const candidate = {
         name: row.name.trim(),
@@ -294,6 +304,44 @@ export function MassHireDialog({
       if (!checked.success) {
         clientErrors[originalIndex] = checked.error.issues.map((i) => i.message);
       }
+
+      const normCode = normalizeEmployeeCode(candidate.employeeCode);
+      const normEmail = normalizeEmailAddress(candidate.email);
+      const normPhone = normalizeIndianPhone(candidate.phone) ?? candidate.phone;
+
+      if (normCode) {
+        if (seenCodes.has(normCode)) {
+          clientErrors[originalIndex] = [
+            ...(clientErrors[originalIndex] || []),
+            `Duplicate Employee ID "${normCode}" (matches row ${(seenCodes.get(normCode) ?? 0) + 1}).`,
+          ];
+        } else {
+          seenCodes.set(normCode, originalIndex);
+        }
+      }
+
+      if (normEmail) {
+        if (seenEmails.has(normEmail)) {
+          clientErrors[originalIndex] = [
+            ...(clientErrors[originalIndex] || []),
+            `Duplicate email "${normEmail}" (matches row ${(seenEmails.get(normEmail) ?? 0) + 1}).`,
+          ];
+        } else {
+          seenEmails.set(normEmail, originalIndex);
+        }
+      }
+
+      if (normPhone) {
+        if (seenPhones.has(normPhone)) {
+          clientErrors[originalIndex] = [
+            ...(clientErrors[originalIndex] || []),
+            `Duplicate phone "${normPhone}" (matches row ${(seenPhones.get(normPhone) ?? 0) + 1}).`,
+          ];
+        } else {
+          seenPhones.set(normPhone, originalIndex);
+        }
+      }
+
       return candidate;
     });
 
@@ -519,10 +567,15 @@ export function MassHireDialog({
                               aria-label={`Row ${idx + 1} Email`}
                             />
                             <Input
+                              type="tel"
+                              inputMode="numeric"
+                              maxLength={10}
                               value={row.phone}
-                              onChange={(e) => updateRow(idx, 'phone', e.target.value)}
-                              placeholder="+91 9876543210"
-                              className="h-8 text-xs"
+                              onChange={(e) =>
+                                updateRow(idx, 'phone', sanitizePhoneInput(e.target.value))
+                              }
+                              placeholder="9876543210"
+                              className="h-8 text-xs font-mono"
                               disabled={isPending}
                               aria-label={`Row ${idx + 1} Phone`}
                             />

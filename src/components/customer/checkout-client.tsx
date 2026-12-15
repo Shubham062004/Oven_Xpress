@@ -39,6 +39,7 @@ import {
   formatMinutesAgoLabel,
   type DuplicateOrderInfo,
 } from '@/lib/orders/duplicate-order-utils';
+import { isValidIndianMobile, sanitizePhoneInput } from '@/lib/utils/phone';
 import {
   Dialog,
   DialogContent,
@@ -113,7 +114,9 @@ export function CheckoutClient({
   } = useCart();
 
   const [customerName, setCustomerName] = useState(user?.name || '');
-  const [customerPhone, setCustomerPhone] = useState(user?.phone || '');
+  const [customerPhone, setCustomerPhone] = useState(
+    user?.phone ? sanitizePhoneInput(user.phone) : ''
+  );
   
   // Address selection
   const initialAddress =
@@ -573,6 +576,11 @@ export function CheckoutClient({
       return;
     }
 
+    if (!isValidIndianMobile(customerPhone)) {
+      setErrorMessage('Please enter a valid 10-digit mobile number starting with 6-9.');
+      return;
+    }
+
     const { finalAddress, checkoutItemsPayload } = getCheckoutFormPayload();
 
     if (orderType === 'DELIVERY' && !finalAddress.trim()) {
@@ -788,9 +796,11 @@ export function CheckoutClient({
                 <label className="font-semibold text-muted-foreground">Phone Number</label>
                 <input
                   type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
                   required
                   value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  onChange={(e) => setCustomerPhone(sanitizePhoneInput(e.target.value))}
                   placeholder="10-digit mobile number"
                   className="w-full px-3 py-2.5 bg-muted/40 border border-border/80 rounded-xl focus:outline-none focus:border-primary"
                 />

@@ -15,6 +15,11 @@ import type { ActionResult } from '@/lib/auth/types';
 import type { Branch, BranchStatus } from '@prisma/client';
 import { createAuditLog } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
+import {
+  buildPhoneMatchVariants,
+  normalizeEmailAddress,
+  normalizeTenDigitContactPhone,
+} from '@/lib/utils/phone';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -382,17 +387,52 @@ export async function createBranch(
     }
 
     const input = parsed.data;
+    const cleanBranchPhone = input.phone
+      ? (normalizeTenDigitContactPhone(input.phone) ?? input.phone.trim()) || null
+      : null;
+    const cleanBranchEmail = input.email ? normalizeEmailAddress(input.email) : null;
 
-    // Check uniqueness of branch code
-    const existingCode = await prisma.branch.findUnique({
-      where: { code: input.code },
-    });
+    // Check uniqueness of branch code, phone, and email
+    const [existingCode, existingPhone, existingEmail] = await Promise.all([
+      prisma.branch.findFirst({
+        where: { code: { equals: input.code, mode: 'insensitive' } },
+        select: { id: true },
+      }),
+      cleanBranchPhone
+        ? prisma.branch.findFirst({
+            where: { phone: { in: buildPhoneMatchVariants(cleanBranchPhone) } },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve(null),
+      cleanBranchEmail
+        ? prisma.branch.findFirst({
+            where: { email: { equals: cleanBranchEmail, mode: 'insensitive' } },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve(null),
+    ]);
 
     if (existingCode) {
       return {
         success: false,
         error: 'A branch with this code already exists.',
         fieldErrors: { code: ['This branch code is already in use.'] },
+      };
+    }
+
+    if (existingPhone) {
+      return {
+        success: false,
+        error: `Branch phone "${cleanBranchPhone}" is already assigned to "${existingPhone.name}".`,
+        fieldErrors: { phone: [`Phone already assigned to ${existingPhone.name}.`] },
+      };
+    }
+
+    if (existingEmail) {
+      return {
+        success: false,
+        error: `Branch email "${cleanBranchEmail}" is already assigned to "${existingEmail.name}".`,
+        fieldErrors: { email: [`Email already assigned to ${existingEmail.name}.`] },
       };
     }
 
@@ -410,8 +450,8 @@ export async function createBranch(
         city: input.city,
         state: input.state || null,
         postalCode: input.postalCode || null,
-        phone: input.phone || null,
-        email: input.email || null,
+        phone: cleanBranchPhone,
+        email: cleanBranchEmail,
         openingTime: input.openingTime || null,
         closingTime: input.closingTime || null,
         deliveryEnabled: input.deliveryEnabled ?? true,
@@ -515,19 +555,57 @@ export async function updateBranch(
     }
 
     const input = parsed.data;
+    const cleanBranchPhone =
+      input.phone !== undefined
+        ? (input.phone ? (normalizeTenDigitContactPhone(input.phone) ?? input.phone.trim()) || null : null)
+        : undefined;
+    const cleanBranchEmail =
+      input.email !== undefined
+        ? (input.email ? normalizeEmailAddress(input.email) : null)
+        : undefined;
 
-    // If branch code changed, check uniqueness
-    if (input.code && input.code !== existing.code) {
-      const existingCode = await prisma.branch.findUnique({
-        where: { code: input.code },
-      });
-      if (existingCode && existingCode.id !== id) {
-        return {
-          success: false,
-          error: 'A branch with this code already exists.',
-          fieldErrors: { code: ['This branch code is already in use.'] },
-        };
-      }
+    // If branch code, phone, or email changed, check uniqueness
+    const [existingCode, existingPhone, existingEmail] = await Promise.all([
+      input.code && input.code !== existing.code
+        ? prisma.branch.findFirst({
+            where: { code: { equals: input.code, mode: 'insensitive' }, id: { not: id } },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+      cleanBranchPhone
+        ? prisma.branch.findFirst({
+            where: { phone: { in: buildPhoneMatchVariants(cleanBranchPhone) }, id: { not: id } },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve(null),
+      cleanBranchEmail
+        ? prisma.branch.findFirst({
+            where: { email: { equals: cleanBranchEmail, mode: 'insensitive' }, id: { not: id } },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    if (existingCode) {
+      return {
+        success: false,
+        error: 'A branch with this code already exists.',
+        fieldErrors: { code: ['This branch code is already in use.'] },
+      };
+    }
+    if (existingPhone) {
+      return {
+        success: false,
+        error: `Branch phone "${cleanBranchPhone}" is already assigned to "${existingPhone.name}".`,
+        fieldErrors: { phone: [`Phone already assigned to ${existingPhone.name}.`] },
+      };
+    }
+    if (existingEmail) {
+      return {
+        success: false,
+        error: `Branch email "${cleanBranchEmail}" is already assigned to "${existingEmail.name}".`,
+        fieldErrors: { email: [`Email already assigned to ${existingEmail.name}.`] },
+      };
     }
 
     // Sync manager assignment
@@ -555,8 +633,8 @@ export async function updateBranch(
         city: input.city,
         state: input.state || null,
         postalCode: input.postalCode || null,
-        phone: input.phone || null,
-        email: input.email || null,
+        ...(cleanBranchPhone !== undefined ? { phone: cleanBranchPhone } : {}),
+        ...(cleanBranchEmail !== undefined ? { email: cleanBranchEmail } : {}),
         openingTime: input.openingTime || null,
         closingTime: input.closingTime || null,
         ...(input.deliveryEnabled !== undefined ? { deliveryEnabled: input.deliveryEnabled } : {}),

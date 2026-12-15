@@ -1,15 +1,10 @@
 import { z } from 'zod';
+import { isValidTenDigitContactPhone } from '@/lib/utils/phone';
 
 /**
  * Time format validation: HH:mm (24-hour)
  */
 const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
-
-/**
- * Phone validation: allows digits, spaces, dashes, parentheses, plus sign.
- * Intentionally permissive to support international formats.
- */
-const phoneRegex = /^[+]?[\d\s\-()]{7,20}$/;
 
 /**
  * Branch code: uppercase letters, digits, and hyphens only.
@@ -66,8 +61,8 @@ export const createBranchSchema = z.object({
     .trim()
     .optional()
     .or(z.literal(''))
-    .refine((val) => !val || phoneRegex.test(val), {
-      message: 'Please enter a valid phone number',
+    .refine((val) => !val || isValidTenDigitContactPhone(val), {
+      message: 'Please enter a valid 10-digit phone number',
     }),
   email: z
     .string()

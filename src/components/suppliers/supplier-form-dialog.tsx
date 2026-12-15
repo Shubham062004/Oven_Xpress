@@ -7,6 +7,7 @@ import { SupplierStatus } from '@prisma/client';
 import type { SupplierListItem, SupplierDetail } from '@/lib/suppliers/types';
 import { createSupplier, updateSupplier } from '@/lib/suppliers/actions';
 import { createSupplierSchema } from '@/lib/validations/suppliers';
+import { sanitizePhoneInput, sanitizePincodeInput } from '@/lib/utils/phone';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,7 +43,7 @@ function SupplierFormInner({ supplier, onClose, onSuccess }: InnerFormProps) {
   const [formData, setFormData] = useState({
     name: supplier?.name ?? '',
     contactPerson: supplier?.contactPerson ?? '',
-    phone: supplier?.phone ?? '',
+    phone: supplier?.phone ? sanitizePhoneInput(supplier.phone) : '',
     email: supplier?.email ?? '',
     address: supplier?.address ?? '',
     city: supplier?.city ?? '',
@@ -188,9 +189,12 @@ function SupplierFormInner({ supplier, onClose, onSuccess }: InnerFormProps) {
           <Label htmlFor="supplier-phone">Phone Number</Label>
           <Input
             id="supplier-phone"
-            placeholder="e.g. +91 98200 44556"
+            type="tel"
+            inputMode="numeric"
+            maxLength={10}
+            placeholder="10-digit number (e.g. 9820044556)"
             value={formData.phone}
-            onChange={(e) => updateField('phone', e.target.value)}
+            onChange={(e) => updateField('phone', sanitizePhoneInput(e.target.value))}
             disabled={isPending}
           />
           {fieldErrors.phone && (
@@ -261,9 +265,11 @@ function SupplierFormInner({ supplier, onClose, onSuccess }: InnerFormProps) {
           <Label htmlFor="supplier-postal">Postal Code</Label>
           <Input
             id="supplier-postal"
-            placeholder="e.g. 400705"
+            inputMode="numeric"
+            maxLength={6}
+            placeholder="6-digit PIN (e.g. 400705)"
             value={formData.postalCode}
-            onChange={(e) => updateField('postalCode', e.target.value)}
+            onChange={(e) => updateField('postalCode', sanitizePincodeInput(e.target.value))}
             disabled={isPending}
           />
           {fieldErrors.postalCode && (

@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import { sanitizeRedirectUrl } from '@/lib/security/url-validation';
+import {
+  isValidIndianMobile,
+  normalizeEmailAddress,
+  normalizeIndianPhone,
+} from '@/lib/utils/phone';
 
 const COMMON_WEAK_PASSWORDS = new Set([
   'password',
@@ -111,13 +116,16 @@ export const registerSchema = z
       .string()
       .trim()
       .min(1, { message: 'Email address is required' })
-      .email({ message: 'Please enter a valid email address' }),
+      .email({ message: 'Please enter a valid email address' })
+      .transform((val) => normalizeEmailAddress(val)),
     phone: z
       .string()
       .trim()
-      .min(10, { message: 'Phone number must be at least 10 digits' })
-      .max(15, { message: 'Phone number cannot exceed 15 digits' })
-      .regex(/^[0-9+\s\-()]+$/, { message: 'Please enter a valid phone number' }),
+      .min(1, { message: 'Phone number is required' })
+      .refine((val) => isValidIndianMobile(val), {
+        message: 'Please enter a valid 10-digit Indian mobile number (starting with 6-9)',
+      })
+      .transform((val) => normalizeIndianPhone(val) ?? val),
     password: strongPasswordSchema,
     confirmPassword: z.string().min(1, { message: 'Please confirm your password' }),
   })
@@ -148,7 +156,8 @@ export const changePasswordSchema = z
     path: ['newPassword'],
   });
 
-const profilePhoneRegex = /^[+]?[\d\s\-()]{7,20}$/;
+const INDIAN_MOBILE_PROFILE_ERR =
+  'Please enter a valid 10-digit Indian mobile number (starting with 6-9)';
 
 export const updateProfileSchema = z.object({
   firstName: z
@@ -165,11 +174,10 @@ export const updateProfileSchema = z.object({
   phone: z
     .string()
     .trim()
-    .max(20, { message: 'Phone number cannot exceed 20 characters' })
     .optional()
     .nullable()
-    .refine((val) => !val || profilePhoneRegex.test(val), {
-      message: 'Please enter a valid phone number',
+    .refine((val) => !val || isValidIndianMobile(val), {
+      message: INDIAN_MOBILE_PROFILE_ERR,
     }),
   avatarUrl: z
     .string()
@@ -208,8 +216,8 @@ export const updateProfileSchema = z.object({
     .trim()
     .optional()
     .nullable()
-    .refine((val) => !val || profilePhoneRegex.test(val), {
-      message: 'Please enter a valid emergency contact phone number',
+    .refine((val) => !val || isValidIndianMobile(val), {
+      message: INDIAN_MOBILE_PROFILE_ERR,
     }),
 });
 

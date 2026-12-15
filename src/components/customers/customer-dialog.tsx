@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import { createCustomer, updateCustomer } from '@/lib/customers/actions';
 import type { CustomerListItem, CustomerStatus } from '@/lib/customers/types';
+import { isValidIndianMobile, sanitizePhoneInput } from '@/lib/utils/phone';
 
 interface CustomerDialogProps {
   open: boolean;
@@ -51,7 +52,7 @@ export function CustomerDialog({
     setPrevCustomer(customer);
     if (open) {
       setName(customer?.name || '');
-      setPhone(customer?.phone || '');
+      setPhone(customer?.phone ? sanitizePhoneInput(customer.phone) : '');
       setEmail(customer?.email || '');
       setAddress(customer?.address || '');
       setNotes(customer?.notes || '');
@@ -64,6 +65,11 @@ export function CustomerDialog({
 
     if (!name.trim()) {
       toast.error('Customer name is required');
+      return;
+    }
+
+    if (phone.trim() && !isValidIndianMobile(phone)) {
+      toast.error('Please enter a valid 10-digit Indian mobile number (starting with 6-9)');
       return;
     }
 
@@ -147,9 +153,12 @@ export function CustomerDialog({
                 </Label>
                 <Input
                   id="phone"
-                  placeholder="e.g. +91 9876543210"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  placeholder="10-digit mobile (e.g. 9876543210)"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => setPhone(sanitizePhoneInput(e.target.value))}
                   disabled={isPending}
                 />
               </div>

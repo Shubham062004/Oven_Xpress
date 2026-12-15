@@ -33,6 +33,11 @@ import {
   resetLoginRateLimit,
   validateHoneypot,
 } from '@/lib/security/abuse-protection';
+import {
+  buildPhoneMatchVariants,
+  normalizeEmailAddress,
+  normalizeIndianPhone,
+} from '@/lib/utils/phone';
 
 export interface LoginFormState extends ActionResult {
   redirectTo?: string;
@@ -438,7 +443,11 @@ export async function registerAction(
     };
   }
 
-  const { name: cleanName, email: cleanEmail, phone: cleanPhone, password: cleanPassword } = validationResult.data;
+  const cleanName = validationResult.data.name;
+  const cleanEmail = normalizeEmailAddress(validationResult.data.email);
+  const cleanPhone =
+    normalizeIndianPhone(validationResult.data.phone) ?? validationResult.data.phone;
+  const cleanPassword = validationResult.data.password;
 
   // 3. Abuse check / Rate limiting
   const abuseCheck = await checkLoginAbuse({
@@ -454,17 +463,36 @@ export async function registerAction(
   }
 
   try {
-    // 4. Check if user already exists with this email
-    const existingUser = await prisma.user.findUnique({
-      where: { email: cleanEmail.toLowerCase() },
-    });
+    const phoneVariants = buildPhoneMatchVariants(cleanPhone);
 
-    if (existingUser) {
+    // 4. Check if user already exists with this email or phone
+    const [existingUserByEmail, existingUserByPhone] = await Promise.all([
+      prisma.user.findFirst({
+        where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+        select: { id: true },
+      }),
+      prisma.user.findFirst({
+        where: { phone: { in: phoneVariants } },
+        select: { id: true },
+      }),
+    ]);
+
+    if (existingUserByEmail) {
       return {
         success: false,
         error: 'An account with this email address already exists. Please log in.',
         fieldErrors: {
           email: ['Email address is already registered'],
+        },
+      };
+    }
+
+    if (existingUserByPhone) {
+      return {
+        success: false,
+        error: 'An account with this phone number already exists. Please log in.',
+        fieldErrors: {
+          phone: ['Phone number is already registered'],
         },
       };
     }
@@ -483,9 +511,9 @@ export async function registerAction(
       });
     }
 
-    // 6. Check if customer profile exists with phone
-    const existingCustomer = await prisma.customer.findUnique({
-      where: { phone: cleanPhone },
+    // 6. Check if customer profile exists with any variant of this phone
+    const existingCustomer = await prisma.customer.findFirst({
+      where: { phone: { in: phoneVariants } },
     });
 
     if (existingCustomer && existingCustomer.userId) {
@@ -506,7 +534,7 @@ export async function registerAction(
       const user = await tx.user.create({
         data: {
           name: cleanName,
-          email: cleanEmail.toLowerCase(),
+          email: cleanEmail,
           phone: cleanPhone,
           passwordHash: hashedPassword,
           roleId: customerRole.id,
@@ -520,7 +548,8 @@ export async function registerAction(
           where: { id: existingCustomer.id },
           data: {
             userId: user.id,
-            email: existingCustomer.email || cleanEmail.toLowerCase(),
+            phone: cleanPhone,
+            email: existingCustomer.email || cleanEmail,
             name: cleanName,
           },
         });

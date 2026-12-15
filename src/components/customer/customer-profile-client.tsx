@@ -32,6 +32,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { isValidIndianMobile, sanitizePhoneInput } from '@/lib/utils/phone';
 
 interface CustomerProfileClientProps {
   initialData: CustomerProfileData;
@@ -78,7 +79,7 @@ export function CustomerProfileClient({ initialData }: CustomerProfileClientProp
 
   const handleOpenEdit = () => {
     setEditName(profile.name);
-    setEditPhone(profile.phone || '');
+    setEditPhone(profile.phone ? sanitizePhoneInput(profile.phone) : '');
     setEditAvatarUrl(profile.avatarUrl || '');
     setEditAddress(profile.defaultAddress || '');
     setEditError(null);
@@ -90,6 +91,11 @@ export function CustomerProfileClient({ initialData }: CustomerProfileClientProp
     e.preventDefault();
     setEditError(null);
     setEditSuccess(null);
+
+    if (editPhone.trim() && !isValidIndianMobile(editPhone)) {
+      setEditError('Please enter a valid 10-digit Indian mobile number (starting with 6-9).');
+      return;
+    }
 
     startEditTransition(async () => {
       const res = await updateCustomerProfileAction({
@@ -431,9 +437,11 @@ export function CustomerProfileClient({ initialData }: CustomerProfileClientProp
                 <Input
                   id="edit-phone"
                   type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={editPhone}
-                  onChange={(e) => setEditPhone(e.target.value)}
-                  placeholder="e.g. 9876543210"
+                  onChange={(e) => setEditPhone(sanitizePhoneInput(e.target.value))}
+                  placeholder="10-digit mobile (e.g. 9876543210)"
                   className="text-xs h-9"
                 />
                 <p className="text-[10px] text-muted-foreground">

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { sanitizeText, sanitizeSearchQuery } from '@/lib/security/input-sanitizer';
+import { isValidIndianMobile } from '@/lib/utils/phone';
 
 export const customerSchema = z.object({
   name: z
@@ -11,10 +12,19 @@ export const customerSchema = z.object({
   phone: z
     .string()
     .trim()
-    .regex(/^(\+?[0-9\s-]{7,15})?$/, 'Invalid phone number format')
     .optional()
-    .nullable(),
-  email: z.string().trim().email('Invalid email address').optional().nullable().or(z.literal('')),
+    .nullable()
+    .or(z.literal(''))
+    .refine((val) => !val || isValidIndianMobile(val), {
+      message: 'Please enter a valid 10-digit Indian mobile number (starting with 6-9)',
+    }),
+  email: z
+    .string()
+    .trim()
+    .email('Invalid email address')
+    .optional()
+    .nullable()
+    .or(z.literal('')),
   address: z
     .string()
     .max(255)

@@ -26,6 +26,10 @@ import {
   resolveNotificationsForEntity,
   syncEmployeeProfileNotification,
 } from '@/lib/notifications/notification-service';
+import {
+  buildPhoneMatchVariants,
+  normalizeIndianPhone,
+} from '@/lib/utils/phone';
 
 export interface ProfileDetails {
   user: {
@@ -211,8 +215,41 @@ export async function updateProfileAction(
       return { success: false, error: 'User record not found.' };
     }
 
-    const cleanPhone = phone?.trim() || null;
+    const cleanPhone = phone ? (normalizeIndianPhone(phone) ?? phone.trim()) || null : null;
+    const cleanEmergencyPhone =
+      emergencyContactPhone !== undefined
+        ? (emergencyContactPhone
+            ? (normalizeIndianPhone(emergencyContactPhone) ?? emergencyContactPhone.trim()) || null
+            : null)
+        : undefined;
     const cleanAvatar = avatarUrl?.trim() || null;
+
+    if (cleanPhone) {
+      const phoneVariants = buildPhoneMatchVariants(cleanPhone);
+      const [otherUserWithPhone, otherEmployeeWithPhone] = await Promise.all([
+        prisma.user.findFirst({
+          where: {
+            id: { not: authUser.id },
+            phone: { in: phoneVariants },
+          },
+          select: { id: true },
+        }),
+        prisma.employee.findFirst({
+          where: {
+            ...(existingUser.employee ? { id: { not: existingUser.employee.id } } : {}),
+            phone: { in: phoneVariants },
+          },
+          select: { id: true },
+        }),
+      ]);
+
+      if (otherUserWithPhone || otherEmployeeWithPhone) {
+        return {
+          success: false,
+          error: 'This phone number is already registered to another user or staff member.',
+        };
+      }
+    }
 
     // Only modify employee self-service personal fields when explicitly supplied
     const employeePersonalUpdate: Record<string, unknown> = {
@@ -231,8 +268,8 @@ export async function updateProfileAction(
     if (emergencyContactName !== undefined) {
       employeePersonalUpdate.emergencyContactName = emergencyContactName?.trim() || null;
     }
-    if (emergencyContactPhone !== undefined) {
-      employeePersonalUpdate.emergencyContactPhone = emergencyContactPhone?.trim() || null;
+    if (cleanEmergencyPhone !== undefined) {
+      employeePersonalUpdate.emergencyContactPhone = cleanEmergencyPhone;
     }
 
     // Execute atomic transaction for User and linked Employee

@@ -1,11 +1,6 @@
 import { z } from 'zod';
 import { SupplierStatus } from '@prisma/client';
-
-/**
- * Phone validation: allows digits, spaces, dashes, parentheses, plus sign.
- * Matches the existing pattern across the application.
- */
-const phoneRegex = /^[+]?[\d\s\-()]{7,20}$/;
+import { isValidTenDigitContactPhone } from '@/lib/utils/phone';
 
 export const createSupplierSchema = z.object({
   name: z
@@ -24,8 +19,8 @@ export const createSupplierSchema = z.object({
     .trim()
     .optional()
     .or(z.literal(''))
-    .refine((val) => !val || phoneRegex.test(val), {
-      message: 'Please enter a valid phone number (7-20 digits/symbols)',
+    .refine((val) => !val || isValidTenDigitContactPhone(val), {
+      message: 'Please enter a valid 10-digit phone number',
     }),
   email: z
     .string()

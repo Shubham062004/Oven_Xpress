@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  isValidIndianMobile,
+  normalizeEmailAddress,
+  normalizeIndianPhone,
+} from '@/lib/utils/phone';
 
 /**
  * Approved system designation options.
@@ -14,11 +19,7 @@ export const APPROVED_DESIGNATIONS = [
 
 export type ApprovedDesignation = (typeof APPROVED_DESIGNATIONS)[number];
 
-/**
- * Phone validation: allows digits, spaces, dashes, parentheses, plus sign.
- * Intentionally permissive to support international formats.
- */
-const phoneRegex = /^[+]?[\d\s\-()]{7,20}$/;
+const INDIAN_MOBILE_ERR = 'Please enter a valid 10-digit mobile number starting with 6-9';
 
 /**
  * Employee code: uppercase letters, digits, and hyphens only (e.g. EMP-0001).
@@ -42,9 +43,10 @@ export const baseEmployeeSchema = z.object({
     .string()
     .trim()
     .min(1, { message: 'Phone number is required' })
-    .refine((val) => phoneRegex.test(val), {
-      message: 'Please enter a valid phone number (7-20 digits)',
-    }),
+    .refine((val) => isValidIndianMobile(val), {
+      message: INDIAN_MOBILE_ERR,
+    })
+    .transform((val) => normalizeIndianPhone(val) ?? val),
   email: z
     .string()
     .trim()
@@ -52,7 +54,8 @@ export const baseEmployeeSchema = z.object({
     .or(z.literal(''))
     .refine((val) => !val || z.string().email().safeParse(val).success, {
       message: 'Please enter a valid email address',
-    }),
+    })
+    .transform((val) => (val ? normalizeEmailAddress(val) : '')),
   dateOfBirth: z
     .string()
     .trim()
@@ -119,9 +122,10 @@ export const baseEmployeeSchema = z.object({
     .trim()
     .optional()
     .or(z.literal(''))
-    .refine((val) => !val || phoneRegex.test(val), {
-      message: 'Please enter a valid emergency phone number',
-    }),
+    .refine((val) => !val || isValidIndianMobile(val), {
+      message: INDIAN_MOBILE_ERR,
+    })
+    .transform((val) => (val ? (normalizeIndianPhone(val) ?? val) : '')),
 
   // Optional System User Account Linking
   userId: z
@@ -285,14 +289,16 @@ export const quickEmployeeInputSchema = z.object({
     .string()
     .trim()
     .min(1, { message: 'Email address is required' })
-    .email({ message: 'Please enter a valid email address' }),
+    .email({ message: 'Please enter a valid email address' })
+    .transform((val) => normalizeEmailAddress(val)),
   phone: z
     .string()
     .trim()
     .min(1, { message: 'Phone number is required' })
-    .refine((val) => phoneRegex.test(val), {
-      message: 'Please enter a valid phone number (7-20 digits)',
-    }),
+    .refine((val) => isValidIndianMobile(val), {
+      message: INDIAN_MOBILE_ERR,
+    })
+    .transform((val) => normalizeIndianPhone(val) ?? val),
   employeeCode: z
     .string()
     .trim()

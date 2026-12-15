@@ -17,6 +17,7 @@ import {
   updateEmployeeSchema,
 } from '@/lib/validations/employee';
 import { splitEmployeeFullName } from '@/lib/employees/profile-completeness';
+import { sanitizePhoneInput } from '@/lib/utils/phone';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -65,33 +66,44 @@ export function EmployeeFormDialog({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
-  // ─── Form State ────────────────────────────────────────────────────────────
-  const initialFullName = employee
-    ? `${employee.firstName} ${employee.lastName}`.trim()
-    : '';
-
-  const [formData, setFormData] = useState({
-    name: initialFullName,
-    firstName: employee?.firstName ?? '',
-    lastName: employee?.lastName ?? '',
-    phone: employee?.phone ?? '',
-    email: employee?.email ?? '',
-    dateOfBirth: employee?.dateOfBirth
-      ? new Date(employee.dateOfBirth).toISOString().split('T')[0]
+  const buildInitialFormState = (emp?: EmployeeItem) => ({
+    name: emp ? `${emp.firstName} ${emp.lastName}`.trim() : '',
+    firstName: emp?.firstName ?? '',
+    lastName: emp?.lastName ?? '',
+    phone: emp?.phone ? sanitizePhoneInput(emp.phone) : '',
+    email: emp?.email ?? '',
+    dateOfBirth: emp?.dateOfBirth
+      ? new Date(emp.dateOfBirth).toISOString().split('T')[0]
       : '',
-    address: employee?.address ?? '',
-    employeeCode: employee?.employeeCode ?? '',
-    branchId: employee?.branchId ?? '',
-    designation: employee?.designation ?? 'Unassigned',
-    joiningDate: employee?.joiningDate
-      ? new Date(employee.joiningDate).toISOString().split('T')[0]
+    address: emp?.address ?? '',
+    employeeCode: emp?.employeeCode ?? '',
+    branchId: emp?.branchId ?? '',
+    designation: emp?.designation ?? 'Unassigned',
+    joiningDate: emp?.joiningDate
+      ? new Date(emp.joiningDate).toISOString().split('T')[0]
       : new Date().toISOString().split('T')[0],
-    employmentStatus: (employee?.employmentStatus ?? 'ACTIVE') as 'ACTIVE' | 'INACTIVE',
-    salary: employee?.salary !== undefined ? String(employee.salary) : '',
-    salaryType: (employee?.salaryType ?? 'MONTHLY') as 'MONTHLY' | 'DAILY' | 'HOURLY',
-    emergencyContactName: employee?.emergencyContactName ?? '',
-    emergencyContactPhone: employee?.emergencyContactPhone ?? '',
+    employmentStatus: (emp?.employmentStatus ?? 'ACTIVE') as 'ACTIVE' | 'INACTIVE',
+    salary: emp?.salary !== undefined ? String(emp.salary) : '',
+    salaryType: (emp?.salaryType ?? 'MONTHLY') as 'MONTHLY' | 'DAILY' | 'HOURLY',
+    emergencyContactName: emp?.emergencyContactName ?? '',
+    emergencyContactPhone: emp?.emergencyContactPhone
+      ? sanitizePhoneInput(emp.emergencyContactPhone)
+      : '',
   });
+
+  const [formData, setFormData] = useState(() => buildInitialFormState(employee));
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [prevEmployee, setPrevEmployee] = useState(employee);
+
+  if (open !== prevOpen || employee !== prevEmployee) {
+    setPrevOpen(open);
+    setPrevEmployee(employee);
+    if (open) {
+      setFormData(buildInitialFormState(employee));
+      setFieldErrors({});
+      setFormError(null);
+    }
+  }
 
   const updateField = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -316,9 +328,12 @@ export function EmployeeFormDialog({
                 </Label>
                 <Input
                   id="emp-phone"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={formData.phone}
-                  onChange={(e) => updateField('phone', e.target.value)}
-                  placeholder="+91 98765 43210"
+                  onChange={(e) => updateField('phone', sanitizePhoneInput(e.target.value))}
+                  placeholder="10-digit mobile (e.g. 9876543210)"
                   disabled={isPending}
                   aria-invalid={!!fieldErrors.phone}
                 />
@@ -463,9 +478,12 @@ export function EmployeeFormDialog({
                 </Label>
                 <Input
                   id="emp-phone"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={formData.phone}
-                  onChange={(e) => updateField('phone', e.target.value)}
-                  placeholder="+91 98765 43210"
+                  onChange={(e) => updateField('phone', sanitizePhoneInput(e.target.value))}
+                  placeholder="10-digit mobile (e.g. 9876543210)"
                   disabled={isPending}
                   aria-invalid={!!fieldErrors.phone}
                 />
@@ -710,11 +728,22 @@ export function EmployeeFormDialog({
                 <Label htmlFor="emp-emergPhone">Emergency Contact Phone</Label>
                 <Input
                   id="emp-emergPhone"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={formData.emergencyContactPhone}
-                  onChange={(e) => updateField('emergencyContactPhone', e.target.value)}
-                  placeholder="+91 98765 12345"
+                  onChange={(e) =>
+                    updateField('emergencyContactPhone', sanitizePhoneInput(e.target.value))
+                  }
+                  placeholder="10-digit mobile (e.g. 9876543210)"
                   disabled={isPending}
+                  aria-invalid={!!fieldErrors.emergencyContactPhone}
                 />
+                {fieldErrors.emergencyContactPhone && (
+                  <p className="text-xs text-destructive">
+                    {fieldErrors.emergencyContactPhone[0]}
+                  </p>
+                )}
               </div>
             </div>
           </div>

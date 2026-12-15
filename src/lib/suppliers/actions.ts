@@ -20,6 +20,11 @@ import type {
   SupplierRecentPurchase,
 } from '@/lib/suppliers/types';
 import { SupplierStatus, Prisma } from '@prisma/client';
+import {
+  buildPhoneMatchVariants,
+  normalizeEmailAddress,
+  normalizeTenDigitContactPhone,
+} from '@/lib/utils/phone';
 
 function isRedirectError(error: unknown): boolean {
   return (
@@ -262,14 +267,51 @@ export async function createSupplier(
   try {
     await requirePermission(PERMISSIONS.SUPPLIER_CREATE);
 
-    const parsed = createSupplierSchema.parse(input);
+    const parsedResult = createSupplierSchema.safeParse(input);
+    if (!parsedResult.success) {
+      return {
+        success: false,
+        error: parsedResult.error.issues[0]?.message || 'Invalid supplier details',
+      };
+    }
+    const parsed = parsedResult.data;
+    const cleanPhone = parsed.phone
+      ? (normalizeTenDigitContactPhone(parsed.phone) ?? parsed.phone.trim()) || null
+      : null;
+    const cleanEmail = parsed.email ? normalizeEmailAddress(parsed.email) : null;
+
+    if (cleanPhone) {
+      const dupPhone = await prisma.supplier.findFirst({
+        where: { phone: { in: buildPhoneMatchVariants(cleanPhone) } },
+        select: { id: true, name: true },
+      });
+      if (dupPhone) {
+        return {
+          success: false,
+          error: `Phone number "${cleanPhone}" is already registered to supplier "${dupPhone.name}".`,
+        };
+      }
+    }
+
+    if (cleanEmail) {
+      const dupEmail = await prisma.supplier.findFirst({
+        where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+        select: { id: true, name: true },
+      });
+      if (dupEmail) {
+        return {
+          success: false,
+          error: `Email "${cleanEmail}" is already registered to supplier "${dupEmail.name}".`,
+        };
+      }
+    }
 
     const supplier = await prisma.supplier.create({
       data: {
         name: parsed.name,
         contactPerson: parsed.contactPerson || null,
-        phone: parsed.phone || null,
-        email: parsed.email || null,
+        phone: cleanPhone,
+        email: cleanEmail,
         address: parsed.address || null,
         city: parsed.city || null,
         state: parsed.state || null,
@@ -301,11 +343,54 @@ export async function updateSupplier(
   try {
     await requirePermission(PERMISSIONS.SUPPLIER_UPDATE);
 
-    const parsed = updateSupplierSchema.parse(input);
+    const parsedResult = updateSupplierSchema.safeParse(input);
+    if (!parsedResult.success) {
+      return {
+        success: false,
+        error: parsedResult.error.issues[0]?.message || 'Invalid supplier details',
+      };
+    }
+    const parsed = parsedResult.data;
+    const cleanPhone = parsed.phone
+      ? (normalizeTenDigitContactPhone(parsed.phone) ?? parsed.phone.trim()) || null
+      : null;
+    const cleanEmail = parsed.email ? normalizeEmailAddress(parsed.email) : null;
 
     const existing = await prisma.supplier.findUnique({ where: { id } });
     if (!existing) {
       return { success: false, error: 'Supplier not found' };
+    }
+
+    if (cleanPhone) {
+      const dupPhone = await prisma.supplier.findFirst({
+        where: {
+          id: { not: id },
+          phone: { in: buildPhoneMatchVariants(cleanPhone) },
+        },
+        select: { id: true, name: true },
+      });
+      if (dupPhone) {
+        return {
+          success: false,
+          error: `Phone number "${cleanPhone}" is already registered to supplier "${dupPhone.name}".`,
+        };
+      }
+    }
+
+    if (cleanEmail) {
+      const dupEmail = await prisma.supplier.findFirst({
+        where: {
+          id: { not: id },
+          email: { equals: cleanEmail, mode: 'insensitive' },
+        },
+        select: { id: true, name: true },
+      });
+      if (dupEmail) {
+        return {
+          success: false,
+          error: `Email "${cleanEmail}" is already registered to supplier "${dupEmail.name}".`,
+        };
+      }
     }
 
     const updated = await prisma.supplier.update({
@@ -313,8 +398,8 @@ export async function updateSupplier(
       data: {
         name: parsed.name,
         contactPerson: parsed.contactPerson || null,
-        phone: parsed.phone || null,
-        email: parsed.email || null,
+        phone: cleanPhone,
+        email: cleanEmail,
         address: parsed.address || null,
         city: parsed.city || null,
         state: parsed.state || null,

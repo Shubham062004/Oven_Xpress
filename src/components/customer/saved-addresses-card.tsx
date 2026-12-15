@@ -20,6 +20,7 @@ import {
   type SavedCustomerAddress,
   type SaveAddressInput,
 } from '@/lib/customer/customer-profile-actions';
+import { isValidIndianPincode, sanitizePincodeInput } from '@/lib/utils/phone';
 
 interface SavedAddressesCardProps {
   initialAddresses: SavedCustomerAddress[];
@@ -91,6 +92,11 @@ export function SavedAddressesCard({
 
     if (!cleanCity || cleanCity.length < 2) {
       setFormError('Please enter a city name.');
+      return;
+    }
+
+    if (cleanPincode && !isValidIndianPincode(cleanPincode)) {
+      setFormError('Please enter a valid 6-digit Indian PIN code.');
       return;
     }
 
@@ -394,9 +400,11 @@ export function SavedAddressesCard({
                   <input
                     id="address-pincode"
                     type="text"
+                    inputMode="numeric"
+                    maxLength={6}
                     value={pincode}
-                    onChange={(e) => setPincode(e.target.value)}
-                    placeholder="e.g. 400050"
+                    onChange={(e) => setPincode(sanitizePincodeInput(e.target.value))}
+                    placeholder="6-digit PIN (e.g. 144411)"
                     disabled={isSaving}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-border/80 bg-background text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/40 focus:border-primary transition-all"
                   />

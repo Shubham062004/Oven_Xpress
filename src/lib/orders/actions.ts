@@ -47,6 +47,10 @@ import { generateOrderNumber } from '@/lib/orders/order-number';
 import { formatDateIST, getISTDayBoundsUTC } from '@/lib/reports/ist-date-utils';
 import { PLACED_ORDER_STATUSES } from '@/lib/reports/constants';
 import { expireStalePendingOnlineOrders } from '@/lib/orders/pending-expiry';
+import {
+  buildPhoneMatchVariants,
+  normalizeIndianPhone,
+} from '@/lib/utils/phone';
 
 function isRedirectError(error: unknown): boolean {
   return (
@@ -727,11 +731,14 @@ export async function createOrder(
         const createdOrder = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
           const orderNumber = await generateOrderNumber(tx, branchId);
 
-          // Handle customer resolution/linking
+          // Handle customer resolution/linking with canonical 10-digit Indian phone lookup
+          const normalizedCustomerPhone = customerPhone
+            ? (normalizeIndianPhone(customerPhone) ?? customerPhone.trim()) || null
+            : null;
           let resolvedCustomerId = customerId || null;
-          if (!resolvedCustomerId && customerPhone) {
-            const existingCustomer = await tx.customer.findUnique({
-              where: { phone: customerPhone },
+          if (!resolvedCustomerId && normalizedCustomerPhone) {
+            const existingCustomer = await tx.customer.findFirst({
+              where: { phone: { in: buildPhoneMatchVariants(normalizedCustomerPhone) } },
             });
             if (existingCustomer) {
               resolvedCustomerId = existingCustomer.id;
@@ -739,7 +746,7 @@ export async function createOrder(
               const newCust = await tx.customer.create({
                 data: {
                   name: customerName,
-                  phone: customerPhone,
+                  phone: normalizedCustomerPhone,
                   address: deliveryAddress || null,
                 },
               });
@@ -756,7 +763,7 @@ export async function createOrder(
               customerId: resolvedCustomerId,
               tableId: orderType === OrderType.DINE_IN ? tableId : null,
               customerName: customerName || null,
-              customerPhone: customerPhone || null,
+              customerPhone: normalizedCustomerPhone,
               deliveryAddress: orderType === OrderType.DELIVERY ? deliveryAddress : null,
               deliveryNotes: orderType === OrderType.DELIVERY ? deliveryNotes : null,
               subtotal: new Prisma.Decimal(calculatedSubtotal.toFixed(2)),

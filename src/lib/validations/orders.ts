@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { OrderType, OrderStatus } from '@prisma/client';
 import { sanitizeText, sanitizeSearchQuery } from '@/lib/security/input-sanitizer';
+import { isValidIndianMobile } from '@/lib/utils/phone';
 
 export const orderItemInputSchema = z.object({
   menuItemId: z.string().min(1, { message: 'Menu item is required' }),
@@ -39,9 +40,11 @@ export const createOrderSchema = z
     customerPhone: z
       .string()
       .trim()
-      .max(20, { message: 'Customer phone must be 20 characters or less' })
       .optional()
-      .or(z.literal('')),
+      .or(z.literal(''))
+      .refine((val) => !val || isValidIndianMobile(val), {
+        message: 'Customer phone must be a valid 10-digit mobile number (starting with 6-9)',
+      }),
     deliveryAddress: z
       .string()
       .trim()
@@ -135,9 +138,11 @@ export const updateOrderSchema = z.object({
   customerPhone: z
     .string()
     .trim()
-    .max(20, { message: 'Customer phone must be 20 characters or less' })
     .optional()
-    .or(z.literal('')),
+    .or(z.literal(''))
+    .refine((val) => !val || isValidIndianMobile(val), {
+      message: 'Customer phone must be a valid 10-digit mobile number (starting with 6-9)',
+    }),
   deliveryAddress: z
     .string()
     .trim()

@@ -23,6 +23,10 @@ import {
   type DuplicateOrderInfo,
 } from '@/lib/orders/duplicate-order-utils';
 import { expireStalePendingOnlineOrders } from '@/lib/orders/pending-expiry';
+import {
+  buildPhoneMatchVariants,
+  normalizeIndianPhone,
+} from '@/lib/utils/phone';
 
 class BranchCapacityExceededError extends Error {
   constructor(message: string) {
@@ -441,6 +445,15 @@ export async function createCustomerOrderAction(
       return { success: false, error: 'Name and phone number are required.' };
     }
 
+    const cleanCustomerPhone = normalizeIndianPhone(customerPhone);
+    if (!cleanCustomerPhone) {
+      return {
+        success: false,
+        error: 'Please enter a valid 10-digit Indian mobile number (starting with 6-9).',
+      };
+    }
+    const customerPhoneVariants = buildPhoneMatchVariants(cleanCustomerPhone);
+
     if (orderType === 'DELIVERY' && !deliveryAddress?.trim()) {
       return { success: false, error: 'Delivery address is required for delivery orders.' };
     }
@@ -453,7 +466,7 @@ export async function createCustomerOrderAction(
       items,
       couponCode,
       couponInstruction,
-      customerPhone,
+      customerPhone: cleanCustomerPhone,
       currentUserId: currentUser?.id,
       currentUserEmail: currentUser?.email,
       scheduledFor: payload.scheduledFor,
@@ -493,9 +506,9 @@ export async function createCustomerOrderAction(
       });
 
       if (!customer) {
-        // Check if an unlinked guest customer record with this phone exists
-        const existingByPhone = await prisma.customer.findUnique({
-          where: { phone: customerPhone },
+        // Check if an unlinked guest customer record with any variant of this phone exists
+        const existingByPhone = await prisma.customer.findFirst({
+          where: { phone: { in: customerPhoneVariants } },
         });
 
         if (existingByPhone && !existingByPhone.userId) {
@@ -503,6 +516,7 @@ export async function createCustomerOrderAction(
             where: { id: existingByPhone.id },
             data: {
               userId: currentUser.id,
+              phone: cleanCustomerPhone,
               name: customerName,
               email: currentUser.email,
             },
@@ -512,7 +526,7 @@ export async function createCustomerOrderAction(
             data: {
               userId: currentUser.id,
               name: customerName,
-              phone: customerPhone,
+              phone: cleanCustomerPhone,
               email: currentUser.email,
               address: deliveryAddress || null,
               status: 'ACTIVE',
@@ -522,9 +536,9 @@ export async function createCustomerOrderAction(
       }
       customerId = customer?.id || null;
     } else {
-      // Guest customer: look up existing customer by phone if any
-      const existingCustomer = await prisma.customer.findUnique({
-        where: { phone: customerPhone },
+      // Guest customer: look up existing customer by normalized phone variants
+      const existingCustomer = await prisma.customer.findFirst({
+        where: { phone: { in: customerPhoneVariants } },
       });
 
       if (existingCustomer) {
@@ -539,7 +553,7 @@ export async function createCustomerOrderAction(
         const newCustomer = await prisma.customer.create({
           data: {
             name: customerName,
-            phone: customerPhone,
+            phone: cleanCustomerPhone,
             address: deliveryAddress || null,
             status: 'ACTIVE',
           },
@@ -557,7 +571,7 @@ export async function createCustomerOrderAction(
     const datePrefix = formatOrderNumberDateKeyIST();
     const paymentNumber = `PAY-${datePrefix}-${randomInt(1000, 9999)}`;
     const { token: trackingToken, tokenHash: trackingTokenHash } = generateTrackingToken();
-    const actorLockKey = currentUser?.id || customerId || normalizePhoneDigits(customerPhone) || 'guest';
+    const actorLockKey = currentUser?.id || customerId || cleanCustomerPhone || 'guest';
 
     // 7. Atomic transaction to serialize actor+branch, replace any abandoned pending order,
     //    guard against accidental duplicates, verify rush/slot capacity, and create order + payment
@@ -628,7 +642,7 @@ export async function createCustomerOrderAction(
           items,
           currentUserId: currentUser?.id,
           customerId,
-          customerPhone,
+          customerPhone: cleanCustomerPhone,
           excludeOrderId: replacePendingOrderId,
         });
 
@@ -663,7 +677,7 @@ export async function createCustomerOrderAction(
           status: 'CONFIRMED',
           customerId,
           customerName,
-          customerPhone,
+          customerPhone: cleanCustomerPhone,
           deliveryAddress: deliveryAddress || null,
           deliveryNotes: deliveryNotes || (tableNumber ? `Table: ${tableNumber}` : null),
           subtotal,

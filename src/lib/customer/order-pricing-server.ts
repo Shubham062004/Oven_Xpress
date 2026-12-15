@@ -10,6 +10,7 @@ import {
 } from '@/lib/customer/branch-utils';
 import { assertBranchCapacityAvailable } from '@/lib/customer/capacity-service';
 import type { Prisma } from '@prisma/client';
+import { normalizeIndianPhone } from '@/lib/utils/phone';
 
 export interface ServerOrderLineInput {
   menuItemId: string;
@@ -52,6 +53,14 @@ export async function prepareValidatedCustomerOrder(params: {
     scheduledFor,
     requireOnlineMinimum = false,
   } = params;
+
+  const normalizedCustomerPhone = normalizeIndianPhone(customerPhone);
+  if (!normalizedCustomerPhone) {
+    return {
+      success: false as const,
+      error: 'Please enter a valid 10-digit mobile number (starting with 6-9).',
+    };
+  }
 
   const branch = await prisma.branch.findUnique({
     where: { id: branchId },
@@ -227,7 +236,7 @@ export async function prepareValidatedCustomerOrder(params: {
       subtotal,
       branchId,
       userId: currentUserId,
-      customerPhone,
+      customerPhone: normalizedCustomerPhone,
       customerEmail: currentUserEmail,
       instruction: couponInstruction,
     });

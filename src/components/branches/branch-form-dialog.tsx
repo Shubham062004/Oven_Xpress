@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import type { BranchWithManager } from '@/lib/branches/actions';
 import { createBranch, updateBranch } from '@/lib/branches/actions';
 import { createBranchSchema, updateBranchSchema } from '@/lib/validations/branch';
+import { sanitizePhoneInput, sanitizePincodeInput } from '@/lib/utils/phone';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -93,7 +94,7 @@ export function BranchFormDialog({
         city: branch.city ?? '',
         state: branch.state ?? '',
         postalCode: branch.postalCode ?? '',
-        phone: branch.phone ?? '',
+        phone: branch.phone ? sanitizePhoneInput(branch.phone) : '',
         email: branch.email ?? '',
         openingTime: branch.openingTime ?? '11:00',
         closingTime: branch.closingTime ?? '23:00',
@@ -367,9 +368,11 @@ export function BranchFormDialog({
             <Label htmlFor="branch-postalCode">Postal Code</Label>
             <Input
               id="branch-postalCode"
-              placeholder="e.g. 400001"
+              inputMode="numeric"
+              maxLength={6}
+              placeholder="6-digit PIN (e.g. 144411)"
               value={formData.postalCode}
-              onChange={(e) => updateField('postalCode', e.target.value)}
+              onChange={(e) => updateField('postalCode', sanitizePincodeInput(e.target.value))}
               disabled={isPending}
             />
           </div>
@@ -380,9 +383,12 @@ export function BranchFormDialog({
               <Label htmlFor="branch-phone">Phone</Label>
               <Input
                 id="branch-phone"
-                placeholder="e.g. +91 22 1234 5678"
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
+                placeholder="10-digit number (e.g. 8005497014)"
                 value={formData.phone}
-                onChange={(e) => updateField('phone', e.target.value)}
+                onChange={(e) => updateField('phone', sanitizePhoneInput(e.target.value))}
                 aria-invalid={!!getFieldError('phone')}
                 disabled={isPending}
               />
