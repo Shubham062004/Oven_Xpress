@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useRef, useMemo } from 'react';
+import { useState, useCallback, useRef, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -34,6 +34,14 @@ import { hasPermission } from '@/lib/permissions/check';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { getOrders, getOrderStats } from '@/lib/orders/actions';
 import type { OrderListItem, OrderStats } from '@/lib/orders/types';
+import {
+  DEFAULT_ORDER_PREP_MINUTES,
+  evaluateStageSla,
+  getEffectiveNewOrderStartIso,
+  getNewOrderTimeoutMinutes,
+  getReadyStageTimeoutMinutes,
+} from '@/lib/kitchen/sla-utils';
+import { getSlaBadgeClass } from '@/components/kitchen/kitchen-sla-widgets';
 import { useRealtime } from '@/lib/realtime/use-realtime';
 import type { OrderCreatedPayload } from '@/lib/realtime/types';
 
@@ -152,6 +160,73 @@ export function OrderListClient({
   // Sorting State
   const [sortColumn, setSortColumn] = useState<OrderSortColumn | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  const hasLiveSlaOrders = useMemo(
+    () =>
+      orders.some(
+        (o) =>
+          o.status === OrderStatus.CONFIRMED ||
+          o.status === OrderStatus.PREPARING ||
+          o.status === OrderStatus.READY
+      ),
+    [orders]
+  );
+
+  useEffect(() => {
+    if (!hasLiveSlaOrders) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [hasLiveSlaOrders]);
+
+  const renderOrderSlaPill = (ord: OrderListItem) => {
+    if (
+      ord.status !== OrderStatus.CONFIRMED &&
+      ord.status !== OrderStatus.PREPARING &&
+      ord.status !== OrderStatus.READY
+    ) {
+      return null;
+    }
+
+    const prepMax = ord.targetPrepMinutes || DEFAULT_ORDER_PREP_MINUTES;
+    let startIso = ord.createdAt;
+    let timeoutMinutes = getNewOrderTimeoutMinutes(prepMax);
+    let stageLabel = 'Accept';
+
+    if (ord.status === OrderStatus.CONFIRMED) {
+      startIso = getEffectiveNewOrderStartIso({
+        createdAt: ord.createdAt,
+        confirmedAt: ord.confirmedAt,
+        scheduledFor: ord.scheduledFor,
+        targetPrepMinutes: prepMax,
+      });
+      timeoutMinutes = getNewOrderTimeoutMinutes(prepMax);
+      stageLabel = `Accept ${timeoutMinutes}m`;
+    } else if (ord.status === OrderStatus.PREPARING) {
+      startIso = ord.preparingAt || ord.confirmedAt || ord.createdAt;
+      timeoutMinutes = prepMax;
+      stageLabel = `Prep ${prepMax}m`;
+    } else if (ord.status === OrderStatus.READY) {
+      startIso = ord.readyAt || ord.createdAt;
+      timeoutMinutes = ord.readyTimeoutMinutes || getReadyStageTimeoutMinutes(ord.orderType);
+      stageLabel = `${ord.orderType === OrderType.TAKEAWAY ? 'Pickup' : ord.orderType} ${timeoutMinutes}m`;
+    }
+
+    const sla = evaluateStageSla({ startIso, timeoutMinutes, nowMs });
+
+    return (
+      <div
+        className={`mt-1 inline-flex items-center gap-1 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${getSlaBadgeClass(
+          sla.urgency
+        )}`}
+      >
+        <Clock className="size-2.5 shrink-0" />
+        <span>
+          {stageLabel} • {sla.formattedCountdown}
+        </span>
+      </div>
+    );
+  };
 
   // Dialog states
   const [cancelDialogOrder, setCancelDialogOrder] = useState<{
@@ -1071,7 +1146,12 @@ export function OrderListClient({
                           ₹{ord.totalAmount.toFixed(2)}
                         </TableCell>
 
-                        <TableCell>{getStatusBadge(ord.status)}</TableCell>
+                        <TableCell>
+                          <div className="flex flex-col items-start">
+                            {getStatusBadge(ord.status)}
+                            {renderOrderSlaPill(ord)}
+                          </div>
+                        </TableCell>
 
                         {/* Directly Visible Icon Buttons (Edit & Delete/Cancel) */}
                         <TableCell className="text-right">

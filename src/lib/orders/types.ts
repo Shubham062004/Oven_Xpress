@@ -36,6 +36,12 @@ export interface OrderListItem {
   notes: string | null;
   createdBy: string;
   createdAt: string;
+  confirmedAt?: string | null;
+  preparingAt?: string | null;
+  readyAt?: string | null;
+  scheduledFor?: string | null;
+  targetPrepMinutes?: number;
+  readyTimeoutMinutes?: number;
 }
 
 export interface OrderDetail {

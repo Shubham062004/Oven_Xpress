@@ -218,26 +218,30 @@ export function KitchenDishCheckpointRow({
             <Button
               type="button"
               size="sm"
-              disabled={isBusy || !evaluation.canPressRedDelay}
+              disabled={isBusy || !evaluation.canPressRedDelay || evaluation.isSnoozedNotReady}
               onClick={(e) => {
                 e.stopPropagation();
                 onDeferNotReady(orderId, item.id);
               }}
               title={
-                evaluation.canPressRedDelay
-                  ? `Mark not ready yet (re-alerts before ${orderMaxPrepMinutes}m max limit)`
+                evaluation.isSnoozedNotReady
+                  ? `Already marked not ready — re-alert in ${formatDurationMinSec(evaluation.reAlertInSeconds)}`
+                  : evaluation.canPressRedDelay
+                  ? `Mark not ready yet (only allowed until ${orderMaxPrepMinutes}m order max)`
                   : `Order max prep time (${orderMaxPrepMinutes}m) reached — cannot delay further`
               }
               className={`flex-1 h-7 text-[11px] font-bold border-0 gap-1 ${
-                evaluation.canPressRedDelay
+                evaluation.canPressRedDelay && !evaluation.isSnoozedNotReady
                   ? 'bg-red-600 hover:bg-red-700 text-white'
                   : 'bg-red-500/20 text-red-700 dark:text-red-300 cursor-not-allowed'
               }`}
             >
               <XCircle className="h-3 w-3" />
-              {evaluation.canPressRedDelay
-                ? `Not Ready (≤${orderMaxPrepMinutes}m)`
-                : `Limit ${orderMaxPrepMinutes}m Reached`}
+              {evaluation.isRedDelayExpired
+                ? `Limit ${orderMaxPrepMinutes}m Reached`
+                : evaluation.isSnoozedNotReady
+                ? `Not Ready • ${formatDurationMinSec(evaluation.reAlertInSeconds)}`
+                : `Not Ready (≤${orderMaxPrepMinutes}m)`}
             </Button>
           </div>
         </div>

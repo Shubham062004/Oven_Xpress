@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useTransition, useRef } from 'react';
+import { useState, useEffect, useCallback, useTransition, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -48,13 +48,16 @@ import {
   type KitchenStockItem,
 } from '@/lib/kitchen/actions';
 import {
+  evaluateItemPrepCheckpoint,
   evaluateStageSla,
   getEffectiveNewOrderStartIso,
   getNewOrderTimeoutMinutes,
+  getReadyStageTimeoutMinutes,
 } from '@/lib/kitchen/sla-utils';
 import {
   KitchenDishCheckpointRow,
   KitchenSlaHeaderBadge,
+  getSlaBadgeClass,
   getSlaCardBorderClass,
 } from '@/components/kitchen/kitchen-sla-widgets';
 import type {
@@ -261,6 +264,96 @@ export function KitchenBoardClient({
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  // Compute board-wide SLA counts & trigger audible alert once per new overdue/dish alert
+  const triggeredSlaAlertsRef = useRef<Set<string>>(new Set());
+  const slaSummary = useMemo(() => {
+    let overdueCount = 0;
+    let lowCount = 0;
+    let dishAlertCount = 0;
+    const chimeKeys: string[] = [];
+
+    for (const o of boardData.newOrders) {
+      const sla = evaluateStageSla({
+        startIso: getEffectiveNewOrderStartIso(o),
+        timeoutMinutes: getNewOrderTimeoutMinutes(o.targetPrepMinutes),
+        nowMs: currentTime,
+      });
+      if (sla.urgency === 'overdue') {
+        overdueCount += 1;
+        chimeKeys.push(`overdue:NEW:${o.id}`);
+      } else if (sla.urgency === 'low') {
+        lowCount += 1;
+      }
+      const hasDelayedDish = o.items.some(
+        (it) => sla.elapsedSeconds >= Math.max(1, it.preparationTimeMinutes) * 60
+      );
+      if (hasDelayedDish) {
+        dishAlertCount += 1;
+        chimeKeys.push(`unstarted:${o.id}`);
+      }
+    }
+
+    for (const o of boardData.preparingOrders) {
+      const prepIso = o.preparingAt || o.createdAt;
+      const sla = evaluateStageSla({
+        startIso: prepIso,
+        timeoutMinutes: o.targetPrepMinutes,
+        nowMs: currentTime,
+      });
+      if (sla.urgency === 'overdue') {
+        overdueCount += 1;
+        chimeKeys.push(`overdue:PREP:${o.id}`);
+      } else if (sla.urgency === 'low') {
+        lowCount += 1;
+      }
+      for (const it of o.items) {
+        const chk = evaluateItemPrepCheckpoint({
+          itemPrepMinutes: it.preparationTimeMinutes > 0 ? it.preparationTimeMinutes : 1,
+          orderMaxPrepMinutes: o.targetPrepMinutes,
+          orderStartIso: prepIso,
+          prepState: it.prepState,
+          prepCheckedAt: it.prepCheckedAt,
+          nowMs: currentTime,
+        });
+        if (chk.showPrompt) {
+          dishAlertCount += 1;
+          if (chk.shouldTriggerAlertChime) {
+            chimeKeys.push(`dish:${o.id}:${it.id}:${chk.isRedDelayExpired ? 'max' : 'due'}`);
+          }
+        }
+      }
+    }
+
+    for (const o of boardData.readyOrders) {
+      const sla = evaluateStageSla({
+        startIso: o.readyAt || o.createdAt,
+        timeoutMinutes: o.readyTimeoutMinutes || getReadyStageTimeoutMinutes(o.orderType),
+        nowMs: currentTime,
+      });
+      if (sla.urgency === 'overdue') {
+        overdueCount += 1;
+        chimeKeys.push(`overdue:READY:${o.id}`);
+      } else if (sla.urgency === 'low') {
+        lowCount += 1;
+      }
+    }
+
+    return { overdueCount, lowCount, dishAlertCount, chimeKeys };
+  }, [boardData.newOrders, boardData.preparingOrders, boardData.readyOrders, currentTime]);
+
+  useEffect(() => {
+    let hasBrandNewAlert = false;
+    for (const key of slaSummary.chimeKeys) {
+      if (!triggeredSlaAlertsRef.current.has(key)) {
+        triggeredSlaAlertsRef.current.add(key);
+        hasBrandNewAlert = true;
+      }
+    }
+    if (hasBrandNewAlert) {
+      playNewOrderChime();
+    }
+  }, [slaSummary.chimeKeys, playNewOrderChime]);
 
   // Fetch kitchen orders via lightweight ETag endpoint
   const fetchBoard = useCallback(
@@ -912,6 +1005,36 @@ export function KitchenBoardClient({
         </div>
       )}
 
+      {/* Live SLA Health & Per-Dish Alert Strip */}
+      {(slaSummary.overdueCount > 0 || slaSummary.lowCount > 0 || slaSummary.dishAlertCount > 0) && (
+        <div
+          role="status"
+          className={`px-4 py-1.5 border-b text-xs font-bold flex flex-wrap items-center gap-3 ${
+            slaSummary.overdueCount > 0
+              ? 'bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-300'
+              : 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300'
+          }`}
+        >
+          {slaSummary.overdueCount > 0 && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
+              Overdue SLA: {slaSummary.overdueCount}
+            </span>
+          )}
+          {slaSummary.lowCount > 0 && (
+            <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+              <span className="h-2 w-2 rounded-full bg-amber-400" />
+              Low Time: {slaSummary.lowCount}
+            </span>
+          )}
+          {slaSummary.dishAlertCount > 0 && (
+            <span className="inline-flex items-center gap-1.5">
+              Dish Readiness Alerts: {slaSummary.dishAlertCount}
+            </span>
+          )}
+        </div>
+      )}
+
       {/* ── Main KDS Board Grid ──────────────────────────────────────────────── */}
       <main className="flex-1 p-3 sm:p-4 overflow-x-auto space-y-4">
         {/* UPCOMING SCHEDULED ORDERS SECTION (auto-promotes to New Orders at scheduledFor - prep - 5m) */}
@@ -1039,10 +1162,15 @@ export function KitchenBoardClient({
                       timeoutMinutes: getNewOrderTimeoutMinutes(order.targetPrepMinutes),
                       nowMs: currentTime,
                     });
-                    const unstartedDelayedItem = order.items.find((item) => {
-                      const itemMins = item.preparationTimeMinutes > 0 ? item.preparationTimeMinutes : 1;
-                      return newOrderSla.elapsedSeconds >= itemMins * 60;
-                    });
+                    const unstartedDelayedItems = order.items
+                      .filter((item) => {
+                        const itemMins = item.preparationTimeMinutes > 0 ? item.preparationTimeMinutes : 1;
+                        return newOrderSla.elapsedSeconds >= itemMins * 60;
+                      })
+                      .sort(
+                        (a, b) =>
+                          (b.preparationTimeMinutes || 1) - (a.preparationTimeMinutes || 1)
+                      );
 
                     return (
                       <Card
@@ -1090,10 +1218,17 @@ export function KitchenBoardClient({
                             sla={newOrderSla}
                             label={`Accept SLA ${getNewOrderTimeoutMinutes(order.targetPrepMinutes)}m • Max ${order.targetPrepMinutes}m`}
                           />
-                          {unstartedDelayedItem && (
-                            <div className="rounded-md bg-red-500/15 border border-red-500/35 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 dark:text-red-300">
-                              Alert: Not started yet! {unstartedDelayedItem.itemName} (
-                              {unstartedDelayedItem.preparationTimeMinutes || 1}m prep) already waiting.
+                          {unstartedDelayedItems.length > 0 && (
+                            <div className="rounded-md bg-red-500/15 border border-red-500/35 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 dark:text-red-300 space-y-0.5">
+                              <div>Alert: Order not started yet! Prep time elapsed for:</div>
+                              <div className="font-bold">
+                                {unstartedDelayedItems
+                                  .map(
+                                    (d) =>
+                                      `${d.itemName} (${d.preparationTimeMinutes > 0 ? d.preparationTimeMinutes : 1}m)`
+                                  )
+                                  .join(', ')}
+                              </div>
                             </div>
                           )}
 
@@ -1395,8 +1530,16 @@ export function KitchenBoardClient({
                               >
                                 <Printer className="h-3.5 w-3.5" />
                               </Button>
-                              <Badge className="bg-emerald-500 text-white font-bold text-[10px] px-2">
-                                READY
+                              <Badge
+                                className={`font-bold text-[10px] px-2 border ${getSlaBadgeClass(
+                                  readySla.urgency
+                                )}`}
+                              >
+                                {readySla.urgency === 'overdue'
+                                  ? 'OVERDUE'
+                                  : readySla.urgency === 'low'
+                                  ? 'DUE SOON'
+                                  : 'READY'}
                               </Badge>
                             </div>
                           </div>

@@ -29,6 +29,7 @@ export interface ItemCheckpointEvaluation {
   isRedDelayExpired: boolean;
   isSnoozedNotReady: boolean;
   reAlertInSeconds: number;
+  shouldTriggerAlertChime: boolean;
   urgency: SlaUrgency;
 }
 
@@ -208,6 +209,7 @@ export function evaluateItemPrepCheckpoint(params: {
       isRedDelayExpired: false,
       isSnoozedNotReady: false,
       reAlertInSeconds: 0,
+      shouldTriggerAlertChime: false,
       urgency: 'ok',
     };
   }
@@ -230,6 +232,7 @@ export function evaluateItemPrepCheckpoint(params: {
       isRedDelayExpired: false,
       isSnoozedNotReady: false,
       reAlertInSeconds: 0,
+      shouldTriggerAlertChime: false,
       urgency: remainingToItemSeconds <= itemLowThreshold ? 'low' : 'ok',
     };
   }
@@ -258,11 +261,13 @@ export function evaluateItemPrepCheckpoint(params: {
           remainingToItemSeconds,
           remainingToOrderMaxSeconds,
           isDueOrPast: true,
-          showPrompt: false,
+          // Keep Green "Ready" approval card visible while snoozed, muted chime until re-alert
+          showPrompt: true,
           canPressRedDelay,
           isRedDelayExpired: false,
           isSnoozedNotReady: true,
           reAlertInSeconds: secondsUntilReAlert,
+          shouldTriggerAlertChime: false,
           urgency: 'low',
         };
       }
@@ -281,6 +286,7 @@ export function evaluateItemPrepCheckpoint(params: {
     isRedDelayExpired,
     isSnoozedNotReady: false,
     reAlertInSeconds: 0,
+    shouldTriggerAlertChime: true,
     urgency: isRedDelayExpired ? 'overdue' : 'low',
   };
 }

@@ -43,6 +43,10 @@ import { deriveOrderPaymentSummary } from '@/lib/payments/constants';
 import { createAuditLog } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
 import { getSetting, getCustomerPricingConfig } from '@/lib/settings/settings-service';
+import {
+  calculateOrderMaxPrepMinutes,
+  getReadyStageTimeoutMinutes,
+} from '@/lib/kitchen/sla-utils';
 import { generateOrderNumber } from '@/lib/orders/order-number';
 import { formatDateIST, getISTDayBoundsUTC } from '@/lib/reports/ist-date-utils';
 import { PLACED_ORDER_STATUSES } from '@/lib/reports/constants';
@@ -170,6 +174,11 @@ export async function getOrders(
         include: {
           branch: { select: { name: true, code: true } },
           table: { select: { tableNumber: true } },
+          items: {
+            select: {
+              menuItem: { select: { preparationTimeMinutes: true } },
+            },
+          },
           _count: { select: { items: true } },
         },
       }),
@@ -179,6 +188,11 @@ export async function getOrders(
       include: {
         branch: { select: { name: true; code: true } };
         table: { select: { tableNumber: true } };
+        items: {
+          select: {
+            menuItem: { select: { preparationTimeMinutes: true } };
+          };
+        };
         _count: { select: { items: true } };
       };
     }>;
@@ -205,6 +219,16 @@ export async function getOrders(
       notes: o.notes,
       createdBy: o.createdBy,
       createdAt: o.createdAt.toISOString(),
+      confirmedAt: o.confirmedAt?.toISOString() || null,
+      preparingAt: o.preparingAt?.toISOString() || null,
+      readyAt: o.readyAt?.toISOString() || null,
+      scheduledFor: o.scheduledFor?.toISOString() || null,
+      targetPrepMinutes: calculateOrderMaxPrepMinutes(
+        o.items.map((item) => ({
+          preparationTimeMinutes: item.menuItem.preparationTimeMinutes,
+        }))
+      ),
+      readyTimeoutMinutes: getReadyStageTimeoutMinutes(o.orderType),
     }));
 
     return {

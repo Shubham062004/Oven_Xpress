@@ -125,7 +125,7 @@ describe('Per-dish KDS checkpoint alerts (bounded strictly to order max prep tim
     assert.equal(evalDue.isRedDelayExpired, false);
   });
 
-  it('snoozes briefly when Red is clicked before 15m max, then re-alerts and locks Red strictly at 15m', () => {
+  it('snoozes chime while keeping Green Ready prompt visible when Red is clicked before 15m max, then locks Red at 15m', () => {
     const checkedMs = prepStartMs + 10 * 60 * 1000;
     const snoozed = evaluateItemPrepCheckpoint({
       itemPrepMinutes: 10,
@@ -136,10 +136,11 @@ describe('Per-dish KDS checkpoint alerts (bounded strictly to order max prep tim
       nowMs: checkedMs + 20 * 1000,
     });
     assert.equal(snoozed.isSnoozedNotReady, true);
-    assert.equal(snoozed.showPrompt, false);
+    assert.equal(snoozed.showPrompt, true);
+    assert.equal(snoozed.shouldTriggerAlertChime, false);
     assert.equal(snoozed.canPressRedDelay, true);
 
-    // At 15m 00s (order max reached), Red delay MUST be disabled and prompt shown
+    // At 15m 00s (order max reached), Red delay MUST be disabled and chime re-enabled
     const atMax = evaluateItemPrepCheckpoint({
       itemPrepMinutes: 10,
       orderMaxPrepMinutes: 15,
@@ -151,6 +152,7 @@ describe('Per-dish KDS checkpoint alerts (bounded strictly to order max prep tim
     assert.equal(atMax.showPrompt, true);
     assert.equal(atMax.canPressRedDelay, false);
     assert.equal(atMax.isRedDelayExpired, true);
+    assert.equal(atMax.shouldTriggerAlertChime, true);
     assert.equal(atMax.urgency, 'overdue');
   });
 
