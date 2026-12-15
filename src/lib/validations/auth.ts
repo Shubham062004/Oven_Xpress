@@ -34,12 +34,19 @@ export const strongPasswordSchema = z
   .string()
   .min(8, { message: 'Password must be at least 8 characters long' })
   .max(128, { message: 'Password cannot exceed 128 characters' })
-  .regex(/[A-Z]/, { message: 'Password must contain at least one uppercase letter' })
-  .regex(/[a-z]/, { message: 'Password must contain at least one lowercase letter' })
+  .regex(/[A-Z]/, {
+    message: 'Password must contain at least one uppercase letter',
+  })
+  .regex(/[a-z]/, {
+    message: 'Password must contain at least one lowercase letter',
+  })
   .regex(/[0-9]/, { message: 'Password must contain at least one number' })
-  .regex(/[^A-Za-z0-9]/, { message: 'Password must contain at least one special character' })
+  .regex(/[^A-Za-z0-9]/, {
+    message: 'Password must contain at least one special character',
+  })
   .refine((val) => !COMMON_WEAK_PASSWORDS.has(val.toLowerCase()), {
-    message: 'This password is too common and easily guessed. Please choose a stronger password.',
+    message:
+      'This password is too common and easily guessed. Please choose a stronger password.',
   });
 
 export const loginSchema = z.object({
@@ -56,9 +63,7 @@ export const loginSchema = z.object({
           'Please enter a valid email address or 10-digit Indian mobile number',
       }
     ),
-  password: z
-    .string()
-    .min(1, { message: 'Password is required' }),
+  password: z.string().min(1, { message: 'Password is required' }),
   callbackUrl: z
     .string()
     .optional()
@@ -82,7 +87,9 @@ export const resetPasswordSchema = z
       .min(32, { message: 'Invalid or missing password reset token' })
       .max(128, { message: 'Invalid reset token format' }),
     password: strongPasswordSchema,
-    confirmPassword: z.string().min(1, { message: 'Please confirm your new password' }),
+    confirmPassword: z
+      .string()
+      .min(1, { message: 'Please confirm your new password' }),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: 'Passwords do not match',
@@ -123,11 +130,14 @@ export const registerSchema = z
       .trim()
       .min(1, { message: 'Phone number is required' })
       .refine((val) => isValidIndianMobile(val), {
-        message: 'Please enter a valid 10-digit Indian mobile number (starting with 6-9)',
+        message:
+          'Please enter a valid 10-digit Indian mobile number (starting with 6-9)',
       })
       .transform((val) => normalizeIndianPhone(val) ?? val),
     password: strongPasswordSchema,
-    confirmPassword: z.string().min(1, { message: 'Please confirm your password' }),
+    confirmPassword: z
+      .string()
+      .min(1, { message: 'Please confirm your password' }),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: 'Passwords do not match',
@@ -143,9 +153,13 @@ export type ResendVerificationInput = z.infer<typeof resendVerificationSchema>;
 
 export const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, { message: 'Current password is required' }),
+    currentPassword: z
+      .string()
+      .min(1, { message: 'Current password is required' }),
     newPassword: strongPasswordSchema,
-    confirmPassword: z.string().min(1, { message: 'Please confirm your new password' }),
+    confirmPassword: z
+      .string()
+      .min(1, { message: 'Please confirm your new password' }),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
     message: 'New password and confirmation do not match',
@@ -179,11 +193,7 @@ export const updateProfileSchema = z.object({
     .refine((val) => !val || isValidIndianMobile(val), {
       message: INDIAN_MOBILE_PROFILE_ERR,
     }),
-  avatarUrl: z
-    .string()
-    .trim()
-    .optional()
-    .nullable(),
+  avatarUrl: z.string().trim().optional().nullable(),
   dateOfBirth: z
     .string()
     .trim()
@@ -208,7 +218,9 @@ export const updateProfileSchema = z.object({
   emergencyContactName: z
     .string()
     .trim()
-    .max(100, { message: 'Emergency contact name cannot exceed 100 characters' })
+    .max(100, {
+      message: 'Emergency contact name cannot exceed 100 characters',
+    })
     .optional()
     .nullable(),
   emergencyContactPhone: z

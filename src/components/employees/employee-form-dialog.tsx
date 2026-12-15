@@ -185,43 +185,43 @@ export function EmployeeFormDialog({
 
     const payload = isEditing
       ? {
-          firstName: formData.firstName.trim(),
-          lastName: formData.lastName.trim(),
+        firstName: formData.firstName.trim(),
+        lastName: formData.lastName.trim(),
+        phone: formData.phone.trim(),
+        email: cleanEmail || undefined,
+        dateOfBirth: formData.dateOfBirth || undefined,
+        address: formData.address.trim() || undefined,
+        employeeCode: formData.employeeCode.trim().toUpperCase(),
+        joiningDate: formData.joiningDate,
+        employmentStatus: formData.employmentStatus,
+        salary: Number(formData.salary) || 0,
+        salaryType: formData.salaryType,
+        emergencyContactName: formData.emergencyContactName.trim() || undefined,
+        emergencyContactPhone: formData.emergencyContactPhone.trim() || undefined,
+        designation: formData.designation || 'Unassigned',
+        branchId: formData.branchId || null,
+      }
+      : (() => {
+        const { firstName, lastName } = splitEmployeeFullName(formData.name);
+        return {
+          name: formData.name.trim(),
+          firstName,
+          lastName,
+          email: cleanEmail,
           phone: formData.phone.trim(),
-          email: cleanEmail || undefined,
-          dateOfBirth: formData.dateOfBirth || undefined,
-          address: formData.address.trim() || undefined,
           employeeCode: formData.employeeCode.trim().toUpperCase(),
           joiningDate: formData.joiningDate,
-          employmentStatus: formData.employmentStatus,
           salary: Number(formData.salary) || 0,
-          salaryType: formData.salaryType,
-          emergencyContactName: formData.emergencyContactName.trim() || undefined,
-          emergencyContactPhone: formData.emergencyContactPhone.trim() || undefined,
-          designation: formData.designation || 'Unassigned',
-          branchId: formData.branchId || null,
-        }
-      : (() => {
-          const { firstName, lastName } = splitEmployeeFullName(formData.name);
-          return {
-            name: formData.name.trim(),
-            firstName,
-            lastName,
-            email: cleanEmail,
-            phone: formData.phone.trim(),
-            employeeCode: formData.employeeCode.trim().toUpperCase(),
-            joiningDate: formData.joiningDate,
-            salary: Number(formData.salary) || 0,
-            salaryType: 'MONTHLY' as const,
-            employmentStatus: 'ACTIVE' as const,
-            designation: 'Unassigned',
-            branchId: null,
-            createLoginAccount: true,
-            loginEmail: cleanEmail,
-            loginPassword: DEFAULT_EMPLOYEE_INITIAL_PASSWORD,
-            confirmPassword: DEFAULT_EMPLOYEE_INITIAL_PASSWORD,
-          };
-        })();
+          salaryType: 'MONTHLY' as const,
+          employmentStatus: 'ACTIVE' as const,
+          designation: 'Unassigned',
+          branchId: null,
+          createLoginAccount: true,
+          loginEmail: cleanEmail,
+          loginPassword: DEFAULT_EMPLOYEE_INITIAL_PASSWORD,
+          confirmPassword: DEFAULT_EMPLOYEE_INITIAL_PASSWORD,
+        };
+      })();
 
     startTransition(async () => {
       let result;
@@ -237,18 +237,18 @@ export function EmployeeFormDialog({
           isEditing
             ? `Employee ${result.data?.firstName} ${result.data?.lastName} updated.`
             : result.createdCredentials
-            ? `Employee ${result.data?.firstName} ${result.data?.lastName} and login account created.`
-            : `Employee ${result.data?.firstName} ${result.data?.lastName} added successfully.`
+              ? `Employee ${result.data?.firstName} ${result.data?.lastName} and login account created.`
+              : `Employee ${result.data?.firstName} ${result.data?.lastName} added successfully.`
         );
 
         onOpenChange(false);
         onSuccess(
           result.createdCredentials && result.data
             ? {
-                employeeName: `${result.data.firstName} ${result.data.lastName}`,
-                loginId: result.createdCredentials.loginId,
-                temporaryPassword: result.createdCredentials.temporaryPassword,
-              }
+              employeeName: `${result.data.firstName} ${result.data.lastName}`,
+              loginId: result.createdCredentials.loginId,
+              temporaryPassword: result.createdCredentials.temporaryPassword,
+            }
             : undefined
         );
       } else {
@@ -431,338 +431,338 @@ export function EmployeeFormDialog({
             </DialogFooter>
           </form>
         ) : (
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Section 1: Personal Information */}
-          <div className="space-y-3">
-            <h3 className="border-b pb-1 text-sm font-semibold text-foreground">
-              1. Personal Information
-            </h3>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-firstName">
-                  First Name <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="emp-firstName"
-                  value={formData.firstName}
-                  onChange={(e) => updateField('firstName', e.target.value)}
-                  placeholder="e.g. John"
-                  disabled={isPending}
-                  aria-invalid={!!fieldErrors.firstName}
-                />
-                {fieldErrors.firstName && (
-                  <p className="text-xs text-destructive">{fieldErrors.firstName[0]}</p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-lastName">Last Name</Label>
-                <Input
-                  id="emp-lastName"
-                  value={formData.lastName}
-                  onChange={(e) => updateField('lastName', e.target.value)}
-                  placeholder="e.g. Doe"
-                  disabled={isPending}
-                  aria-invalid={!!fieldErrors.lastName}
-                />
-                {fieldErrors.lastName && (
-                  <p className="text-xs text-destructive">{fieldErrors.lastName[0]}</p>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-phone">
-                  Phone Number <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="emp-phone"
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={10}
-                  value={formData.phone}
-                  onChange={(e) => updateField('phone', sanitizePhoneInput(e.target.value))}
-                  placeholder="10-digit mobile (e.g. 9876543210)"
-                  disabled={isPending}
-                  aria-invalid={!!fieldErrors.phone}
-                />
-                {fieldErrors.phone && (
-                  <p className="text-xs text-destructive">{fieldErrors.phone[0]}</p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-email">Email Address</Label>
-                <Input
-                  id="emp-email"
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) => updateField('email', e.target.value)}
-                  placeholder="staff@ovenxpress.com"
-                  disabled={isPending}
-                  aria-invalid={!!fieldErrors.email}
-                />
-                {fieldErrors.email && (
-                  <p className="text-xs text-destructive">{fieldErrors.email[0]}</p>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-dob">Date of Birth</Label>
-                <Input
-                  id="emp-dob"
-                  type="date"
-                  value={formData.dateOfBirth}
-                  onChange={(e) => updateField('dateOfBirth', e.target.value)}
-                  disabled={isPending}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-address">Residential Address</Label>
-                <Input
-                  id="emp-address"
-                  value={formData.address}
-                  onChange={(e) => updateField('address', e.target.value)}
-                  placeholder="Street address, city"
-                  disabled={isPending}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Section 2: Employment Details (ID & Date of Joining) */}
-          <div className="space-y-3">
-            <h3 className="border-b pb-1 text-sm font-semibold text-foreground">
-              2. Employment Information
-            </h3>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-code">
-                  Employee ID / Code <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="emp-code"
-                  value={formData.employeeCode}
-                  onChange={(e) => updateField('employeeCode', e.target.value.toUpperCase())}
-                  placeholder="e.g. EMP-0010"
-                  disabled={isEditing || isPending}
-                  aria-invalid={!!fieldErrors.employeeCode}
-                  className="font-mono uppercase"
-                />
-                {isEditing ? (
-                  <p className="text-xs text-muted-foreground">
-                    Employee ID is an immutable identifier.
-                  </p>
-                ) : (
-                  fieldErrors.employeeCode && (
-                    <p className="text-xs text-destructive">{fieldErrors.employeeCode[0]}</p>
-                  )
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-joiningDate">
-                  Date of Joining <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="emp-joiningDate"
-                  type="date"
-                  value={formData.joiningDate}
-                  onChange={(e) => updateField('joiningDate', e.target.value)}
-                  disabled={isPending}
-                  aria-invalid={!!fieldErrors.joiningDate}
-                />
-                {fieldErrors.joiningDate && (
-                  <p className="text-xs text-destructive">{fieldErrors.joiningDate[0]}</p>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-branch">Assigned Branch</Label>
-                <Select
-                  value={formData.branchId || '__UNASSIGNED__'}
-                  onValueChange={(val) =>
-                    updateField('branchId', val === '__UNASSIGNED__' ? '' : (val ?? ''))
-                  }
-                >
-                  <SelectTrigger id="emp-branch" className="w-full" disabled={isPending}>
-                    <SelectValue placeholder="Unassigned">
-                      {(val) => {
-                        if (!val || val === '__UNASSIGNED__') return 'Unassigned';
-                        const match = branches.find((b) => b.id === val);
-                        return match ? `${match.name} (${match.city})` : String(val);
-                      }}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__UNASSIGNED__">Unassigned</SelectItem>
-                    {branches.map((b) => (
-                      <SelectItem key={b.id} value={b.id}>
-                        {b.name} ({b.city})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-designation">Work Role / Designation</Label>
-                <Select
-                  value={formData.designation || 'Unassigned'}
-                  onValueChange={(val) => updateField('designation', val ?? 'Unassigned')}
-                >
-                  <SelectTrigger id="emp-designation" className="w-full" disabled={isPending}>
-                    <SelectValue placeholder="Select designation" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Unassigned">Unassigned</SelectItem>
-                    {APPROVED_DESIGNATIONS.map((d) => (
-                      <SelectItem key={d} value={d}>
-                        {d}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {isEditing && (
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Section 1: Personal Information */}
+            <div className="space-y-3">
+              <h3 className="border-b pb-1 text-sm font-semibold text-foreground">
+                1. Personal Information
+              </h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="emp-status">Employment Status</Label>
+                  <Label htmlFor="emp-firstName">
+                    First Name <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="emp-firstName"
+                    value={formData.firstName}
+                    onChange={(e) => updateField('firstName', e.target.value)}
+                    placeholder="e.g. John"
+                    disabled={isPending}
+                    aria-invalid={!!fieldErrors.firstName}
+                  />
+                  {fieldErrors.firstName && (
+                    <p className="text-xs text-destructive">{fieldErrors.firstName[0]}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="emp-lastName">Last Name</Label>
+                  <Input
+                    id="emp-lastName"
+                    value={formData.lastName}
+                    onChange={(e) => updateField('lastName', e.target.value)}
+                    placeholder="e.g. Doe"
+                    disabled={isPending}
+                    aria-invalid={!!fieldErrors.lastName}
+                  />
+                  {fieldErrors.lastName && (
+                    <p className="text-xs text-destructive">{fieldErrors.lastName[0]}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="emp-phone">
+                    Phone Number <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="emp-phone"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={formData.phone}
+                    onChange={(e) => updateField('phone', sanitizePhoneInput(e.target.value))}
+                    placeholder="10-digit mobile (e.g. 9876543210)"
+                    disabled={isPending}
+                    aria-invalid={!!fieldErrors.phone}
+                  />
+                  {fieldErrors.phone && (
+                    <p className="text-xs text-destructive">{fieldErrors.phone[0]}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="emp-email">Email Address</Label>
+                  <Input
+                    id="emp-email"
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => updateField('email', e.target.value)}
+                    placeholder="staff@ovenxpress.com"
+                    disabled={isPending}
+                    aria-invalid={!!fieldErrors.email}
+                  />
+                  {fieldErrors.email && (
+                    <p className="text-xs text-destructive">{fieldErrors.email[0]}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="emp-dob">Date of Birth</Label>
+                  <Input
+                    id="emp-dob"
+                    type="date"
+                    value={formData.dateOfBirth}
+                    onChange={(e) => updateField('dateOfBirth', e.target.value)}
+                    disabled={isPending}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="emp-address">Residential Address</Label>
+                  <Input
+                    id="emp-address"
+                    value={formData.address}
+                    onChange={(e) => updateField('address', e.target.value)}
+                    placeholder="Street address, city"
+                    disabled={isPending}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Section 2: Employment Details (ID & Date of Joining) */}
+            <div className="space-y-3">
+              <h3 className="border-b pb-1 text-sm font-semibold text-foreground">
+                2. Employment Information
+              </h3>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="emp-code">
+                    Employee ID / Code <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="emp-code"
+                    value={formData.employeeCode}
+                    onChange={(e) => updateField('employeeCode', e.target.value.toUpperCase())}
+                    placeholder="e.g. EMP-0010"
+                    disabled={isEditing || isPending}
+                    aria-invalid={!!fieldErrors.employeeCode}
+                    className="font-mono uppercase"
+                  />
+                  {isEditing ? (
+                    <p className="text-xs text-muted-foreground">
+                      Employee ID is an immutable identifier.
+                    </p>
+                  ) : (
+                    fieldErrors.employeeCode && (
+                      <p className="text-xs text-destructive">{fieldErrors.employeeCode[0]}</p>
+                    )
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="emp-joiningDate">
+                    Date of Joining <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="emp-joiningDate"
+                    type="date"
+                    value={formData.joiningDate}
+                    onChange={(e) => updateField('joiningDate', e.target.value)}
+                    disabled={isPending}
+                    aria-invalid={!!fieldErrors.joiningDate}
+                  />
+                  {fieldErrors.joiningDate && (
+                    <p className="text-xs text-destructive">{fieldErrors.joiningDate[0]}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="emp-branch">Assigned Branch</Label>
                   <Select
-                    value={formData.employmentStatus}
-                    onValueChange={(val) => updateField('employmentStatus', val ?? 'ACTIVE')}
+                    value={formData.branchId || '__UNASSIGNED__'}
+                    onValueChange={(val) =>
+                      updateField('branchId', val === '__UNASSIGNED__' ? '' : (val ?? ''))
+                    }
                   >
-                    <SelectTrigger id="emp-status" className="w-full" disabled={isPending}>
-                      <SelectValue placeholder="Status" />
+                    <SelectTrigger id="emp-branch" className="w-full" disabled={isPending}>
+                      <SelectValue placeholder="Unassigned">
+                        {(val) => {
+                          if (!val || val === '__UNASSIGNED__') return 'Unassigned';
+                          const match = branches.find((b) => b.id === val);
+                          return match ? `${match.name} (${match.city})` : String(val);
+                        }}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="ACTIVE">Active</SelectItem>
-                      <SelectItem value="INACTIVE">Inactive</SelectItem>
+                      <SelectItem value="__UNASSIGNED__">Unassigned</SelectItem>
+                      {branches.map((b) => (
+                        <SelectItem key={b.id} value={b.id}>
+                          {b.name} ({b.city})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="emp-designation">Work Role / Designation</Label>
+                  <Select
+                    value={formData.designation || 'Unassigned'}
+                    onValueChange={(val) => updateField('designation', val ?? 'Unassigned')}
+                  >
+                    <SelectTrigger id="emp-designation" className="w-full" disabled={isPending}>
+                      <SelectValue placeholder="Select designation" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Unassigned">Unassigned</SelectItem>
+                      {APPROVED_DESIGNATIONS.map((d) => (
+                        <SelectItem key={d} value={d}>
+                          {d}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
-            )}
-          </div>
 
-          {/* Section 3: Compensation */}
-          <div className="space-y-3">
-            <h3 className="border-b pb-1 text-sm font-semibold text-foreground">
-              3. Compensation
-            </h3>
+              {isEditing && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="emp-status">Employment Status</Label>
+                    <Select
+                      value={formData.employmentStatus}
+                      onValueChange={(val) => updateField('employmentStatus', val ?? 'ACTIVE')}
+                    >
+                      <SelectTrigger id="emp-status" className="w-full" disabled={isPending}>
+                        <SelectValue placeholder="Status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ACTIVE">Active</SelectItem>
+                        <SelectItem value="INACTIVE">Inactive</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
+            </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-salary">
-                  Basic Salary Amount <span className="text-destructive">*</span>
-                </Label>
-                <div className="relative">
-                  <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground">
-                    ₹
-                  </span>
+            {/* Section 3: Compensation */}
+            <div className="space-y-3">
+              <h3 className="border-b pb-1 text-sm font-semibold text-foreground">
+                3. Compensation
+              </h3>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="emp-salary">
+                    Basic Salary Amount <span className="text-destructive">*</span>
+                  </Label>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground">
+                      ₹
+                    </span>
+                    <Input
+                      id="emp-salary"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={formData.salary}
+                      onChange={(e) => updateField('salary', e.target.value)}
+                      placeholder="0.00"
+                      className="pl-7 font-mono"
+                      disabled={isPending}
+                      aria-invalid={!!fieldErrors.salary}
+                    />
+                  </div>
+                  {fieldErrors.salary && (
+                    <p className="text-xs text-destructive">{fieldErrors.salary[0]}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="emp-salaryType">Salary Type</Label>
+                  <Select
+                    value={formData.salaryType}
+                    onValueChange={(val) => updateField('salaryType', val ?? 'MONTHLY')}
+                  >
+                    <SelectTrigger id="emp-salaryType" className="w-full" disabled={isPending}>
+                      <SelectValue placeholder="Salary Type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="MONTHLY">Monthly</SelectItem>
+                      <SelectItem value="DAILY">Daily</SelectItem>
+                      <SelectItem value="HOURLY">Hourly</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </div>
+
+            {/* Section 4: Emergency Contact */}
+            <div className="space-y-3">
+              <h3 className="border-b pb-1 text-sm font-semibold text-foreground">
+                4. Emergency Contact
+              </h3>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="emp-emergName">Emergency Contact Name</Label>
                   <Input
-                    id="emp-salary"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={formData.salary}
-                    onChange={(e) => updateField('salary', e.target.value)}
-                    placeholder="0.00"
-                    className="pl-7 font-mono"
+                    id="emp-emergName"
+                    value={formData.emergencyContactName}
+                    onChange={(e) => updateField('emergencyContactName', e.target.value)}
+                    placeholder="Contact person name"
                     disabled={isPending}
-                    aria-invalid={!!fieldErrors.salary}
                   />
                 </div>
-                {fieldErrors.salary && (
-                  <p className="text-xs text-destructive">{fieldErrors.salary[0]}</p>
-                )}
-              </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-salaryType">Salary Type</Label>
-                <Select
-                  value={formData.salaryType}
-                  onValueChange={(val) => updateField('salaryType', val ?? 'MONTHLY')}
-                >
-                  <SelectTrigger id="emp-salaryType" className="w-full" disabled={isPending}>
-                    <SelectValue placeholder="Salary Type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="MONTHLY">Monthly</SelectItem>
-                    <SelectItem value="DAILY">Daily</SelectItem>
-                    <SelectItem value="HOURLY">Hourly</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          </div>
-
-          {/* Section 4: Emergency Contact */}
-          <div className="space-y-3">
-            <h3 className="border-b pb-1 text-sm font-semibold text-foreground">
-              4. Emergency Contact
-            </h3>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-emergName">Emergency Contact Name</Label>
-                <Input
-                  id="emp-emergName"
-                  value={formData.emergencyContactName}
-                  onChange={(e) => updateField('emergencyContactName', e.target.value)}
-                  placeholder="Contact person name"
-                  disabled={isPending}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-emergPhone">Emergency Contact Phone</Label>
-                <Input
-                  id="emp-emergPhone"
-                  type="tel"
-                  inputMode="numeric"
-                  maxLength={10}
-                  value={formData.emergencyContactPhone}
-                  onChange={(e) =>
-                    updateField('emergencyContactPhone', sanitizePhoneInput(e.target.value))
-                  }
-                  placeholder="10-digit mobile (e.g. 9876543210)"
-                  disabled={isPending}
-                  aria-invalid={!!fieldErrors.emergencyContactPhone}
-                />
-                {fieldErrors.emergencyContactPhone && (
-                  <p className="text-xs text-destructive">
-                    {fieldErrors.emergencyContactPhone[0]}
-                  </p>
-                )}
+                <div className="space-y-1.5">
+                  <Label htmlFor="emp-emergPhone">Emergency Contact Phone</Label>
+                  <Input
+                    id="emp-emergPhone"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={formData.emergencyContactPhone}
+                    onChange={(e) =>
+                      updateField('emergencyContactPhone', sanitizePhoneInput(e.target.value))
+                    }
+                    placeholder="10-digit mobile (e.g. 9876543210)"
+                    disabled={isPending}
+                    aria-invalid={!!fieldErrors.emergencyContactPhone}
+                  />
+                  {fieldErrors.emergencyContactPhone && (
+                    <p className="text-xs text-destructive">
+                      {fieldErrors.emergencyContactPhone[0]}
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
 
-          <DialogFooter className="gap-2 sm:gap-0 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={isPending}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={isPending}>
-              {isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
-              Save Changes
-            </Button>
-          </DialogFooter>
-        </form>
+            <DialogFooter className="gap-2 sm:gap-0 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+                disabled={isPending}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isPending}>
+                {isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
+                Save Changes
+              </Button>
+            </DialogFooter>
+          </form>
         )}
       </DialogContent>
     </Dialog>

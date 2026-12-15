@@ -2,7 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
-import { requirePermission, requireAuthentication, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
+import {
+  requirePermission,
+  requireAuthentication,
+  getAuthorizedBranchScope,
+  isBranchAuthorized,
+} from '@/lib/auth/guards';
 import { PERMISSIONS, ROLES } from '@/lib/permissions/definitions';
 import { hashPassword } from '@/lib/auth/password';
 import {
@@ -59,21 +64,29 @@ async function findEmployeeIdentityConflicts(
   }
 ): Promise<{ message: string; fieldErrors: Record<string, string[]> } | null> {
   const fieldErrors: Record<string, string[]> = {};
-  const cleanCode = params.employeeCode ? normalizeEmployeeCode(params.employeeCode) : null;
+  const cleanCode = params.employeeCode
+    ? normalizeEmployeeCode(params.employeeCode)
+    : null;
   const cleanEmail = params.email ? normalizeEmailAddress(params.email) : null;
-  const cleanPhone = params.phone ? normalizeIndianPhone(params.phone) ?? params.phone.trim() : null;
+  const cleanPhone = params.phone
+    ? (normalizeIndianPhone(params.phone) ?? params.phone.trim())
+    : null;
   const phoneVariants = cleanPhone ? buildPhoneMatchVariants(cleanPhone) : [];
 
   if (cleanCode) {
     const existingCode = await db.employee.findFirst({
       where: {
         employeeCode: { equals: cleanCode, mode: 'insensitive' },
-        ...(params.excludeEmployeeId ? { id: { not: params.excludeEmployeeId } } : {}),
+        ...(params.excludeEmployeeId
+          ? { id: { not: params.excludeEmployeeId } }
+          : {}),
       },
       select: { id: true, employeeCode: true },
     });
     if (existingCode) {
-      fieldErrors.employeeCode = [`Employee ID "${cleanCode}" is already assigned to another staff member.`];
+      fieldErrors.employeeCode = [
+        `Employee ID "${cleanCode}" is already assigned to another staff member.`,
+      ];
     }
   }
 
@@ -82,21 +95,27 @@ async function findEmployeeIdentityConflicts(
       db.employee.findFirst({
         where: {
           email: { equals: cleanEmail, mode: 'insensitive' },
-          ...(params.excludeEmployeeId ? { id: { not: params.excludeEmployeeId } } : {}),
+          ...(params.excludeEmployeeId
+            ? { id: { not: params.excludeEmployeeId } }
+            : {}),
         },
         select: { id: true },
       }),
       db.user.findFirst({
         where: {
           email: { equals: cleanEmail, mode: 'insensitive' },
-          ...(params.excludeUserId ? { id: { not: params.excludeUserId } } : {}),
+          ...(params.excludeUserId
+            ? { id: { not: params.excludeUserId } }
+            : {}),
         },
         select: { id: true },
       }),
     ]);
 
     if (existingEmpEmail || existingUserEmail) {
-      fieldErrors.email = [`Email "${cleanEmail}" is already used by another account or staff member.`];
+      fieldErrors.email = [
+        `Email "${cleanEmail}" is already used by another account or staff member.`,
+      ];
     }
   }
 
@@ -105,21 +124,27 @@ async function findEmployeeIdentityConflicts(
       db.employee.findFirst({
         where: {
           phone: { in: phoneVariants },
-          ...(params.excludeEmployeeId ? { id: { not: params.excludeEmployeeId } } : {}),
+          ...(params.excludeEmployeeId
+            ? { id: { not: params.excludeEmployeeId } }
+            : {}),
         },
         select: { id: true },
       }),
       db.user.findFirst({
         where: {
           phone: { in: phoneVariants },
-          ...(params.excludeUserId ? { id: { not: params.excludeUserId } } : {}),
+          ...(params.excludeUserId
+            ? { id: { not: params.excludeUserId } }
+            : {}),
         },
         select: { id: true },
       }),
     ]);
 
     if (existingEmpPhone || existingUserPhone) {
-      fieldErrors.phone = [`Phone number "${cleanPhone}" is already registered to another user or staff member.`];
+      fieldErrors.phone = [
+        `Phone number "${cleanPhone}" is already registered to another user or staff member.`,
+      ];
     }
   }
 
@@ -310,7 +335,10 @@ export async function getEmployees(
   } catch (error) {
     if (isRedirectError(error)) throw error;
     console.error('Failed to fetch employees:', error);
-    return { success: false, error: 'Failed to load employees. Please try again.' };
+    return {
+      success: false,
+      error: 'Failed to load employees. Please try again.',
+    };
   }
 }
 
@@ -358,10 +386,16 @@ export async function getEmployeeById(
 
     if (employee.branchId) {
       if (!isBranchAuthorized(scope, employee.branchId)) {
-        return { success: false, error: 'Unauthorized to view employee from this branch.' };
+        return {
+          success: false,
+          error: 'Unauthorized to view employee from this branch.',
+        };
       }
     } else if (!scope.isAllBranches) {
-      return { success: false, error: 'Unauthorized to view unassigned employee.' };
+      return {
+        success: false,
+        error: 'Unauthorized to view unassigned employee.',
+      };
     }
 
     return {
@@ -374,7 +408,10 @@ export async function getEmployeeById(
   } catch (error) {
     if (isRedirectError(error)) throw error;
     console.error('Failed to fetch employee details:', error);
-    return { success: false, error: 'Failed to load employee details. Please try again.' };
+    return {
+      success: false,
+      error: 'Failed to load employee details. Please try again.',
+    };
   }
 }
 
@@ -392,8 +429,12 @@ export async function getEmployeeStats(): Promise<ActionResult<EmployeeStats>> {
 
     const [total, active, inactive, branchGroup] = await Promise.all([
       prisma.employee.count({ where: branchFilter }),
-      prisma.employee.count({ where: { ...branchFilter, employmentStatus: 'ACTIVE' } }),
-      prisma.employee.count({ where: { ...branchFilter, employmentStatus: 'INACTIVE' } }),
+      prisma.employee.count({
+        where: { ...branchFilter, employmentStatus: 'ACTIVE' },
+      }),
+      prisma.employee.count({
+        where: { ...branchFilter, employmentStatus: 'INACTIVE' },
+      }),
       prisma.employee.groupBy({
         by: ['branchId'],
         where: branchFilter,
@@ -427,7 +468,9 @@ export async function getEmployeeStats(): Promise<ActionResult<EmployeeStats>> {
 /**
  * Fetches active branches for dropdown selection in employee forms (scoped to authorized branches).
  */
-export async function getActiveBranchesForSelect(): Promise<ActionResult<BranchOption[]>> {
+export async function getActiveBranchesForSelect(): Promise<
+  ActionResult<BranchOption[]>
+> {
   try {
     const user = await requirePermission(PERMISSIONS.EMPLOYEE_READ);
     const scope = await getAuthorizedBranchScope(user);
@@ -442,10 +485,7 @@ export async function getActiveBranchesForSelect(): Promise<ActionResult<BranchO
         code: true,
         city: true,
       },
-      orderBy: [
-        { status: 'asc' },
-        { name: 'asc' },
-      ],
+      orderBy: [{ status: 'asc' }, { name: 'asc' }],
     });
 
     return { success: true, data: branches };
@@ -509,7 +549,9 @@ export async function getAvailableUsersForLinking(
 /**
  * Fetches approved employee designations.
  */
-export async function getEmployeeDesignations(): Promise<ActionResult<string[]>> {
+export async function getEmployeeDesignations(): Promise<
+  ActionResult<string[]>
+> {
   try {
     await requirePermission(PERMISSIONS.EMPLOYEE_READ);
 
@@ -543,7 +585,8 @@ export async function createEmployee(
         path: '/employees/actions',
         method: 'POST',
         userId: currentUser.id,
-        reason: rateLimitCheck.reason || 'Account creation burst limit exceeded',
+        reason:
+          rateLimitCheck.reason || 'Account creation burst limit exceeded',
         details: { retryAfterSeconds: rateLimitCheck.retryAfterSeconds },
       });
 
@@ -588,9 +631,14 @@ export async function createEmployee(
     }
 
     const input = parsed.data;
-    const normalizedPhone = normalizeIndianPhone(input.phone) ?? input.phone.trim();
-    const effectiveLoginEmail = normalizeEmailAddress(input.loginEmail || input.email || '');
-    const normalizedEmployeeEmail = input.email ? normalizeEmailAddress(input.email) : '';
+    const normalizedPhone =
+      normalizeIndianPhone(input.phone) ?? input.phone.trim();
+    const effectiveLoginEmail = normalizeEmailAddress(
+      input.loginEmail || input.email || ''
+    );
+    const normalizedEmployeeEmail = input.email
+      ? normalizeEmailAddress(input.email)
+      : '';
 
     // Check employeeCode, email, and phone uniqueness up-front across BOTH Employee & User tables
     const conflict = await findEmployeeIdentityConflicts(prisma, {
@@ -614,7 +662,8 @@ export async function createEmployee(
       if (!isBranchAuthorized(scope, input.branchId)) {
         return {
           success: false,
-          error: 'Unauthorized: You do not have access to create employees for this branch.',
+          error:
+            'Unauthorized: You do not have access to create employees for this branch.',
           fieldErrors: { branchId: ['Unauthorized branch selection.'] },
         };
       }
@@ -635,7 +684,11 @@ export async function createEmployee(
         return {
           success: false,
           error: 'Active employees cannot be assigned to an inactive branch.',
-          fieldErrors: { branchId: ['Cannot assign an active employee to an inactive branch.'] },
+          fieldErrors: {
+            branchId: [
+              'Cannot assign an active employee to an inactive branch.',
+            ],
+          },
         };
       }
 
@@ -646,10 +699,13 @@ export async function createEmployee(
 
     // Rule 9: Explicit user linking or inline account creation
     let linkedUserId: string | null = null;
-    let createdCredentials: { loginId: string; temporaryPassword: string } | undefined;
+    let createdCredentials:
+      { loginId: string; temporaryPassword: string } | undefined;
 
     const shouldCreateLogin =
-      !input.userId && input.createLoginAccount !== false && effectiveLoginEmail.length > 0;
+      !input.userId &&
+      input.createLoginAccount !== false &&
+      effectiveLoginEmail.length > 0;
     const effectiveLoginPassword =
       (input.loginPassword && input.loginPassword.trim()) ||
       process.env.DEFAULT_EMPLOYEE_PASSWORD ||
@@ -678,7 +734,9 @@ export async function createEmployee(
 
       // Parse dates
       const joiningDate = new Date(input.joiningDate);
-      const dateOfBirth = input.dateOfBirth ? new Date(input.dateOfBirth) : null;
+      const dateOfBirth = input.dateOfBirth
+        ? new Date(input.dateOfBirth)
+        : null;
 
       // Create User and Employee atomically in a transaction guarded against races
       const { newEmployee, newUser } = await prisma.$transaction(async (tx) => {
@@ -689,7 +747,10 @@ export async function createEmployee(
           phone: normalizedPhone,
         });
         if (txConflict) {
-          throw new EmployeeIdentityConflictError(txConflict.message, txConflict.fieldErrors);
+          throw new EmployeeIdentityConflictError(
+            txConflict.message,
+            txConflict.fieldErrors
+          );
         }
 
         const createdUser = await tx.user.create({
@@ -761,7 +822,9 @@ export async function createEmployee(
         entityId: newUser.id,
         description: `Created system login account "${newUser.email}" for employee "${newEmployee.firstName} ${newEmployee.lastName}" with role ${targetRoleName}`,
         afterData: { email: newUser.email, role: targetRoleName },
-      }).catch((e: unknown) => console.error('Failed to create user audit log:', e));
+      }).catch((e: unknown) =>
+        console.error('Failed to create user audit log:', e)
+      );
 
       await createAuditLog({
         actorUserId: currentUser.id,
@@ -780,7 +843,9 @@ export async function createEmployee(
           salary: Number(newEmployee.salary),
           salaryType: newEmployee.salaryType,
         },
-      }).catch((e: unknown) => console.error('Failed to create employee audit log:', e));
+      }).catch((e: unknown) =>
+        console.error('Failed to create employee audit log:', e)
+      );
 
       const missingProfile = getMissingEmployeeProfileFields(newEmployee);
       if (missingProfile.length > 0) {
@@ -790,7 +855,9 @@ export async function createEmployee(
           branchId: newEmployee.branchId,
           roleName: targetRoleName,
           missingFields: missingProfile,
-        }).catch((e: unknown) => console.error('Failed to send profile reminder notification:', e));
+        }).catch((e: unknown) =>
+          console.error('Failed to send profile reminder notification:', e)
+        );
       }
 
       revalidatePath('/employees');
@@ -831,7 +898,9 @@ export async function createEmployee(
         return {
           success: false,
           error: 'This user account is already linked to another employee.',
-          fieldErrors: { userId: ['User account is already linked to another staff member.'] },
+          fieldErrors: {
+            userId: ['User account is already linked to another staff member.'],
+          },
         };
       }
 
@@ -852,7 +921,10 @@ export async function createEmployee(
         excludeUserId: linkedUserId || undefined,
       });
       if (txConflict) {
-        throw new EmployeeIdentityConflictError(txConflict.message, txConflict.fieldErrors);
+        throw new EmployeeIdentityConflictError(
+          txConflict.message,
+          txConflict.fieldErrors
+        );
       }
 
       return tx.employee.create({
@@ -917,7 +989,9 @@ export async function createEmployee(
         salary: Number(employee.salary),
         salaryType: employee.salaryType,
       },
-    }).catch((e: unknown) => console.error('Failed to create employee audit log:', e));
+    }).catch((e: unknown) =>
+      console.error('Failed to create employee audit log:', e)
+    );
 
     revalidatePath('/employees');
     revalidatePath('/owner/employees');
@@ -945,7 +1019,8 @@ export async function createEmployee(
     console.error('Failed to create employee:', error);
     return {
       success: false,
-      error: 'An unexpected error occurred while creating the employee. Please try again.',
+      error:
+        'An unexpected error occurred while creating the employee. Please try again.',
     };
   }
 }
@@ -990,7 +1065,8 @@ export async function updateEmployee(
     if (existing.branchId && !isBranchAuthorized(scope, existing.branchId)) {
       return {
         success: false,
-        error: 'Unauthorized: You do not have permission to modify employees in this branch.',
+        error:
+          'Unauthorized: You do not have permission to modify employees in this branch.',
       };
     }
 
@@ -1001,7 +1077,8 @@ export async function updateEmployee(
       if (!isBranchAuthorized(scope, input.branchId)) {
         return {
           success: false,
-          error: 'Unauthorized: You do not have permission to transfer an employee to that branch.',
+          error:
+            'Unauthorized: You do not have permission to transfer an employee to that branch.',
           fieldErrors: { branchId: ['Unauthorized destination branch.'] },
         };
       }
@@ -1025,7 +1102,11 @@ export async function updateEmployee(
         return {
           success: false,
           error: 'Active employees cannot be assigned to an inactive branch.',
-          fieldErrors: { branchId: ['Cannot assign an active employee to an inactive branch.'] },
+          fieldErrors: {
+            branchId: [
+              'Cannot assign an active employee to an inactive branch.',
+            ],
+          },
         };
       }
     }
@@ -1053,7 +1134,11 @@ export async function updateEmployee(
           return {
             success: false,
             error: 'This user account is already linked to another employee.',
-            fieldErrors: { userId: ['User account is already linked to another staff member.'] },
+            fieldErrors: {
+              userId: [
+                'User account is already linked to another staff member.',
+              ],
+            },
           };
         }
 
@@ -1062,7 +1147,9 @@ export async function updateEmployee(
     }
 
     // Parse dates if provided
-    const joiningDate = input.joiningDate ? new Date(input.joiningDate) : undefined;
+    const joiningDate = input.joiningDate
+      ? new Date(input.joiningDate)
+      : undefined;
     const dateOfBirth =
       input.dateOfBirth !== undefined
         ? input.dateOfBirth
@@ -1071,9 +1158,15 @@ export async function updateEmployee(
         : undefined;
 
     const normalizedUpdatePhone =
-      input.phone !== undefined ? (normalizeIndianPhone(input.phone) ?? input.phone.trim()) : undefined;
+      input.phone !== undefined
+        ? (normalizeIndianPhone(input.phone) ?? input.phone.trim())
+        : undefined;
     const normalizedUpdateEmail =
-      input.email !== undefined ? (input.email ? normalizeEmailAddress(input.email) : null) : undefined;
+      input.email !== undefined
+        ? input.email
+          ? normalizeEmailAddress(input.email)
+          : null
+        : undefined;
 
     // Prevent email or phone collisions with any other Employee or User
     const updateConflict = await findEmployeeIdentityConflicts(prisma, {
@@ -1100,7 +1193,10 @@ export async function updateEmployee(
         excludeUserId: resolvedUserId || existing.userId || undefined,
       });
       if (txConflict) {
-        throw new EmployeeIdentityConflictError(txConflict.message, txConflict.fieldErrors);
+        throw new EmployeeIdentityConflictError(
+          txConflict.message,
+          txConflict.fieldErrors
+        );
       }
 
       const updatedEmp = await tx.employee.update({
@@ -1108,16 +1204,28 @@ export async function updateEmployee(
         data: {
           ...(input.firstName !== undefined && { firstName: input.firstName }),
           ...(input.lastName !== undefined && { lastName: input.lastName }),
-          ...(normalizedUpdatePhone !== undefined && { phone: normalizedUpdatePhone }),
-          ...(normalizedUpdateEmail !== undefined && { email: normalizedUpdateEmail }),
+          ...(normalizedUpdatePhone !== undefined && {
+            phone: normalizedUpdatePhone,
+          }),
+          ...(normalizedUpdateEmail !== undefined && {
+            email: normalizedUpdateEmail,
+          }),
           ...(dateOfBirth !== undefined && { dateOfBirth }),
           ...(joiningDate !== undefined && { joiningDate }),
-          ...(input.designation !== undefined && { designation: input.designation }),
+          ...(input.designation !== undefined && {
+            designation: input.designation,
+          }),
           ...(input.branchId !== undefined && { branchId: input.branchId }),
-          ...(input.employmentStatus !== undefined && { employmentStatus: input.employmentStatus }),
+          ...(input.employmentStatus !== undefined && {
+            employmentStatus: input.employmentStatus,
+          }),
           ...(input.salary !== undefined && { salary: input.salary }),
-          ...(input.salaryType !== undefined && { salaryType: input.salaryType }),
-          ...(input.address !== undefined && { address: input.address || null }),
+          ...(input.salaryType !== undefined && {
+            salaryType: input.salaryType,
+          }),
+          ...(input.address !== undefined && {
+            address: input.address || null,
+          }),
           ...(input.emergencyContactName !== undefined && {
             emergencyContactName: input.emergencyContactName || null,
           }),
@@ -1152,12 +1260,15 @@ export async function updateEmployee(
       });
 
       if (resolvedUserId) {
-        const linkedFullName = `${updatedEmp.firstName} ${updatedEmp.lastName}`.trim();
+        const linkedFullName =
+          `${updatedEmp.firstName} ${updatedEmp.lastName}`.trim();
         await tx.user.update({
           where: { id: resolvedUserId },
           data: {
             ...(linkedFullName ? { name: linkedFullName } : {}),
-            ...(normalizedUpdatePhone !== undefined ? { phone: normalizedUpdatePhone } : {}),
+            ...(normalizedUpdatePhone !== undefined
+              ? { phone: normalizedUpdatePhone }
+              : {}),
             ...(normalizedUpdateEmail ? { email: normalizedUpdateEmail } : {}),
             ...(input.employmentStatus !== undefined
               ? { isActive: input.employmentStatus === 'ACTIVE' }
@@ -1220,7 +1331,9 @@ export async function updateEmployee(
         salaryType: employee.salaryType,
         phone: employee.phone,
       },
-    }).catch((e: unknown) => console.error('Failed to create employee update audit log:', e));
+    }).catch((e: unknown) =>
+      console.error('Failed to create employee update audit log:', e)
+    );
 
     revalidatePath('/employees');
     revalidatePath('/owner/employees');
@@ -1249,7 +1362,8 @@ export async function updateEmployee(
     console.error('Failed to update employee:', error);
     return {
       success: false,
-      error: 'An unexpected error occurred while updating the employee. Please try again.',
+      error:
+        'An unexpected error occurred while updating the employee. Please try again.',
     };
   }
 }
@@ -1262,7 +1376,9 @@ export async function toggleEmployeeStatus(
   id: string
 ): Promise<ActionResult<EmployeeItem>> {
   try {
-    const currentUser = await requirePermission(PERMISSIONS.EMPLOYEE_DEACTIVATE);
+    const currentUser = await requirePermission(
+      PERMISSIONS.EMPLOYEE_DEACTIVATE
+    );
 
     const existing = await prisma.employee.findUnique({
       where: { id },
@@ -1278,13 +1394,15 @@ export async function toggleEmployeeStatus(
       if (!isBranchAuthorized(scope, existing.branchId)) {
         return {
           success: false,
-          error: 'Unauthorized: You do not have permission to change employee status in this branch.',
+          error:
+            'Unauthorized: You do not have permission to change employee status in this branch.',
         };
       }
     } else if (!scope.isAllBranches) {
       return {
         success: false,
-        error: 'Unauthorized: You do not have permission to change unassigned employee status.',
+        error:
+          'Unauthorized: You do not have permission to change unassigned employee status.',
       };
     }
 
@@ -1292,10 +1410,15 @@ export async function toggleEmployeeStatus(
       existing.employmentStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
 
     // If reactivating, verify branch is active
-    if (newStatus === 'ACTIVE' && existing.branch && existing.branch.status !== 'ACTIVE') {
+    if (
+      newStatus === 'ACTIVE' &&
+      existing.branch &&
+      existing.branch.status !== 'ACTIVE'
+    ) {
       return {
         success: false,
-        error: 'Cannot activate employee because their assigned branch is currently inactive.',
+        error:
+          'Cannot activate employee because their assigned branch is currently inactive.',
       };
     }
 
@@ -1330,13 +1453,18 @@ export async function toggleEmployeeStatus(
     await createAuditLog({
       actorUserId: currentUser.id,
       branchId: employee.branchId,
-      action: newStatus === 'ACTIVE' ? AUDIT_ACTIONS.ACTIVATE : AUDIT_ACTIONS.DEACTIVATE,
+      action:
+        newStatus === 'ACTIVE'
+          ? AUDIT_ACTIONS.ACTIVATE
+          : AUDIT_ACTIONS.DEACTIVATE,
       entityType: AUDIT_ENTITY_TYPES.EMPLOYEE,
       entityId: employee.id,
       description: `${newStatus === 'ACTIVE' ? 'Activated' : 'Deactivated'} employee "${employee.firstName} ${employee.lastName}" (${employee.employeeCode})`,
       beforeData: { employmentStatus: existing.employmentStatus },
       afterData: { employmentStatus: employee.employmentStatus },
-    }).catch((e: unknown) => console.error('Failed to create employee toggle audit log:', e));
+    }).catch((e: unknown) =>
+      console.error('Failed to create employee toggle audit log:', e)
+    );
 
     // If deactivating, also deactivate linked user account and revoke active sessions
     if (newStatus === 'INACTIVE' && existing.userId) {
@@ -1388,7 +1516,9 @@ export async function deleteEmployee(
   id: string
 ): Promise<ActionResult<{ deactivated: boolean }>> {
   try {
-    const currentUser = await requirePermission(PERMISSIONS.EMPLOYEE_DEACTIVATE);
+    const currentUser = await requirePermission(
+      PERMISSIONS.EMPLOYEE_DEACTIVATE
+    );
 
     const existing = await prisma.employee.findUnique({
       where: { id },
@@ -1404,13 +1534,15 @@ export async function deleteEmployee(
       if (!isBranchAuthorized(scope, existing.branchId)) {
         return {
           success: false,
-          error: 'Unauthorized: You do not have permission to delete or deactivate employees in this branch.',
+          error:
+            'Unauthorized: You do not have permission to delete or deactivate employees in this branch.',
         };
       }
     } else if (!scope.isAllBranches) {
       return {
         success: false,
-        error: 'Unauthorized: You do not have permission to delete unassigned employees.',
+        error:
+          'Unauthorized: You do not have permission to delete unassigned employees.',
       };
     }
 
@@ -1473,7 +1605,9 @@ export async function deleteEmployee(
           description: `Safely deactivated employee "${existing.firstName} ${existing.lastName}" (${existing.employeeCode}) to preserve ${totalRecords} historical records`,
           beforeData: { employmentStatus: 'ACTIVE' },
           afterData: { employmentStatus: 'INACTIVE' },
-        }).catch((e) => console.error('Failed to create audit log for safe deactivation:', e));
+        }).catch((e) =>
+          console.error('Failed to create audit log for safe deactivation:', e)
+        );
 
         revalidatePath('/employees');
         revalidatePath('/owner/employees');
@@ -1512,7 +1646,9 @@ export async function deleteEmployee(
       entityType: AUDIT_ENTITY_TYPES.EMPLOYEE,
       entityId: existing.id,
       description: `Deleted employee "${existing.firstName} ${existing.lastName}" (${existing.employeeCode}) who had no operational history`,
-    }).catch((e) => console.error('Failed to create audit log for employee deletion:', e));
+    }).catch((e) =>
+      console.error('Failed to create audit log for employee deletion:', e)
+    );
 
     revalidatePath('/employees');
     revalidatePath('/owner/employees');
@@ -1527,7 +1663,8 @@ export async function deleteEmployee(
     console.error('Failed to delete employee:', error);
     return {
       success: false,
-      error: 'An unexpected error occurred while deleting the employee. Please try again.',
+      error:
+        'An unexpected error occurred while deleting the employee. Please try again.',
     };
   }
 }
@@ -1551,7 +1688,8 @@ export async function massHireEmployees(
     if (!scope.isAllBranches && scope.branchIds.length === 0) {
       return {
         success: false,
-        error: 'Unauthorized: No active branch scope assigned to your manager account.',
+        error:
+          'Unauthorized: No active branch scope assigned to your manager account.',
       };
     }
 
@@ -1583,7 +1721,8 @@ export async function massHireEmployees(
       }
       return {
         success: false,
-        error: 'Some employee rows contain validation errors. Please review and fix them.',
+        error:
+          'Some employee rows contain validation errors. Please review and fix them.',
         data: {
           createdCount: 0,
           employees: [],
@@ -1607,21 +1746,27 @@ export async function massHireEmployees(
     rows.forEach((row, index) => {
       if (seenCodes.has(row.employeeCode)) {
         if (!rowErrors[index]) rowErrors[index] = [];
-        rowErrors[index].push(`Duplicate Employee ID "${row.employeeCode}" in this batch (row ${(seenCodes.get(row.employeeCode) ?? 0) + 1}).`);
+        rowErrors[index].push(
+          `Duplicate Employee ID "${row.employeeCode}" in this batch (row ${(seenCodes.get(row.employeeCode) ?? 0) + 1}).`
+        );
       } else {
         seenCodes.set(row.employeeCode, index);
       }
 
       if (seenEmails.has(row.email)) {
         if (!rowErrors[index]) rowErrors[index] = [];
-        rowErrors[index].push(`Duplicate email "${row.email}" in this batch (row ${(seenEmails.get(row.email) ?? 0) + 1}).`);
+        rowErrors[index].push(
+          `Duplicate email "${row.email}" in this batch (row ${(seenEmails.get(row.email) ?? 0) + 1}).`
+        );
       } else {
         seenEmails.set(row.email, index);
       }
 
       if (seenPhones.has(row.phone)) {
         if (!rowErrors[index]) rowErrors[index] = [];
-        rowErrors[index].push(`Duplicate phone "${row.phone}" in this batch (row ${(seenPhones.get(row.phone) ?? 0) + 1}).`);
+        rowErrors[index].push(
+          `Duplicate phone "${row.phone}" in this batch (row ${(seenPhones.get(row.phone) ?? 0) + 1}).`
+        );
       } else {
         seenPhones.set(row.phone, index);
       }
@@ -1633,7 +1778,14 @@ export async function massHireEmployees(
     );
 
     // Check database collisions across BOTH Employee & User in parallel
-    const [existingCodes, existingEmpEmails, existingUserEmails, existingEmpPhones, existingUserPhones, staffRole] = await Promise.all([
+    const [
+      existingCodes,
+      existingEmpEmails,
+      existingUserEmails,
+      existingEmpPhones,
+      existingUserPhones,
+      staffRole,
+    ] = await Promise.all([
       prisma.employee.findMany({
         where: { employeeCode: { in: rows.map((r) => r.employeeCode) } },
         select: { employeeCode: true },
@@ -1663,39 +1815,55 @@ export async function massHireEmployees(
     if (!staffRole) {
       return {
         success: false,
-        error: 'System role "STAFF" is not configured. Please contact administrator.',
+        error:
+          'System role "STAFF" is not configured. Please contact administrator.',
       };
     }
 
-    const dbCodeSet = new Set(existingCodes.map((e) => e.employeeCode.toUpperCase()));
+    const dbCodeSet = new Set(
+      existingCodes.map((e) => e.employeeCode.toUpperCase())
+    );
     const dbEmailSet = new Set([
-      ...existingEmpEmails.map((e) => (e.email || '').toLowerCase()).filter(Boolean),
+      ...existingEmpEmails
+        .map((e) => (e.email || '').toLowerCase())
+        .filter(Boolean),
       ...existingUserEmails.map((u) => u.email.toLowerCase()),
     ]);
     const dbPhoneSet = new Set([
-      ...existingEmpPhones.map((e) => normalizeIndianPhone(e.phone) ?? e.phone.trim()),
-      ...existingUserPhones.map((u) => normalizeIndianPhone(u.phone) ?? (u.phone || '').trim()).filter(Boolean),
+      ...existingEmpPhones.map(
+        (e) => normalizeIndianPhone(e.phone) ?? e.phone.trim()
+      ),
+      ...existingUserPhones
+        .map((u) => normalizeIndianPhone(u.phone) ?? (u.phone || '').trim())
+        .filter(Boolean),
     ]);
 
     rows.forEach((row, index) => {
       if (dbCodeSet.has(row.employeeCode)) {
         if (!rowErrors[index]) rowErrors[index] = [];
-        rowErrors[index].push(`Employee ID "${row.employeeCode}" already exists in the system.`);
+        rowErrors[index].push(
+          `Employee ID "${row.employeeCode}" already exists in the system.`
+        );
       }
       if (dbEmailSet.has(row.email)) {
         if (!rowErrors[index]) rowErrors[index] = [];
-        rowErrors[index].push(`Email "${row.email}" is already used by another staff member or user.`);
+        rowErrors[index].push(
+          `Email "${row.email}" is already used by another staff member or user.`
+        );
       }
       if (dbPhoneSet.has(row.phone)) {
         if (!rowErrors[index]) rowErrors[index] = [];
-        rowErrors[index].push(`Phone "${row.phone}" is already registered to another user or staff member.`);
+        rowErrors[index].push(
+          `Phone "${row.phone}" is already registered to another user or staff member.`
+        );
       }
     });
 
     if (Object.keys(rowErrors).length > 0) {
       return {
         success: false,
-        error: 'Please resolve duplicate or conflicting employee rows before submitting.',
+        error:
+          'Please resolve duplicate or conflicting employee rows before submitting.',
         data: {
           createdCount: 0,
           employees: [],
@@ -1706,7 +1874,9 @@ export async function massHireEmployees(
     }
 
     const defaultBranchId =
-      !scope.isAllBranches && scope.branchIds.length > 0 ? scope.branchIds[0] : null;
+      !scope.isAllBranches && scope.branchIds.length > 0
+        ? scope.branchIds[0]
+        : null;
     const hashedPassword = await hashPassword(effectiveDefaultPassword);
     const verifiedAt = new Date();
 
@@ -1747,7 +1917,13 @@ export async function massHireEmployees(
           },
           include: {
             branch: {
-              select: { id: true, name: true, code: true, city: true, status: true },
+              select: {
+                id: true,
+                name: true,
+                code: true,
+                city: true,
+                status: true,
+              },
             },
             user: {
               select: {
@@ -1822,7 +1998,8 @@ export async function massHireEmployees(
     console.error('Failed to mass hire employees:', error);
     return {
       success: false,
-      error: 'An unexpected error occurred during mass hiring. No employees were partially created.',
+      error:
+        'An unexpected error occurred during mass hiring. No employees were partially created.',
     };
   }
 }
@@ -1835,7 +2012,9 @@ export async function massFireEmployees(
   rawInput: unknown
 ): Promise<ActionResult<MassFireResult>> {
   try {
-    const currentUser = await requirePermission(PERMISSIONS.EMPLOYEE_DEACTIVATE);
+    const currentUser = await requirePermission(
+      PERMISSIONS.EMPLOYEE_DEACTIVATE
+    );
     const scope = await getAuthorizedBranchScope(currentUser);
 
     const parsed = massFireSchema.safeParse(rawInput);
@@ -1872,20 +2051,28 @@ export async function massFireEmployees(
 
     for (const emp of targets) {
       if (emp.userId === currentUser.id) {
-        skippedReasons.push(`${emp.firstName} ${emp.lastName} (${emp.employeeCode}): cannot fire your own logged-in account.`);
+        skippedReasons.push(
+          `${emp.firstName} ${emp.lastName} (${emp.employeeCode}): cannot fire your own logged-in account.`
+        );
         continue;
       }
       if (emp.user?.role.name === ROLES.OWNER) {
-        skippedReasons.push(`${emp.firstName} ${emp.lastName} (${emp.employeeCode}): owner accounts cannot be fired.`);
+        skippedReasons.push(
+          `${emp.firstName} ${emp.lastName} (${emp.employeeCode}): owner accounts cannot be fired.`
+        );
         continue;
       }
       if (emp.branchId) {
         if (!isBranchAuthorized(scope, emp.branchId)) {
-          skippedReasons.push(`${emp.firstName} ${emp.lastName} (${emp.employeeCode}): outside your authorized branch scope.`);
+          skippedReasons.push(
+            `${emp.firstName} ${emp.lastName} (${emp.employeeCode}): outside your authorized branch scope.`
+          );
           continue;
         }
       } else if (!scope.isAllBranches) {
-        skippedReasons.push(`${emp.firstName} ${emp.lastName} (${emp.employeeCode}): unassigned employees require Owner access.`);
+        skippedReasons.push(
+          `${emp.firstName} ${emp.lastName} (${emp.employeeCode}): unassigned employees require Owner access.`
+        );
         continue;
       }
       authorizedTargets.push(emp);
@@ -1908,7 +2095,9 @@ export async function massFireEmployees(
     if (mode === 'DEACTIVATE') {
       for (const emp of authorizedTargets) {
         if (emp.employmentStatus === 'INACTIVE') {
-          skippedReasons.push(`${emp.firstName} ${emp.lastName} (${emp.employeeCode}): already inactive.`);
+          skippedReasons.push(
+            `${emp.firstName} ${emp.lastName} (${emp.employeeCode}): already inactive.`
+          );
           continue;
         }
         deactivateIds.push(emp.id);
@@ -1918,11 +2107,31 @@ export async function massFireEmployees(
       // mode === 'REMOVE': delete cleanly if zero operational history, otherwise safely deactivate
       const authIds = authorizedTargets.map((e) => e.id);
       const [att, salRec, salStruct, bon, inc, iss] = await Promise.all([
-        prisma.attendance.groupBy({ by: ['employeeId'], where: { employeeId: { in: authIds } }, _count: { _all: true } }),
-        prisma.salaryRecord.groupBy({ by: ['employeeId'], where: { employeeId: { in: authIds } }, _count: { _all: true } }),
-        prisma.salaryStructure.groupBy({ by: ['employeeId'], where: { employeeId: { in: authIds } }, _count: { _all: true } }),
-        prisma.bonus.groupBy({ by: ['employeeId'], where: { employeeId: { in: authIds } }, _count: { _all: true } }),
-        prisma.incentive.groupBy({ by: ['employeeId'], where: { employeeId: { in: authIds } }, _count: { _all: true } }),
+        prisma.attendance.groupBy({
+          by: ['employeeId'],
+          where: { employeeId: { in: authIds } },
+          _count: { _all: true },
+        }),
+        prisma.salaryRecord.groupBy({
+          by: ['employeeId'],
+          where: { employeeId: { in: authIds } },
+          _count: { _all: true },
+        }),
+        prisma.salaryStructure.groupBy({
+          by: ['employeeId'],
+          where: { employeeId: { in: authIds } },
+          _count: { _all: true },
+        }),
+        prisma.bonus.groupBy({
+          by: ['employeeId'],
+          where: { employeeId: { in: authIds } },
+          _count: { _all: true },
+        }),
+        prisma.incentive.groupBy({
+          by: ['employeeId'],
+          where: { employeeId: { in: authIds } },
+          _count: { _all: true },
+        }),
         prisma.customerIssue.groupBy({
           by: ['assignedTo'],
           where: { assignedTo: { in: authIds } },
@@ -1958,7 +2167,8 @@ export async function massFireEmployees(
     if (deletableIds.length === 0 && deactivateIds.length === 0) {
       return {
         success: false,
-        error: skippedReasons[0] || 'No active or removable employees to process.',
+        error:
+          skippedReasons[0] || 'No active or removable employees to process.',
       };
     }
 
@@ -1968,7 +2178,11 @@ export async function massFireEmployees(
     await prisma.$transaction(async (tx) => {
       // Dismiss any open profile completion alerts
       await tx.notification.updateMany({
-        where: { entityType: 'EMPLOYEE_PROFILE', entityId: { in: allAffectedIds }, isDismissed: false },
+        where: {
+          entityType: 'EMPLOYEE_PROFILE',
+          entityId: { in: allAffectedIds },
+          isDismissed: false,
+        },
         data: { isDismissed: true, dismissedAt: now },
       });
 
@@ -2007,7 +2221,10 @@ export async function massFireEmployees(
     await createAuditLog({
       actorUserId: currentUser.id,
       branchId: null,
-      action: deletableIds.length > 0 ? AUDIT_ACTIONS.DELETE : AUDIT_ACTIONS.DEACTIVATE,
+      action:
+        deletableIds.length > 0
+          ? AUDIT_ACTIONS.DELETE
+          : AUDIT_ACTIONS.DEACTIVATE,
       entityType: AUDIT_ENTITY_TYPES.EMPLOYEE,
       entityId: allAffectedIds[0] ?? 'mass-fire',
       description: `Mass fire (${mode}): deactivated ${deactivateIds.length}, permanently deleted ${deletableIds.length} employee(s)${
@@ -2030,9 +2247,12 @@ export async function massFireEmployees(
     revalidatePath('/owner/users');
 
     const parts: string[] = [];
-    if (deactivateIds.length > 0) parts.push(`${deactivateIds.length} deactivated`);
-    if (deletableIds.length > 0) parts.push(`${deletableIds.length} permanently deleted`);
-    if (skippedReasons.length > 0) parts.push(`${skippedReasons.length} skipped`);
+    if (deactivateIds.length > 0)
+      parts.push(`${deactivateIds.length} deactivated`);
+    if (deletableIds.length > 0)
+      parts.push(`${deletableIds.length} permanently deleted`);
+    if (skippedReasons.length > 0)
+      parts.push(`${skippedReasons.length} skipped`);
 
     return {
       success: true,
@@ -2049,7 +2269,8 @@ export async function massFireEmployees(
     console.error('Failed to mass fire employees:', error);
     return {
       success: false,
-      error: 'An unexpected error occurred during mass firing. Please try again.',
+      error:
+        'An unexpected error occurred during mass firing. Please try again.',
     };
   }
 }
@@ -2070,7 +2291,8 @@ export async function resetEmployeePassword(
     if (currentUser.role !== 'OWNER') {
       return {
         success: false,
-        error: 'Unauthorized: Only restaurant owners can reset employee login credentials.',
+        error:
+          'Unauthorized: Only restaurant owners can reset employee login credentials.',
       };
     }
 
@@ -2104,13 +2326,15 @@ export async function resetEmployeePassword(
       if (!isBranchAuthorized(scope, employee.branchId)) {
         return {
           success: false,
-          error: 'Unauthorized: You do not have permission to modify employees in this branch.',
+          error:
+            'Unauthorized: You do not have permission to modify employees in this branch.',
         };
       }
     } else if (!scope.isAllBranches) {
       return {
         success: false,
-        error: 'Unauthorized: You do not have permission to modify unassigned employees.',
+        error:
+          'Unauthorized: You do not have permission to modify unassigned employees.',
       };
     }
 
@@ -2145,7 +2369,8 @@ export async function resetEmployeePassword(
 
     return {
       success: true,
-      message: 'Password reset successfully. Active sessions have been invalidated.',
+      message:
+        'Password reset successfully. Active sessions have been invalidated.',
     };
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -2173,7 +2398,8 @@ export async function createLoginAccountForExistingEmployee(
     if (currentUser.role !== 'OWNER') {
       return {
         success: false,
-        error: 'Unauthorized: Only restaurant owners can create employee login credentials.',
+        error:
+          'Unauthorized: Only restaurant owners can create employee login credentials.',
       };
     }
 
@@ -2212,18 +2438,21 @@ export async function createLoginAccountForExistingEmployee(
       if (!isBranchAuthorized(scope, employee.branchId)) {
         return {
           success: false,
-          error: 'Unauthorized: You do not have permission to modify employees in this branch.',
+          error:
+            'Unauthorized: You do not have permission to modify employees in this branch.',
         };
       }
     } else if (!scope.isAllBranches) {
       return {
         success: false,
-        error: 'Unauthorized: You do not have permission to modify unassigned employees.',
+        error:
+          'Unauthorized: You do not have permission to modify unassigned employees.',
       };
     }
 
     const cleanLoginEmail = normalizeEmailAddress(parsed.data.email);
-    const empNormalizedPhone = normalizeIndianPhone(employee.phone) ?? employee.phone.trim();
+    const empNormalizedPhone =
+      normalizeIndianPhone(employee.phone) ?? employee.phone.trim();
 
     const loginConflict = await findEmployeeIdentityConflicts(prisma, {
       email: cleanLoginEmail,
@@ -2367,7 +2596,8 @@ export async function assignBranchAndWork(
     if (!isBranchAuthorized(scope, branchId)) {
       return {
         success: false,
-        error: 'Unauthorized: You do not have permission to assign employees to this branch.',
+        error:
+          'Unauthorized: You do not have permission to assign employees to this branch.',
       };
     }
 
@@ -2380,10 +2610,14 @@ export async function assignBranchAndWork(
       return { success: false, error: 'Employee not found.' };
     }
 
-    if (existingEmployee.branchId && !isBranchAuthorized(scope, existingEmployee.branchId)) {
+    if (
+      existingEmployee.branchId &&
+      !isBranchAuthorized(scope, existingEmployee.branchId)
+    ) {
       return {
         success: false,
-        error: 'Unauthorized: You do not have permission to reassign this employee.',
+        error:
+          'Unauthorized: You do not have permission to reassign this employee.',
       };
     }
 
@@ -2462,7 +2696,10 @@ export async function assignBranchAndWork(
   } catch (error) {
     if (isRedirectError(error)) throw error;
     console.error('Failed to assign branch and work:', error);
-    return { success: false, error: 'Failed to assign branch and work. Please try again.' };
+    return {
+      success: false,
+      error: 'Failed to assign branch and work. Please try again.',
+    };
   }
 }
 

@@ -69,7 +69,9 @@ export async function getSuppliers(
       ];
     }
 
-    const branchPoFilter = !scope.isAllBranches ? { branchId: { in: scope.branchIds } } : undefined;
+    const branchPoFilter = !scope.isAllBranches
+      ? { branchId: { in: scope.branchIds } }
+      : undefined;
 
     const suppliers = await prisma.supplier.findMany({
       where,
@@ -126,7 +128,8 @@ export async function getSuppliers(
     console.error('getSuppliers error:', error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to fetch suppliers',
+      error:
+        error instanceof Error ? error.message : 'Failed to fetch suppliers',
     };
   }
 }
@@ -139,15 +142,21 @@ export async function getSupplierStats(): Promise<ActionResult<SupplierStats>> {
     const user = await requirePermission(PERMISSIONS.SUPPLIER_READ);
     const scope = await getAuthorizedBranchScope(user);
 
-    const branchPoFilter = !scope.isAllBranches ? { branchId: { in: scope.branchIds } } : undefined;
+    const branchPoFilter = !scope.isAllBranches
+      ? { branchId: { in: scope.branchIds } }
+      : undefined;
 
-    const [totalSuppliers, activeSuppliers, inactiveSuppliers, totalOrdersCount] =
-      await Promise.all([
-        prisma.supplier.count(),
-        prisma.supplier.count({ where: { status: SupplierStatus.ACTIVE } }),
-        prisma.supplier.count({ where: { status: SupplierStatus.INACTIVE } }),
-        prisma.purchaseOrder.count({ where: branchPoFilter }),
-      ]);
+    const [
+      totalSuppliers,
+      activeSuppliers,
+      inactiveSuppliers,
+      totalOrdersCount,
+    ] = await Promise.all([
+      prisma.supplier.count(),
+      prisma.supplier.count({ where: { status: SupplierStatus.ACTIVE } }),
+      prisma.supplier.count({ where: { status: SupplierStatus.INACTIVE } }),
+      prisma.purchaseOrder.count({ where: branchPoFilter }),
+    ]);
 
     return {
       success: true,
@@ -163,7 +172,10 @@ export async function getSupplierStats(): Promise<ActionResult<SupplierStats>> {
     console.error('getSupplierStats error:', error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to fetch supplier stats',
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Failed to fetch supplier stats',
     };
   }
 }
@@ -178,7 +190,9 @@ export async function getSupplierById(
     const user = await requirePermission(PERMISSIONS.SUPPLIER_READ);
     const scope = await getAuthorizedBranchScope(user);
 
-    const branchPoFilter = !scope.isAllBranches ? { branchId: { in: scope.branchIds } } : undefined;
+    const branchPoFilter = !scope.isAllBranches
+      ? { branchId: { in: scope.branchIds } }
+      : undefined;
 
     const supplier = await prisma.supplier.findUnique({
       where: { id },
@@ -205,28 +219,29 @@ export async function getSupplierById(
     }
 
     let totalSpend = 0;
-    const recentPurchases: SupplierRecentPurchase[] = supplier.purchaseOrders.map((po) => {
-      let poTotal = 0;
-      for (const item of po.items) {
-        poTotal += Number(item.orderedQuantity) * Number(item.unitPrice);
-      }
-      if (po.status !== 'CANCELLED') {
-        totalSpend += poTotal;
-      }
+    const recentPurchases: SupplierRecentPurchase[] =
+      supplier.purchaseOrders.map((po) => {
+        let poTotal = 0;
+        for (const item of po.items) {
+          poTotal += Number(item.orderedQuantity) * Number(item.unitPrice);
+        }
+        if (po.status !== 'CANCELLED') {
+          totalSpend += poTotal;
+        }
 
-      return {
-        id: po.id,
-        purchaseNumber: po.purchaseNumber,
-        branchId: po.branch.id,
-        branchName: po.branch.name,
-        branchCode: po.branch.code,
-        status: po.status,
-        orderDate: po.orderDate,
-        expectedDate: po.expectedDate,
-        totalAmount: Math.round(poTotal * 100) / 100,
-        itemsCount: po.items.length,
-      };
-    });
+        return {
+          id: po.id,
+          purchaseNumber: po.purchaseNumber,
+          branchId: po.branch.id,
+          branchName: po.branch.name,
+          branchCode: po.branch.code,
+          status: po.status,
+          orderDate: po.orderDate,
+          expectedDate: po.expectedDate,
+          totalAmount: Math.round(poTotal * 100) / 100,
+          itemsCount: po.items.length,
+        };
+      });
 
     const data: SupplierDetail = {
       id: supplier.id,
@@ -253,7 +268,10 @@ export async function getSupplierById(
     console.error('getSupplierById error:', error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to fetch supplier details',
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Failed to fetch supplier details',
     };
   }
 }
@@ -271,14 +289,18 @@ export async function createSupplier(
     if (!parsedResult.success) {
       return {
         success: false,
-        error: parsedResult.error.issues[0]?.message || 'Invalid supplier details',
+        error:
+          parsedResult.error.issues[0]?.message || 'Invalid supplier details',
       };
     }
     const parsed = parsedResult.data;
     const cleanPhone = parsed.phone
-      ? (normalizeTenDigitContactPhone(parsed.phone) ?? parsed.phone.trim()) || null
+      ? (normalizeTenDigitContactPhone(parsed.phone) ?? parsed.phone.trim()) ||
+        null
       : null;
-    const cleanEmail = parsed.email ? normalizeEmailAddress(parsed.email) : null;
+    const cleanEmail = parsed.email
+      ? normalizeEmailAddress(parsed.email)
+      : null;
 
     if (cleanPhone) {
       const dupPhone = await prisma.supplier.findFirst({
@@ -328,7 +350,8 @@ export async function createSupplier(
     console.error('createSupplier error:', error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to create supplier',
+      error:
+        error instanceof Error ? error.message : 'Failed to create supplier',
     };
   }
 }
@@ -347,14 +370,18 @@ export async function updateSupplier(
     if (!parsedResult.success) {
       return {
         success: false,
-        error: parsedResult.error.issues[0]?.message || 'Invalid supplier details',
+        error:
+          parsedResult.error.issues[0]?.message || 'Invalid supplier details',
       };
     }
     const parsed = parsedResult.data;
     const cleanPhone = parsed.phone
-      ? (normalizeTenDigitContactPhone(parsed.phone) ?? parsed.phone.trim()) || null
+      ? (normalizeTenDigitContactPhone(parsed.phone) ?? parsed.phone.trim()) ||
+        null
       : null;
-    const cleanEmail = parsed.email ? normalizeEmailAddress(parsed.email) : null;
+    const cleanEmail = parsed.email
+      ? normalizeEmailAddress(parsed.email)
+      : null;
 
     const existing = await prisma.supplier.findUnique({ where: { id } });
     if (!existing) {
@@ -417,7 +444,8 @@ export async function updateSupplier(
     console.error('updateSupplier error:', error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to update supplier',
+      error:
+        error instanceof Error ? error.message : 'Failed to update supplier',
     };
   }
 }
@@ -450,7 +478,10 @@ export async function toggleSupplierStatus(
     console.error('toggleSupplierStatus error:', error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to update supplier status',
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Failed to update supplier status',
     };
   }
 }
@@ -482,7 +513,8 @@ export async function deleteSupplier(id: string): Promise<ActionResult<void>> {
     console.error('deleteSupplier error:', error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to delete supplier',
+      error:
+        error instanceof Error ? error.message : 'Failed to delete supplier',
     };
   }
 }

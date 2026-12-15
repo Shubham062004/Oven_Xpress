@@ -3,7 +3,11 @@
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
 import { revalidateHomeOffersCache } from '@/lib/customer/revalidate-storefront';
-import { getCurrentUser, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
+import {
+  getCurrentUser,
+  getAuthorizedBranchScope,
+  isBranchAuthorized,
+} from '@/lib/auth/guards';
 import { hasPermission } from '@/lib/permissions/check';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { Prisma } from '@prisma/client';
@@ -45,12 +49,9 @@ import {
 } from '@/lib/validations/customers';
 
 export type ActionResult<T> =
-  | { success: true; data: T }
-  | { success: false; error: string };
+  { success: true; data: T } | { success: false; error: string };
 
 // ─── Scoping & Privacy Helpers ───────────────────────────────────────────────
-
-
 
 function maskPhone(phone: string | null): string | null {
   if (!phone) return null;
@@ -75,7 +76,9 @@ function maskEmail(email: string | null): string | null {
  * Format: ISS-YYYY-000001
  * Uses PostgreSQL advisory transaction lock to guarantee uniqueness.
  */
-async function generateIssueNumber(tx: Prisma.TransactionClient): Promise<string> {
+async function generateIssueNumber(
+  tx: Prisma.TransactionClient
+): Promise<string> {
   const currentYear = new Date().getFullYear();
   const prefix = `ISS-${currentYear}-`;
 
@@ -126,7 +129,9 @@ export async function getCustomers(
     }
 
     const scope = await getAuthorizedBranchScope(user);
-    const branchFilter = !scope.isAllBranches ? { branchId: { in: scope.branchIds } } : undefined;
+    const branchFilter = !scope.isAllBranches
+      ? { branchId: { in: scope.branchIds } }
+      : undefined;
 
     const validated = customerFilterSchema.parse(params ?? {});
     const { search, status, page, pageSize, sortBy, sortOrder } = validated;
@@ -148,7 +153,9 @@ export async function getCustomers(
     const total = await prisma.customer.count({ where });
 
     // Sorting handling
-    let orderBy: Prisma.CustomerOrderByWithRelationInput = { createdAt: sortOrder };
+    let orderBy: Prisma.CustomerOrderByWithRelationInput = {
+      createdAt: sortOrder,
+    };
     if (sortBy === 'name') orderBy = { name: sortOrder };
     else if (sortBy === 'createdAt') orderBy = { createdAt: sortOrder };
 
@@ -194,7 +201,9 @@ export async function getCustomers(
         status: c.status,
         totalOrders: c.orders.length,
         totalSpend: Math.round(totalSpend * 100) / 100,
-        lastOrderDate: lastOrder ? lastOrder.createdAt.toISOString().split('T')[0] : null,
+        lastOrderDate: lastOrder
+          ? lastOrder.createdAt.toISOString().split('T')[0]
+          : null,
         createdAt: c.createdAt.toISOString().split('T')[0],
       };
     });
@@ -202,17 +211,23 @@ export async function getCustomers(
     // In-memory sort for derived columns if needed
     if (sortBy === 'totalOrders') {
       items.sort((a, b) =>
-        sortOrder === 'asc' ? a.totalOrders - b.totalOrders : b.totalOrders - a.totalOrders
+        sortOrder === 'asc'
+          ? a.totalOrders - b.totalOrders
+          : b.totalOrders - a.totalOrders
       );
     } else if (sortBy === 'totalSpend') {
       items.sort((a, b) =>
-        sortOrder === 'asc' ? a.totalSpend - b.totalSpend : b.totalSpend - a.totalSpend
+        sortOrder === 'asc'
+          ? a.totalSpend - b.totalSpend
+          : b.totalSpend - a.totalSpend
       );
     } else if (sortBy === 'lastOrderDate') {
       items.sort((a, b) => {
         const d1 = a.lastOrderDate || '';
         const d2 = b.lastOrderDate || '';
-        return sortOrder === 'asc' ? d1.localeCompare(d2) : d2.localeCompare(d1);
+        return sortOrder === 'asc'
+          ? d1.localeCompare(d2)
+          : d2.localeCompare(d1);
       });
     }
 
@@ -239,7 +254,9 @@ export async function getCustomers(
 /**
  * Get detailed customer profile, lifetime order history, reviews, and logged issues.
  */
-export async function getCustomerById(id: string): Promise<ActionResult<CustomerDetail>> {
+export async function getCustomerById(
+  id: string
+): Promise<ActionResult<CustomerDetail>> {
   try {
     const user = await getCurrentUser();
     if (!user) return { success: false, error: 'Unauthorized' };
@@ -248,7 +265,9 @@ export async function getCustomerById(id: string): Promise<ActionResult<Customer
     }
 
     const scope = await getAuthorizedBranchScope(user);
-    const branchFilter = !scope.isAllBranches ? { branchId: { in: scope.branchIds } } : undefined;
+    const branchFilter = !scope.isAllBranches
+      ? { branchId: { in: scope.branchIds } }
+      : undefined;
 
     const customer = await prisma.customer.findUnique({
       where: { id },
@@ -295,11 +314,14 @@ export async function getCustomerById(id: string): Promise<ActionResult<Customer
     const completedOrders = customer.orders.filter(
       (o) => o.status === 'COMPLETED' || o.status === 'REFUNDED'
     ).length;
-    const cancelledOrders = customer.orders.filter((o) => o.status === 'CANCELLED').length;
+    const cancelledOrders = customer.orders.filter(
+      (o) => o.status === 'CANCELLED'
+    ).length;
     const totalSpend = customer.orders
       .filter((o) => o.status === 'COMPLETED' || o.status === 'REFUNDED')
       .reduce((acc, o) => acc + Number(o.totalAmount || 0), 0);
-    const averageOrderValue = completedOrders > 0 ? totalSpend / completedOrders : 0;
+    const averageOrderValue =
+      completedOrders > 0 ? totalSpend / completedOrders : 0;
     const lastOrder = customer.orders[0];
 
     // Derived reviews metrics
@@ -359,7 +381,11 @@ export async function getCustomerById(id: string): Promise<ActionResult<Customer
       description: i.description,
       status: i.status,
       assignedTo: i.assignedTo,
-      assignedStaffName: i.assignedStaff?.user?.name || (i.assignedStaff ? `${i.assignedStaff.firstName} ${i.assignedStaff.lastName}` : null),
+      assignedStaffName:
+        i.assignedStaff?.user?.name ||
+        (i.assignedStaff
+          ? `${i.assignedStaff.firstName} ${i.assignedStaff.lastName}`
+          : null),
       assignedStaffDesignation: i.assignedStaff?.designation ?? null,
       resolutionNote: i.resolutionNote,
       createdBy: i.createdBy,
@@ -387,9 +413,12 @@ export async function getCustomerById(id: string): Promise<ActionResult<Customer
           cancelledOrders,
           totalSpend: Math.round(totalSpend * 100) / 100,
           averageOrderValue: Math.round(averageOrderValue * 100) / 100,
-          lastOrderDate: lastOrder ? lastOrder.createdAt.toISOString().split('T')[0] : null,
+          lastOrderDate: lastOrder
+            ? lastOrder.createdAt.toISOString().split('T')[0]
+            : null,
           reviewCount,
-          averageRating: avgRating !== null ? Math.round(avgRating * 10) / 10 : null,
+          averageRating:
+            avgRating !== null ? Math.round(avgRating * 10) / 10 : null,
         },
         orders: formattedOrders,
         reviews: formattedReviews,
@@ -426,7 +455,9 @@ export async function createCustomer(
     const normalizedPhone = validated.phone
       ? (normalizeIndianPhone(validated.phone) ?? validated.phone)
       : null;
-    const normalizedEmail = validated.email ? normalizeEmailAddress(validated.email) : null;
+    const normalizedEmail = validated.email
+      ? normalizeEmailAddress(validated.email)
+      : null;
 
     if (normalizedPhone) {
       const existing = await prisma.customer.findFirst({
@@ -434,7 +465,10 @@ export async function createCustomer(
         select: { id: true },
       });
       if (existing) {
-        return { success: false, error: 'A customer with this phone number already exists' };
+        return {
+          success: false,
+          error: 'A customer with this phone number already exists',
+        };
       }
     }
 
@@ -444,7 +478,10 @@ export async function createCustomer(
         select: { id: true },
       });
       if (existingEmail) {
-        return { success: false, error: 'A customer with this email address already exists' };
+        return {
+          success: false,
+          error: 'A customer with this email address already exists',
+        };
       }
     }
 
@@ -493,7 +530,9 @@ export async function updateCustomer(
     const normalizedPhone = validated.phone
       ? (normalizeIndianPhone(validated.phone) ?? validated.phone)
       : null;
-    const normalizedEmail = validated.email ? normalizeEmailAddress(validated.email) : null;
+    const normalizedEmail = validated.email
+      ? normalizeEmailAddress(validated.email)
+      : null;
 
     if (normalizedPhone) {
       const existing = await prisma.customer.findFirst({
@@ -504,7 +543,10 @@ export async function updateCustomer(
         select: { id: true },
       });
       if (existing) {
-        return { success: false, error: 'Another customer already uses this phone number' };
+        return {
+          success: false,
+          error: 'Another customer already uses this phone number',
+        };
       }
     }
 
@@ -517,7 +559,10 @@ export async function updateCustomer(
         select: { id: true },
       });
       if (existingEmail) {
-        return { success: false, error: 'Another customer already uses this email address' };
+        return {
+          success: false,
+          error: 'Another customer already uses this email address',
+        };
       }
     }
 
@@ -545,12 +590,17 @@ export async function updateCustomer(
 /**
  * Toggle customer active/inactive status. Never deletes historical orders or feedback.
  */
-export async function toggleCustomerStatus(id: string): Promise<ActionResult<{ status: string }>> {
+export async function toggleCustomerStatus(
+  id: string
+): Promise<ActionResult<{ status: string }>> {
   try {
     const user = await getCurrentUser();
     if (!user) return { success: false, error: 'Unauthorized' };
     if (!hasPermission(user, PERMISSIONS.CUSTOMER_DEACTIVATE)) {
-      return { success: false, error: 'Forbidden: Only owners can deactivate customers' };
+      return {
+        success: false,
+        error: 'Forbidden: Only owners can deactivate customers',
+      };
     }
 
     const current = await prisma.customer.findUnique({
@@ -592,7 +642,16 @@ export async function getReviews(
 
     const scope = await getAuthorizedBranchScope(user);
     const validated = reviewFilterSchema.parse(params ?? {});
-    const { branchId, rating, status, startDate, endDate, search, page, pageSize } = validated;
+    const {
+      branchId,
+      rating,
+      status,
+      startDate,
+      endDate,
+      search,
+      page,
+      pageSize,
+    } = validated;
 
     const where: Prisma.ReviewWhereInput = {};
 
@@ -607,7 +666,14 @@ export async function getReviews(
           success: true,
           data: {
             items: [],
-            pagination: { total: 0, page: 1, pageSize, totalPages: 0, hasNextPage: false, hasPrevPage: false },
+            pagination: {
+              total: 0,
+              page: 1,
+              pageSize,
+              totalPages: 0,
+              hasNextPage: false,
+              hasPrevPage: false,
+            },
           },
         };
       }
@@ -624,7 +690,8 @@ export async function getReviews(
 
     if (startDate || endDate) {
       where.createdAt = {};
-      if (startDate) where.createdAt.gte = new Date(`${startDate}T00:00:00.000Z`);
+      if (startDate)
+        where.createdAt.gte = new Date(`${startDate}T00:00:00.000Z`);
       if (endDate) where.createdAt.lte = new Date(`${endDate}T23:59:59.999Z`);
     }
 
@@ -723,11 +790,21 @@ export async function createReview(
       }
 
       if (order.branchId !== validated.branchId) {
-        return { success: false, error: 'Order does not belong to the selected branch' };
+        return {
+          success: false,
+          error: 'Order does not belong to the selected branch',
+        };
       }
 
-      if (validated.customerId && order.customerId && order.customerId !== validated.customerId) {
-        return { success: false, error: 'Order is not associated with this customer' };
+      if (
+        validated.customerId &&
+        order.customerId &&
+        order.customerId !== validated.customerId
+      ) {
+        return {
+          success: false,
+          error: 'Order is not associated with this customer',
+        };
       }
     }
 
@@ -747,7 +824,8 @@ export async function createReview(
     revalidatePath('/reviews');
     revalidatePath('/feedback');
     revalidateHomeOffersCache();
-    if (validated.customerId) revalidatePath(`/customers/${validated.customerId}`);
+    if (validated.customerId)
+      revalidatePath(`/customers/${validated.customerId}`);
     return { success: true, data: { id: review.id } };
   } catch (error) {
     console.error('Error in createReview:', error);
@@ -765,7 +843,10 @@ export async function moderateReview(
     const user = await getCurrentUser();
     if (!user) return { success: false, error: 'Unauthorized' };
     if (!hasPermission(user, PERMISSIONS.REVIEW_MODERATE)) {
-      return { success: false, error: 'Forbidden: Insufficient permissions to moderate reviews' };
+      return {
+        success: false,
+        error: 'Forbidden: Insufficient permissions to moderate reviews',
+      };
     }
 
     const validated = moderateReviewSchema.parse(input);
@@ -819,8 +900,18 @@ export async function getCustomerIssues(
 
     const scope = await getAuthorizedBranchScope(user);
     const validated = issueFilterSchema.parse(params ?? {});
-    const { branchId, type, priority, status, assignedTo, startDate, endDate, search, page, pageSize } =
-      validated;
+    const {
+      branchId,
+      type,
+      priority,
+      status,
+      assignedTo,
+      startDate,
+      endDate,
+      search,
+      page,
+      pageSize,
+    } = validated;
 
     const where: Prisma.CustomerIssueWhereInput = {};
 
@@ -832,7 +923,14 @@ export async function getCustomerIssues(
           success: true,
           data: {
             items: [],
-            pagination: { total: 0, page: 1, pageSize, totalPages: 0, hasNextPage: false, hasPrevPage: false },
+            pagination: {
+              total: 0,
+              page: 1,
+              pageSize,
+              totalPages: 0,
+              hasNextPage: false,
+              hasPrevPage: false,
+            },
           },
         };
       }
@@ -846,7 +944,8 @@ export async function getCustomerIssues(
 
     if (startDate || endDate) {
       where.createdAt = {};
-      if (startDate) where.createdAt.gte = new Date(`${startDate}T00:00:00.000Z`);
+      if (startDate)
+        where.createdAt.gte = new Date(`${startDate}T00:00:00.000Z`);
       if (endDate) where.createdAt.lte = new Date(`${endDate}T23:59:59.999Z`);
     }
 
@@ -893,7 +992,11 @@ export async function getCustomerIssues(
       description: i.description,
       status: i.status,
       assignedTo: i.assignedTo,
-      assignedStaffName: i.assignedStaff?.user?.name || (i.assignedStaff ? `${i.assignedStaff.firstName} ${i.assignedStaff.lastName}` : null),
+      assignedStaffName:
+        i.assignedStaff?.user?.name ||
+        (i.assignedStaff
+          ? `${i.assignedStaff.firstName} ${i.assignedStaff.lastName}`
+          : null),
       assignedStaffDesignation: i.assignedStaff?.designation ?? null,
       resolutionNote: i.resolutionNote,
       createdBy: i.createdBy,
@@ -933,7 +1036,10 @@ export async function createCustomerIssue(
     const user = await getCurrentUser();
     if (!user) return { success: false, error: 'Unauthorized' };
     if (!hasPermission(user, PERMISSIONS.ISSUE_CREATE)) {
-      return { success: false, error: 'Forbidden: Insufficient permissions to log issues' };
+      return {
+        success: false,
+        error: 'Forbidden: Insufficient permissions to log issues',
+      };
     }
 
     const validated = createCustomerIssueSchema.parse(input);
@@ -950,7 +1056,10 @@ export async function createCustomerIssue(
         select: { branchId: true },
       });
       if (!staff || staff.branchId !== validated.branchId) {
-        return { success: false, error: 'Assigned employee does not belong to this branch' };
+        return {
+          success: false,
+          error: 'Assigned employee does not belong to this branch',
+        };
       }
     }
 
@@ -988,8 +1097,12 @@ export async function createCustomerIssue(
     });
 
     revalidatePath('/feedback');
-    if (validated.customerId) revalidatePath(`/customers/${validated.customerId}`);
-    return { success: true, data: { id: result.id, issueNumber: result.issueNumber } };
+    if (validated.customerId)
+      revalidatePath(`/customers/${validated.customerId}`);
+    return {
+      success: true,
+      data: { id: result.id, issueNumber: result.issueNumber },
+    };
   } catch (error) {
     console.error('Error in createCustomerIssue:', error);
     return { success: false, error: 'Failed to register customer issue' };
@@ -1006,7 +1119,10 @@ export async function assignCustomerIssue(
     const user = await getCurrentUser();
     if (!user) return { success: false, error: 'Unauthorized' };
     if (!hasPermission(user, PERMISSIONS.ISSUE_ASSIGN)) {
-      return { success: false, error: 'Forbidden: Insufficient permissions to assign issues' };
+      return {
+        success: false,
+        error: 'Forbidden: Insufficient permissions to assign issues',
+      };
     }
 
     const validated = assignIssueSchema.parse(input);
@@ -1031,7 +1147,10 @@ export async function assignCustomerIssue(
 
     if (!staff) return { success: false, error: 'Employee not found' };
     if (staff.branchId !== issue.branchId) {
-      return { success: false, error: 'Cross-branch assignment is strictly prohibited' };
+      return {
+        success: false,
+        error: 'Cross-branch assignment is strictly prohibited',
+      };
     }
 
     const newStatus = issue.status === 'OPEN' ? 'IN_PROGRESS' : issue.status;
@@ -1076,7 +1195,10 @@ export async function resolveCustomerIssue(
     const user = await getCurrentUser();
     if (!user) return { success: false, error: 'Unauthorized' };
     if (!hasPermission(user, PERMISSIONS.ISSUE_RESOLVE)) {
-      return { success: false, error: 'Forbidden: Insufficient permissions to resolve issues' };
+      return {
+        success: false,
+        error: 'Forbidden: Insufficient permissions to resolve issues',
+      };
     }
 
     const validated = resolveIssueSchema.parse(input);
@@ -1161,7 +1283,10 @@ export async function updateIssueStatus(
     const targetStatus = validated.status;
 
     if (targetStatus === 'RESOLVED' && !validated.resolutionNote) {
-      return { success: false, error: 'A resolution note is required when resolving an issue' };
+      return {
+        success: false,
+        error: 'A resolution note is required when resolving an issue',
+      };
     }
 
     await prisma.$transaction(async (tx) => {
@@ -1183,7 +1308,9 @@ export async function updateIssueStatus(
           toStatus: targetStatus,
           performedBy: user.name,
           userId: user.id,
-          notes: validated.resolutionNote || `Status changed from ${currentStatus} to ${targetStatus}`,
+          notes:
+            validated.resolutionNote ||
+            `Status changed from ${currentStatus} to ${targetStatus}`,
         },
       });
     });
@@ -1230,7 +1357,11 @@ export async function getFeedbackDashboardData(params?: {
             pendingReviews: 0,
             openIssues: 0,
             resolvedIssues: 0,
-            ratingDistribution: [1, 2, 3, 4, 5].map((s) => ({ star: s, count: 0, percentage: 0 })),
+            ratingDistribution: [1, 2, 3, 4, 5].map((s) => ({
+              star: s,
+              count: 0,
+              percentage: 0,
+            })),
             recentReviews: [],
             activeIssues: [],
           },
@@ -1253,7 +1384,9 @@ export async function getFeedbackDashboardData(params?: {
       prisma.customerIssue.count({
         where: { ...branchWhere, status: { in: ['OPEN', 'IN_PROGRESS'] } },
       }),
-      prisma.customerIssue.count({ where: { ...branchWhere, status: 'RESOLVED' } }),
+      prisma.customerIssue.count({
+        where: { ...branchWhere, status: 'RESOLVED' },
+      }),
       prisma.review.groupBy({
         by: ['rating'],
         where: branchWhere,
@@ -1296,11 +1429,13 @@ export async function getFeedbackDashboardData(params?: {
       return {
         star,
         count,
-        percentage: totalReviews > 0 ? Math.round((count / totalReviews) * 1000) / 10 : 0,
+        percentage:
+          totalReviews > 0 ? Math.round((count / totalReviews) * 1000) / 10 : 0,
       };
     });
 
-    const averageRating = totalReviews > 0 ? Math.round((sumRatings / totalReviews) * 10) / 10 : 0;
+    const averageRating =
+      totalReviews > 0 ? Math.round((sumRatings / totalReviews) * 10) / 10 : 0;
 
     const recentReviews: ReviewItem[] = recentReviewsRaw.map((r) => ({
       id: r.id,
@@ -1338,7 +1473,11 @@ export async function getFeedbackDashboardData(params?: {
       description: i.description,
       status: i.status,
       assignedTo: i.assignedTo,
-      assignedStaffName: i.assignedStaff?.user?.name || (i.assignedStaff ? `${i.assignedStaff.firstName} ${i.assignedStaff.lastName}` : null),
+      assignedStaffName:
+        i.assignedStaff?.user?.name ||
+        (i.assignedStaff
+          ? `${i.assignedStaff.firstName} ${i.assignedStaff.lastName}`
+          : null),
       assignedStaffDesignation: i.assignedStaff?.designation ?? null,
       resolutionNote: i.resolutionNote,
       createdBy: i.createdBy,
@@ -1363,7 +1502,10 @@ export async function getFeedbackDashboardData(params?: {
     };
   } catch (error) {
     console.error('Error in getFeedbackDashboardData:', error);
-    return { success: false, error: 'Failed to fetch feedback dashboard metrics' };
+    return {
+      success: false,
+      error: 'Failed to fetch feedback dashboard metrics',
+    };
   }
 }
 
@@ -1394,20 +1536,21 @@ export async function getBranchFeedbackSummary(): Promise<
     const summaries: BranchFeedbackSummary[] = [];
 
     for (const b of branches) {
-      const [reviewCount, openIssues, resolvedIssues, ratingGroups] = await Promise.all([
-        prisma.review.count({ where: { branchId: b.id } }),
-        prisma.customerIssue.count({
-          where: { branchId: b.id, status: { in: ['OPEN', 'IN_PROGRESS'] } },
-        }),
-        prisma.customerIssue.count({
-          where: { branchId: b.id, status: 'RESOLVED' },
-        }),
-        prisma.review.groupBy({
-          by: ['rating'],
-          where: { branchId: b.id },
-          _count: { id: true },
-        }),
-      ]);
+      const [reviewCount, openIssues, resolvedIssues, ratingGroups] =
+        await Promise.all([
+          prisma.review.count({ where: { branchId: b.id } }),
+          prisma.customerIssue.count({
+            where: { branchId: b.id, status: { in: ['OPEN', 'IN_PROGRESS'] } },
+          }),
+          prisma.customerIssue.count({
+            where: { branchId: b.id, status: 'RESOLVED' },
+          }),
+          prisma.review.groupBy({
+            by: ['rating'],
+            where: { branchId: b.id },
+            _count: { id: true },
+          }),
+        ]);
 
       const ratingCountMap = new Map<number, number>();
       ratingGroups.forEach((g) => ratingCountMap.set(g.rating, g._count.id));
@@ -1419,11 +1562,13 @@ export async function getBranchFeedbackSummary(): Promise<
         return {
           star,
           count,
-          percentage: reviewCount > 0 ? Math.round((count / reviewCount) * 1000) / 10 : 0,
+          percentage:
+            reviewCount > 0 ? Math.round((count / reviewCount) * 1000) / 10 : 0,
         };
       });
 
-      const avgRating = reviewCount > 0 ? Math.round((sumRatings / reviewCount) * 10) / 10 : 0;
+      const avgRating =
+        reviewCount > 0 ? Math.round((sumRatings / reviewCount) * 10) / 10 : 0;
 
       summaries.push({
         branchId: b.id,
@@ -1449,17 +1594,25 @@ export async function getBranchFeedbackSummary(): Promise<
  */
 export async function getAssignableStaff(
   branchId: string
-): Promise<ActionResult<Array<{ id: string; name: string; designation: string }>>> {
+): Promise<
+  ActionResult<Array<{ id: string; name: string; designation: string }>>
+> {
   try {
     const user = await getCurrentUser();
     if (!user) return { success: false, error: 'Unauthorized' };
     if (!hasPermission(user, PERMISSIONS.ISSUE_ASSIGN)) {
-      return { success: false, error: 'Forbidden: Insufficient permissions to assign issues' };
+      return {
+        success: false,
+        error: 'Forbidden: Insufficient permissions to assign issues',
+      };
     }
 
     const scope = await getAuthorizedBranchScope(user);
     if (!isBranchAuthorized(scope, branchId)) {
-      return { success: false, error: 'Forbidden: Unauthorized for this branch' };
+      return {
+        success: false,
+        error: 'Forbidden: Unauthorized for this branch',
+      };
     }
 
     const staff = await prisma.employee.findMany({
@@ -1510,7 +1663,10 @@ export async function lookupCustomerByPhone(
       hasPermission(user, PERMISSIONS.CUSTOMER_READ) ||
       hasPermission(user, PERMISSIONS.ORDER_CREATE);
     if (!canLookup) {
-      return { success: false, error: 'Forbidden: Insufficient permissions to lookup customer records' };
+      return {
+        success: false,
+        error: 'Forbidden: Insufficient permissions to lookup customer records',
+      };
     }
 
     if (!phone || !phone.trim()) {
@@ -1524,7 +1680,9 @@ export async function lookupCustomerByPhone(
       where: {
         status: 'ACTIVE',
         OR: [
-          ...(phoneVariants.length > 0 ? [{ phone: { in: phoneVariants } }] : []),
+          ...(phoneVariants.length > 0
+            ? [{ phone: { in: phoneVariants } }]
+            : []),
           { phone: { contains: clean, mode: 'insensitive' } },
         ],
       },
@@ -1535,7 +1693,9 @@ export async function lookupCustomerByPhone(
     }
 
     const scope = await getAuthorizedBranchScope(user);
-    const branchFilter = !scope.isAllBranches ? { branchId: { in: scope.branchIds } } : undefined;
+    const branchFilter = !scope.isAllBranches
+      ? { branchId: { in: scope.branchIds } }
+      : undefined;
 
     const orders = await prisma.order.findMany({
       where: {

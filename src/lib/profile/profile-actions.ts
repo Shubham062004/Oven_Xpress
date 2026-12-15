@@ -168,9 +168,7 @@ export async function getProfileData(): Promise<ProfileDetails> {
  * Restricted strictly to non-administrative fields: firstName, lastName, phone, avatarUrl.
  * Never allows changing role, permissions, branch, salary, employeeCode, or status.
  */
-export async function updateProfileAction(
-  input: UpdateProfileInput
-): Promise<
+export async function updateProfileAction(input: UpdateProfileInput): Promise<
   ActionResult<{
     name: string;
     phone: string | null;
@@ -215,12 +213,16 @@ export async function updateProfileAction(
       return { success: false, error: 'User record not found.' };
     }
 
-    const cleanPhone = phone ? (normalizeIndianPhone(phone) ?? phone.trim()) || null : null;
+    const cleanPhone = phone
+      ? (normalizeIndianPhone(phone) ?? phone.trim()) || null
+      : null;
     const cleanEmergencyPhone =
       emergencyContactPhone !== undefined
-        ? (emergencyContactPhone
-            ? (normalizeIndianPhone(emergencyContactPhone) ?? emergencyContactPhone.trim()) || null
-            : null)
+        ? emergencyContactPhone
+          ? (normalizeIndianPhone(emergencyContactPhone) ??
+              emergencyContactPhone.trim()) ||
+            null
+          : null
         : undefined;
     const cleanAvatar = avatarUrl?.trim() || null;
 
@@ -236,7 +238,9 @@ export async function updateProfileAction(
         }),
         prisma.employee.findFirst({
           where: {
-            ...(existingUser.employee ? { id: { not: existingUser.employee.id } } : {}),
+            ...(existingUser.employee
+              ? { id: { not: existingUser.employee.id } }
+              : {}),
             phone: { in: phoneVariants },
           },
           select: { id: true },
@@ -246,7 +250,8 @@ export async function updateProfileAction(
       if (otherUserWithPhone || otherEmployeeWithPhone) {
         return {
           success: false,
-          error: 'This phone number is already registered to another user or staff member.',
+          error:
+            'This phone number is already registered to another user or staff member.',
         };
       }
     }
@@ -260,71 +265,78 @@ export async function updateProfileAction(
 
     if (dateOfBirth !== undefined) {
       employeePersonalUpdate.dateOfBirth =
-        dateOfBirth && dateOfBirth.trim().length > 0 ? new Date(dateOfBirth) : null;
+        dateOfBirth && dateOfBirth.trim().length > 0
+          ? new Date(dateOfBirth)
+          : null;
     }
     if (address !== undefined) {
       employeePersonalUpdate.address = address?.trim() || null;
     }
     if (emergencyContactName !== undefined) {
-      employeePersonalUpdate.emergencyContactName = emergencyContactName?.trim() || null;
+      employeePersonalUpdate.emergencyContactName =
+        emergencyContactName?.trim() || null;
     }
     if (cleanEmergencyPhone !== undefined) {
       employeePersonalUpdate.emergencyContactPhone = cleanEmergencyPhone;
     }
 
     // Execute atomic transaction for User and linked Employee
-    const { updatedUser, updatedEmployee } = await prisma.$transaction(async (tx) => {
-      const u = await tx.user.update({
-        where: { id: authUser.id },
-        data: {
-          name: newFullName,
-          phone: cleanPhone,
-          avatarUrl: cleanAvatar,
-        },
-      });
-
-      let emp = existingUser.employee;
-      if (existingUser.employee) {
-        emp = await tx.employee.update({
-          where: { id: existingUser.employee.id },
-          data: employeePersonalUpdate,
-        });
-      }
-
-      await createAuditLog(
-        {
-          actorUserId: authUser.id,
-          branchId: existingUser.employee?.branchId ?? null,
-          action: AUDIT_ACTIONS.PROFILE_UPDATED,
-          entityType: AUDIT_ENTITY_TYPES.USER,
-          entityId: authUser.id,
-          description: `User ${authUser.name} updated their personal profile details`,
-          beforeData: {
-            name: existingUser.name,
-            phone: existingUser.phone,
-            avatarUrl: existingUser.avatarUrl,
-            dateOfBirth: existingUser.employee?.dateOfBirth ?? null,
-            address: existingUser.employee?.address ?? null,
-            emergencyContactName: existingUser.employee?.emergencyContactName ?? null,
-            emergencyContactPhone: existingUser.employee?.emergencyContactPhone ?? null,
-          },
-          afterData: {
+    const { updatedUser, updatedEmployee } = await prisma.$transaction(
+      async (tx) => {
+        const u = await tx.user.update({
+          where: { id: authUser.id },
+          data: {
             name: newFullName,
             phone: cleanPhone,
             avatarUrl: cleanAvatar,
-            dateOfBirth: emp?.dateOfBirth ?? null,
-            address: emp?.address ?? null,
-            emergencyContactName: emp?.emergencyContactName ?? null,
-            emergencyContactPhone: emp?.emergencyContactPhone ?? null,
           },
-          ipAddress: clientCtx.ipAddress ?? undefined,
-          userAgent: clientCtx.userAgent ?? undefined,
-        },
-        tx
-      );
+        });
 
-      return { updatedUser: u, updatedEmployee: emp };
-    });
+        let emp = existingUser.employee;
+        if (existingUser.employee) {
+          emp = await tx.employee.update({
+            where: { id: existingUser.employee.id },
+            data: employeePersonalUpdate,
+          });
+        }
+
+        await createAuditLog(
+          {
+            actorUserId: authUser.id,
+            branchId: existingUser.employee?.branchId ?? null,
+            action: AUDIT_ACTIONS.PROFILE_UPDATED,
+            entityType: AUDIT_ENTITY_TYPES.USER,
+            entityId: authUser.id,
+            description: `User ${authUser.name} updated their personal profile details`,
+            beforeData: {
+              name: existingUser.name,
+              phone: existingUser.phone,
+              avatarUrl: existingUser.avatarUrl,
+              dateOfBirth: existingUser.employee?.dateOfBirth ?? null,
+              address: existingUser.employee?.address ?? null,
+              emergencyContactName:
+                existingUser.employee?.emergencyContactName ?? null,
+              emergencyContactPhone:
+                existingUser.employee?.emergencyContactPhone ?? null,
+            },
+            afterData: {
+              name: newFullName,
+              phone: cleanPhone,
+              avatarUrl: cleanAvatar,
+              dateOfBirth: emp?.dateOfBirth ?? null,
+              address: emp?.address ?? null,
+              emergencyContactName: emp?.emergencyContactName ?? null,
+              emergencyContactPhone: emp?.emergencyContactPhone ?? null,
+            },
+            ipAddress: clientCtx.ipAddress ?? undefined,
+            userAgent: clientCtx.userAgent ?? undefined,
+          },
+          tx
+        );
+
+        return { updatedUser: u, updatedEmployee: emp };
+      }
+    );
 
     const missingFields = updatedEmployee
       ? getMissingEmployeeProfileFields(updatedEmployee)
@@ -332,9 +344,10 @@ export async function updateProfileAction(
 
     if (updatedEmployee) {
       if (missingFields.length === 0) {
-        await resolveNotificationsForEntity('EMPLOYEE_PROFILE', updatedEmployee.id).catch(
-          () => {}
-        );
+        await resolveNotificationsForEntity(
+          'EMPLOYEE_PROFILE',
+          updatedEmployee.id
+        ).catch(() => {});
       } else {
         await syncEmployeeProfileNotification({
           userId: authUser.id,
@@ -372,7 +385,8 @@ export async function updateProfileAction(
     console.error('Failed to update profile:', error);
     return {
       success: false,
-      error: 'An unexpected error occurred while updating your profile. Please try again.',
+      error:
+        'An unexpected error occurred while updating your profile. Please try again.',
     };
   }
 }
@@ -410,7 +424,10 @@ export async function changePasswordAction(
     }
 
     // 1. Verify current password
-    const isCurrentValid = await verifyPassword(currentPassword, userRecord.passwordHash);
+    const isCurrentValid = await verifyPassword(
+      currentPassword,
+      userRecord.passwordHash
+    );
     if (!isCurrentValid) {
       return {
         success: false,
@@ -434,7 +451,10 @@ export async function changePasswordAction(
     // 4. Revoke other active sessions for defense-in-depth, keeping current session alive
     let revokedCount = 0;
     if (session?.sessionToken) {
-      revokedCount = await destroyOtherUserSessions(authUser.id, session.sessionToken);
+      revokedCount = await destroyOtherUserSessions(
+        authUser.id,
+        session.sessionToken
+      );
     }
 
     // 5. Audit Log (Never log passwords or hashes)
@@ -462,7 +482,8 @@ export async function changePasswordAction(
     console.error('Failed to change password:', error);
     return {
       success: false,
-      error: 'An unexpected error occurred while changing your password. Please try again.',
+      error:
+        'An unexpected error occurred while changing your password. Please try again.',
     };
   }
 }
@@ -470,7 +491,9 @@ export async function changePasswordAction(
 /**
  * Server Action: Invalidate all other active sessions for current user.
  */
-export async function revokeOtherSessionsAction(): Promise<ActionResult<{ revokedCount: number }>> {
+export async function revokeOtherSessionsAction(): Promise<
+  ActionResult<{ revokedCount: number }>
+> {
   const authUser = await requireAuthentication();
   const clientCtx = await getClientContext();
   const session = await getSession();
@@ -480,7 +503,10 @@ export async function revokeOtherSessionsAction(): Promise<ActionResult<{ revoke
   }
 
   try {
-    const revokedCount = await destroyOtherUserSessions(authUser.id, session.sessionToken);
+    const revokedCount = await destroyOtherUserSessions(
+      authUser.id,
+      session.sessionToken
+    );
 
     await createAuditLog({
       actorUserId: authUser.id,

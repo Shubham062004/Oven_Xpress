@@ -261,14 +261,12 @@ export function CustomerProfileClient({ initialData }: CustomerProfileClientProp
           {completionItems.map((item) => (
             <div
               key={item.label}
-              className={`flex items-center gap-1.5 text-xs font-medium ${
-                item.completed ? 'text-foreground' : 'text-muted-foreground/70'
-              }`}
+              className={`flex items-center gap-1.5 text-xs font-medium ${item.completed ? 'text-foreground' : 'text-muted-foreground/70'
+                }`}
             >
               <CheckCircle2
-                className={`size-3.5 shrink-0 ${
-                  item.completed ? 'text-emerald-500' : 'text-muted-foreground/40'
-                }`}
+                className={`size-3.5 shrink-0 ${item.completed ? 'text-emerald-500' : 'text-muted-foreground/40'
+                  }`}
               />
               <span className="text-[11px] truncate">{item.label}</span>
             </div>

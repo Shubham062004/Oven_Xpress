@@ -343,11 +343,10 @@ export function SavedAddressesCard({
                       key={type}
                       type="button"
                       onClick={() => setLabel(type)}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
-                        label === type
-                          ? 'border-primary bg-primary/10 text-primary font-bold'
-                          : 'border-border/70 hover:border-border bg-card text-muted-foreground hover:text-foreground'
-                      }`}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${label === type
+                        ? 'border-primary bg-primary/10 text-primary font-bold'
+                        : 'border-border/70 hover:border-border bg-card text-muted-foreground hover:text-foreground'
+                        }`}
                     >
                       {type === 'Home' && <Home className="size-3.5" />}
                       {type === 'Work' && <Briefcase className="size-3.5" />}
