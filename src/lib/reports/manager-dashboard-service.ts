@@ -2,7 +2,9 @@ import 'server-only';
 import { prisma } from '@/lib/db/prisma';
 import { OrderStatus } from '@prisma/client';
 import { calculateBatchStock } from '@/lib/inventory/actions';
-import { getOrSetCache, CACHE_KEYS } from '@/lib/cache/cache-service';
+import { getOrSetCache, CACHE_KEYS, isDistributedCacheEnabled } from '@/lib/cache/cache-service';
+import { PLACED_ORDER_STATUSES } from './constants';
+import { formatDateIST, formatTimeIST, getISTDayBoundsUTC } from './ist-date-utils';
 
 export interface ManagerDashboardData {
   branch: {
@@ -38,7 +40,7 @@ export interface ManagerDashboardData {
 }
 
 export async function getManagerDashboardData(userId: string): Promise<ManagerDashboardData> {
-  return getOrSetCache(CACHE_KEYS.dashboardManager(userId), 30, async () => {
+  const fetcher = async () => {
     const user = await prisma.user.findUnique({
       where: { id: userId },
     select: {
@@ -73,11 +75,8 @@ export async function getManagerDashboardData(userId: string): Promise<ManagerDa
 
   const branchId = branch?.id || '';
 
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
-
-  const endOfDay = new Date();
-  endOfDay.setHours(23, 59, 59, 999);
+  const todayIST = formatDateIST(new Date());
+  const { startDateTime: startOfDay, endDateTime: endOfDay } = getISTDayBoundsUTC(todayIST);
 
   // Run all primary dashboard aggregations and queries in parallel
   const [
@@ -89,20 +88,21 @@ export async function getManagerDashboardData(userId: string): Promise<ManagerDa
     inventoryItems,
     recentOrdersRaw,
   ] = await Promise.all([
-    // Completed revenue today (DB aggregation instead of in-memory filter)
+    // Revenue from valid placed & completed orders today (IST)
     prisma.order.aggregate({
       where: {
         ...(branchId ? { branchId } : {}),
         createdAt: { gte: startOfDay, lte: endOfDay },
-        status: OrderStatus.COMPLETED,
+        status: { in: [...PLACED_ORDER_STATUSES] },
       },
       _sum: { totalAmount: true },
     }),
-    // Total orders received today
+    // Total non-cancelled placed orders received today (IST)
     prisma.order.count({
       where: {
         ...(branchId ? { branchId } : {}),
         createdAt: { gte: startOfDay, lte: endOfDay },
+        status: { not: OrderStatus.CANCELLED },
       },
     }),
     // Active orders in progress
@@ -186,7 +186,7 @@ export async function getManagerDashboardData(userId: string): Promise<ManagerDa
     totalAmount: Number(o.totalAmount),
     status: o.status,
     orderType: o.orderType,
-    createdAt: o.createdAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    createdAt: formatTimeIST(o.createdAt),
   }));
 
   return {
@@ -207,5 +207,10 @@ export async function getManagerDashboardData(userId: string): Promise<ManagerDa
     recentOrders,
     lowStockItems,
   };
-  });
+  };
+
+  if (isDistributedCacheEnabled() || process.env.NODE_ENV !== 'production') {
+    return getOrSetCache(CACHE_KEYS.dashboardManager(userId), 30, fetcher);
+  }
+  return fetcher();
 }

@@ -72,7 +72,9 @@ import {
   formatDateLocal,
   safeDivide,
   toCSV,
+  PLACED_ORDER_STATUSES,
 } from './constants';
+import { getISTHour, enumerateISTDateStrings } from './ist-date-utils';
 
 export type ActionResult<T> =
   | { success: true; data: T }
@@ -180,16 +182,16 @@ export async function getSalesOverview(params?: {
     const [totalOrders, completedOrders, cancelledOrders] = await Promise.all([
       prisma.order.count({ where: orderWhere }),
       prisma.order.count({
-        where: { ...orderWhere, status: { in: ['COMPLETED', 'REFUNDED'] } },
+        where: { ...orderWhere, status: { in: [...PLACED_ORDER_STATUSES] } },
       }),
       prisma.order.count({
         where: { ...orderWhere, status: 'CANCELLED' },
       }),
     ]);
 
-    // 2. Completed order financial aggregation
+    // 2. Placed and completed order financial aggregation
     const orderAgg = await prisma.order.aggregate({
-      where: { ...orderWhere, status: { in: ['COMPLETED', 'REFUNDED'] } },
+      where: { ...orderWhere, status: { in: [...PLACED_ORDER_STATUSES] } },
       _sum: {
         totalAmount: true,
         discountAmount: true,
@@ -365,9 +367,7 @@ export async function getDailySalesMetrics(params?: {
     >();
 
     // Initialize all dates in range so there are no gaps
-    const current = new Date(startDateTime);
-    while (current <= endDateTime) {
-      const dateKey = formatDateLocal(current);
+    for (const dateKey of enumerateISTDateStrings(range.startDate, range.endDate)) {
       dateMap.set(dateKey, {
         totalOrders: 0,
         completedOrders: 0,
@@ -376,7 +376,6 @@ export async function getDailySalesMetrics(params?: {
         discounts: 0,
         refunds: 0,
       });
-      current.setDate(current.getDate() + 1);
     }
 
     // Populate order metrics
@@ -391,7 +390,7 @@ export async function getDailySalesMetrics(params?: {
         refunds: 0,
       };
       entry.totalOrders += 1;
-      if (order.status === 'COMPLETED' || order.status === 'REFUNDED') {
+      if ((PLACED_ORDER_STATUSES as readonly string[]).includes(order.status)) {
         entry.completedOrders += 1;
         entry.grossSales += Number(order.totalAmount || 0);
         entry.discounts += Number(order.discountAmount || 0);
@@ -458,7 +457,7 @@ export async function getOrderTypeSales(params?: {
     const { startDateTime, endDateTime } = parseDateRange(range);
 
     const where: Record<string, unknown> = {
-      status: { in: ['COMPLETED', 'REFUNDED'] },
+      status: { in: [...PLACED_ORDER_STATUSES] },
       createdAt: { gte: startDateTime, lte: endDateTime },
     };
     if (branchId) where.branchId = branchId;
@@ -610,7 +609,7 @@ export async function getHourlySalesBreakdown(params?: {
     const { startDateTime, endDateTime } = parseDateRange(range);
 
     const orderWhere: Record<string, unknown> = {
-      status: { in: ['COMPLETED', 'REFUNDED'] },
+      status: { in: [...PLACED_ORDER_STATUSES] },
       createdAt: { gte: startDateTime, lte: endDateTime },
     };
     if (branchId) orderWhere.branchId = branchId;
@@ -630,7 +629,7 @@ export async function getHourlySalesBreakdown(params?: {
     }
 
     for (const o of orders) {
-      const h = o.createdAt.getHours();
+      const h = getISTHour(o.createdAt);
       const current = hourlyMap.get(h)!;
       current.count += 1;
       current.sales += Number(o.totalAmount || 0);
@@ -675,7 +674,7 @@ export async function getRevenueOverTime(params?: {
     const { startDateTime, endDateTime } = parseDateRange(range);
 
     const orderWhere: Record<string, unknown> = {
-      status: { in: ['COMPLETED', 'REFUNDED'] },
+      status: { in: [...PLACED_ORDER_STATUSES] },
       createdAt: { gte: startDateTime, lte: endDateTime },
     };
     if (branchId) orderWhere.branchId = branchId;
@@ -689,11 +688,8 @@ export async function getRevenueOverTime(params?: {
     });
 
     const timeMap = new Map<string, { revenue: number; orders: number }>();
-    const current = new Date(startDateTime);
-    while (current <= endDateTime) {
-      const key = formatDateLocal(current);
+    for (const key of enumerateISTDateStrings(range.startDate, range.endDate)) {
       timeMap.set(key, { revenue: 0, orders: 0 });
-      current.setDate(current.getDate() + 1);
     }
 
     for (const o of orders) {
@@ -756,7 +752,7 @@ export async function getBranchSalesComparison(params?: {
         prisma.order.aggregate({
           where: {
             branchId: b.id,
-            status: { in: ['COMPLETED', 'REFUNDED'] },
+            status: { in: [...PLACED_ORDER_STATUSES] },
             createdAt: { gte: startDateTime, lte: endDateTime },
           },
           _sum: { totalAmount: true, discountAmount: true },
@@ -764,7 +760,7 @@ export async function getBranchSalesComparison(params?: {
         prisma.order.count({
           where: {
             branchId: b.id,
-            status: { in: ['COMPLETED', 'REFUNDED'] },
+            status: { in: [...PLACED_ORDER_STATUSES] },
             createdAt: { gte: startDateTime, lte: endDateTime },
           },
         }),
@@ -838,7 +834,7 @@ export async function getProductSales(params?: {
     const { startDateTime, endDateTime } = parseDateRange(range);
 
     const orderWhere: Record<string, unknown> = {
-      status: { in: ['COMPLETED', 'REFUNDED'] },
+      status: { in: [...PLACED_ORDER_STATUSES] },
       createdAt: { gte: startDateTime, lte: endDateTime },
     };
     if (branchId) orderWhere.branchId = branchId;
@@ -1015,7 +1011,7 @@ export async function calculateProfitLossData(
 
   // 1. Revenue components
   const orderWhere: Record<string, unknown> = {
-    status: { in: ['COMPLETED', 'REFUNDED'] },
+    status: { in: [...PLACED_ORDER_STATUSES] },
     createdAt: { gte: startDateTime, lte: endDateTime },
   };
   if (branchId) orderWhere.branchId = branchId;

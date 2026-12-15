@@ -112,8 +112,9 @@ export function OwnerDashboardClient({ initialData }: OwnerDashboardClientProps)
       const res = await getExecutiveDashboardData({
         branchId: data.selectedBranchId,
         preset: data.preset,
-        from: data.dateRange.startDate,
-        to: data.dateRange.endDate,
+        from: data.preset === 'custom' ? data.dateRange.startDate : undefined,
+        to: data.preset === 'custom' ? data.dateRange.endDate : undefined,
+        bypassCache: true,
       });
 
       if (res.success) {
@@ -125,6 +126,47 @@ export function OwnerDashboardClient({ initialData }: OwnerDashboardClientProps)
   };
 
   const refreshTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const latestQueryRef = useRef({
+    branchId: data.selectedBranchId,
+    preset: data.preset,
+    startDate: data.dateRange.startDate,
+    endDate: data.dateRange.endDate,
+  });
+
+  useEffect(() => {
+    latestQueryRef.current = {
+      branchId: data.selectedBranchId,
+      preset: data.preset,
+      startDate: data.dateRange.startDate,
+      endDate: data.dateRange.endDate,
+    };
+  }, [data.selectedBranchId, data.preset, data.dateRange.startDate, data.dateRange.endDate]);
+
+  const silentFetchLatest = async () => {
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+      return;
+    }
+    try {
+      const q = latestQueryRef.current;
+      const params = new URLSearchParams();
+      params.set('branchId', q.branchId);
+      params.set('preset', q.preset);
+      if (q.preset === 'custom') {
+        params.set('from', q.startDate);
+        params.set('to', q.endDate);
+      }
+      const response = await fetch(`/api/owner/dashboard?${params.toString()}`, {
+        cache: 'no-store',
+      });
+      if (!response.ok) return;
+      const payload = await response.json();
+      if (payload?.success && payload.data) {
+        setData(payload.data);
+      }
+    } catch {
+      // Ignore transient polling errors
+    }
+  };
 
   useRealtime({
     eventTypes: OWNER_DASHBOARD_EVENTS,
@@ -133,13 +175,18 @@ export function OwnerDashboardClient({ initialData }: OwnerDashboardClientProps)
         clearTimeout(refreshTimerRef.current);
       }
       refreshTimerRef.current = setTimeout(() => {
-        handleRefresh();
+        silentFetchLatest();
       }, 600);
     },
   });
 
   useEffect(() => {
+    const pollInterval = setInterval(() => {
+      silentFetchLatest();
+    }, 15_000);
+
     return () => {
+      clearInterval(pollInterval);
       if (refreshTimerRef.current) {
         clearTimeout(refreshTimerRef.current);
       }

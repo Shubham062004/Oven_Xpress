@@ -41,11 +41,25 @@
 
 import type { DateRangePreset, ReportDateRange } from './types';
 import { sanitizeCsvCell } from '@/lib/security/input-sanitizer';
+import {
+  formatDateIST,
+  getISTDayBoundsUTC,
+  shiftISTDateStr,
+} from './ist-date-utils';
 
 // ─── Order statuses that count as "completed" for revenue ───────────────────
 
-/** Orders counted towards revenue metrics */
+/** Orders counted towards settled financial reporting */
 export const REVENUE_ORDER_STATUSES = ['COMPLETED', 'REFUNDED'] as const;
+
+/** All placed/active/completed orders counted in live operational performance */
+export const PLACED_ORDER_STATUSES = [
+  'CONFIRMED',
+  'PREPARING',
+  'READY',
+  'COMPLETED',
+  'REFUNDED',
+] as const;
 
 /** Orders counted as cancelled */
 export const CANCELLED_ORDER_STATUS = 'CANCELLED' as const;
@@ -76,32 +90,27 @@ export const SALARY_COST_STATUSES = ['APPROVED', 'PAID'] as const;
  * All dates are in YYYY-MM-DD format.
  */
 export function getDateRangeFromPreset(preset: DateRangePreset): ReportDateRange {
-  const now = new Date();
-  const today = formatDateLocal(now);
+  const today = formatDateIST(new Date());
 
   switch (preset) {
     case 'today':
       return { startDate: today, endDate: today };
 
     case 'yesterday': {
-      const yesterday = new Date(now);
-      yesterday.setDate(yesterday.getDate() - 1);
-      const yesterdayStr = formatDateLocal(yesterday);
+      const yesterdayStr = shiftISTDateStr(today, -1);
       return { startDate: yesterdayStr, endDate: yesterdayStr };
     }
 
     case 'week': {
-      const weekStart = new Date(now);
-      const dayOfWeek = weekStart.getDay();
+      const [y, m, d] = today.split('-').map(Number);
+      const dayOfWeek = new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).getUTCDay();
       // Monday as start of week
       const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-      weekStart.setDate(weekStart.getDate() - diff);
-      return { startDate: formatDateLocal(weekStart), endDate: today };
+      return { startDate: shiftISTDateStr(today, -diff), endDate: today };
     }
 
     case 'month': {
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-      return { startDate: formatDateLocal(monthStart), endDate: today };
+      return { startDate: `${today.slice(0, 7)}-01`, endDate: today };
     }
 
     case 'custom':
@@ -111,29 +120,21 @@ export function getDateRangeFromPreset(preset: DateRangePreset): ReportDateRange
 }
 
 /**
- * Format a Date object to YYYY-MM-DD using local timezone.
+ * Format a Date object to YYYY-MM-DD in Asia/Kolkata (IST).
  */
 export function formatDateLocal(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return formatDateIST(date);
 }
 
 /**
- * Parse a YYYY-MM-DD string to start-of-day and end-of-day Date objects.
- * Uses local timezone to avoid midnight boundary issues.
+ * Parse a YYYY-MM-DD range into exact UTC bounds matching 00:00:00–23:59:59.999 IST.
  */
 export function parseDateRange(range: ReportDateRange): {
   startDateTime: Date;
   endDateTime: Date;
 } {
-  const [sy, sm, sd] = range.startDate.split('-').map(Number);
-  const [ey, em, ed] = range.endDate.split('-').map(Number);
-
-  const startDateTime = new Date(sy, sm - 1, sd, 0, 0, 0, 0);
-  const endDateTime = new Date(ey, em - 1, ed, 23, 59, 59, 999);
-
+  const { startDateTime } = getISTDayBoundsUTC(range.startDate);
+  const { endDateTime } = getISTDayBoundsUTC(range.endDate);
   return { startDateTime, endDateTime };
 }
 

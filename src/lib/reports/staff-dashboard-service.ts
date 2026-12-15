@@ -1,7 +1,8 @@
 import 'server-only';
 import { prisma } from '@/lib/db/prisma';
 import { OrderStatus } from '@prisma/client';
-import { getOrSetCache, CACHE_KEYS } from '@/lib/cache/cache-service';
+import { getOrSetCache, CACHE_KEYS, isDistributedCacheEnabled } from '@/lib/cache/cache-service';
+import { formatDateIST, formatTimeIST, getISTDayBoundsUTC } from './ist-date-utils';
 
 export interface StaffDashboardData {
   employee: {
@@ -36,7 +37,7 @@ export interface StaffDashboardData {
 }
 
 export async function getStaffDashboardData(userId: string): Promise<StaffDashboardData> {
-  return getOrSetCache(CACHE_KEYS.dashboardStaff(userId), 20, async () => {
+  const fetcher = async () => {
     const user = await prisma.user.findUnique({
       where: { id: userId },
     select: {
@@ -61,11 +62,8 @@ export async function getStaffDashboardData(userId: string): Promise<StaffDashbo
   const branchId = user?.employee?.branchId;
   const employeeId = user?.employee?.id;
 
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
-
-  const endOfDay = new Date();
-  endOfDay.setHours(23, 59, 59, 999);
+  const todayIST = formatDateIST(new Date());
+  const { startDateTime: startOfDay, endDateTime: endOfDay } = getISTDayBoundsUTC(todayIST);
 
   const orderWhere = branchId ? { branchId } : {};
 
@@ -144,10 +142,10 @@ export async function getStaffDashboardData(userId: string): Promise<StaffDashbo
     ? {
         status: attendanceRecord.status,
         checkInTime: attendanceRecord.checkIn
-          ? attendanceRecord.checkIn.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          ? formatTimeIST(attendanceRecord.checkIn)
           : null,
         checkOutTime: attendanceRecord.checkOut
-          ? attendanceRecord.checkOut.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          ? formatTimeIST(attendanceRecord.checkOut)
           : null,
       }
     : null;
@@ -159,7 +157,7 @@ export async function getStaffDashboardData(userId: string): Promise<StaffDashbo
     totalAmount: Number(o.totalAmount),
     status: o.status,
     orderType: o.orderType,
-    createdAt: o.createdAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    createdAt: formatTimeIST(o.createdAt),
   }));
 
   return {
@@ -181,5 +179,10 @@ export async function getStaffDashboardData(userId: string): Promise<StaffDashbo
     recentOrders,
     kitchenQueueCount,
   };
-  });
+  };
+
+  if (isDistributedCacheEnabled() || process.env.NODE_ENV !== 'production') {
+    return getOrSetCache(CACHE_KEYS.dashboardStaff(userId), 20, fetcher);
+  }
+  return fetcher();
 }

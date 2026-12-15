@@ -25,7 +25,7 @@ import {
 } from '@/lib/auth/tokens';
 
 import { sanitizeRedirectUrl } from '@/lib/security/url-validation';
-import { getRoleHomePath, ROLES } from '@/lib/permissions/definitions';
+import { getRoleHomePath, isOperationalRole, ROLES } from '@/lib/permissions/definitions';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { logAuthAttempt, logTrafficAnomaly } from '@/lib/security/security-logger';
 import {
@@ -35,6 +35,7 @@ import {
 } from '@/lib/security/abuse-protection';
 
 export interface LoginFormState extends ActionResult {
+  redirectTo?: string;
   fieldErrors?: {
     email?: string[];
     password?: string[];
@@ -320,15 +321,18 @@ export async function loginAction(
       metadata: { roleId: user.roleId },
     }).catch((e) => console.error('Failed to create login audit log:', e));
 
-    // Force password change on first owner login if flagged
-    if (user.mustChangePassword && roleUpper === ROLES.OWNER) {
-      redirect('/profile/password?force=1');
-    }
-
     const isCustomer = roleUpper === ROLES.CUSTOMER;
     const defaultRolePath = getRoleHomePath(roleUpper);
 
-    // 8. Safe redirect on success to role-specific destination or previous page
+    // Force password change on first operational login if flagged (Owner, Manager, Staff)
+    if (user.mustChangePassword && isOperationalRole(roleUpper)) {
+      return {
+        success: true,
+        redirectTo: `${defaultRolePath}/profile/password?force=1`,
+      };
+    }
+
+    // 8. Safe redirect on success to role-specific destination or authorized callback
     let targetUrl: string;
     if (isCustomer) {
       targetUrl =
@@ -336,16 +340,27 @@ export async function loginAction(
           ? sanitizeRedirectUrl(callbackUrl, defaultRolePath)
           : defaultRolePath;
     } else {
+      const sanitized = callbackUrl
+        ? sanitizeRedirectUrl(callbackUrl, defaultRolePath)
+        : defaultRolePath;
+      const belongsToDifferentWorkspace =
+        (sanitized.startsWith('/owner') && roleUpper !== ROLES.OWNER) ||
+        (sanitized.startsWith('/manager') && roleUpper !== ROLES.MANAGER && roleUpper !== ROLES.OWNER) ||
+        (sanitized.startsWith('/staff') && roleUpper !== ROLES.STAFF && roleUpper !== ROLES.OWNER);
       targetUrl =
-        callbackUrl &&
-        callbackUrl !== '/' &&
-        callbackUrl !== '/dashboard' &&
-        callbackUrl !== '/account'
-          ? sanitizeRedirectUrl(callbackUrl, defaultRolePath)
-          : defaultRolePath;
+        !callbackUrl ||
+        sanitized === '/' ||
+        sanitized === '/dashboard' ||
+        sanitized === '/account' ||
+        belongsToDifferentWorkspace
+          ? defaultRolePath
+          : sanitized;
     }
 
-    redirect(targetUrl);
+    return {
+      success: true,
+      redirectTo: targetUrl,
+    };
   } catch (error) {
     if (
       typeof error === 'object' &&

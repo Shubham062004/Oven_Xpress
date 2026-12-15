@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
 import {
   DollarSign,
@@ -44,6 +44,15 @@ export function ManagerDashboardClient({ data }: ManagerDashboardClientProps) {
       router.refresh();
     },
   });
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        router.refresh();
+      }
+    }, 20_000);
+    return () => clearInterval(interval);
+  }, [router]);
 
   return (
     <div className="space-y-6">

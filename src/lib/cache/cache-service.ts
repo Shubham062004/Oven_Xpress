@@ -46,6 +46,10 @@ const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
 const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
 const hasRedis = Boolean(redisUrl && redisToken);
 
+export function isDistributedCacheEnabled(): boolean {
+  return hasRedis && !isCacheDisabled;
+}
+
 /**
  * Execute an Upstash Redis REST command
  */

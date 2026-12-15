@@ -11,6 +11,7 @@ import {
   FileCheck,
   Star,
   MessageSquare,
+  ShoppingBag,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -23,6 +24,8 @@ interface RecentActivityFeedProps {
 
 function getActivityIcon(type: RecentActivityType) {
   switch (type) {
+    case 'ORDER_PLACED':
+      return { icon: ShoppingBag, color: 'text-orange-500 bg-orange-500/10' };
     case 'ORDER_COMPLETED':
       return { icon: CheckCircle2, color: 'text-emerald-500 bg-emerald-500/10' };
     case 'PAYMENT_RECEIVED':
@@ -48,6 +51,7 @@ export function RecentActivityFeed({ activities, isPending }: RecentActivityFeed
     try {
       const date = new Date(isoString);
       return date.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
         hour: '2-digit',
         minute: '2-digit',
       });

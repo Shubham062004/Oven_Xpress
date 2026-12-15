@@ -13,6 +13,7 @@ import { getProductImage } from '@/lib/customer/menu-utils';
 import { canCustomerCancelOrderStatus } from '@/lib/orders/transitions';
 import { generateOrderNumber, formatOrderNumberDateKeyIST } from '@/lib/orders/order-number';
 import { assertBranchCapacityAvailable } from '@/lib/customer/capacity-service';
+import { invalidateDashboardCaches } from '@/lib/cache/cache-service';
 
 class BranchCapacityExceededError extends Error {
   constructor(message: string) {
@@ -288,8 +289,14 @@ export async function createCustomerOrderAction(
     }
 
     try {
+      await invalidateDashboardCaches();
       revalidatePath(`/track/${createdOrder.orderNumber}`);
       revalidatePath('/account/orders');
+      revalidatePath('/owner');
+      revalidatePath('/manager');
+      revalidatePath('/staff');
+      revalidatePath('/orders');
+      revalidatePath('/kitchen');
     } catch {
       // Graceful fallback when invoked outside a Next.js request context (e.g. CLI, tests)
     }
@@ -658,10 +665,18 @@ export async function cancelCustomerOrderAction(
       // Non-critical realtime failure
     }
 
-    revalidatePath('/kitchen');
-    revalidatePath('/orders');
-    revalidatePath(`/track/${order.orderNumber}`);
-    revalidatePath('/account/orders');
+    try {
+      await invalidateDashboardCaches();
+      revalidatePath('/kitchen');
+      revalidatePath('/orders');
+      revalidatePath('/owner');
+      revalidatePath('/manager');
+      revalidatePath('/staff');
+      revalidatePath(`/track/${order.orderNumber}`);
+      revalidatePath('/account/orders');
+    } catch {
+      // Non-critical revalidation failure
+    }
 
     return { success: true };
   } catch (err) {

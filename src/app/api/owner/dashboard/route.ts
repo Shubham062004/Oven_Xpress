@@ -18,11 +18,16 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const branchId = searchParams.get('branchId') || undefined;
-  const preset = (searchParams.get('preset') as 'today' | '7d' | '30d') || 'today';
+  const preset = (searchParams.get('preset') as 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'custom') || 'today';
+  const from = searchParams.get('from') || undefined;
+  const to = searchParams.get('to') || undefined;
 
   const data = await getExecutiveDashboardData({
     branchId: branchId === 'all' ? undefined : branchId,
     preset,
+    from,
+    to,
+    bypassCache: true,
   });
 
   return NextResponse.json(data);

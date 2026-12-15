@@ -22,13 +22,25 @@ import type {
   ExecutiveDashboardData,
 } from './dashboard-types';
 import {
-  formatDateLocal,
   formatCurrency,
   formatNumber,
   safeDivide,
+  PLACED_ORDER_STATUSES,
 } from './constants';
+import {
+  formatDateIST,
+  getISTDayBoundsUTC,
+  getISTHour,
+  shiftISTDateStr,
+  enumerateISTDateStrings,
+} from './ist-date-utils';
 import { calculateBatchStock } from '@/lib/inventory/actions';
-import { getCache, setCache, CACHE_KEYS } from '@/lib/cache/cache-service';
+import {
+  getCache,
+  setCache,
+  CACHE_KEYS,
+  isDistributedCacheEnabled,
+} from '@/lib/cache/cache-service';
 import { StockTransactionType } from '@prisma/client';
 
 export type DashboardResult<T> =
@@ -50,7 +62,7 @@ function resolveDashboardDates(
   previous: { startDate: string; endDate: string; startDateTime: Date; endDateTime: Date };
 } {
   const now = new Date();
-  const todayStr = formatDateLocal(now);
+  const todayStr = formatDateIST(now);
 
   let curStart = todayStr;
   let curEnd = todayStr;
@@ -61,62 +73,41 @@ function resolveDashboardDates(
     case 'today': {
       curStart = todayStr;
       curEnd = todayStr;
-      const y = new Date(now);
-      y.setDate(y.getDate() - 1);
-      prevStart = formatDateLocal(y);
+      prevStart = shiftISTDateStr(todayStr, -1);
       prevEnd = prevStart;
       break;
     }
     case 'yesterday': {
-      const y = new Date(now);
-      y.setDate(y.getDate() - 1);
-      curStart = formatDateLocal(y);
+      curStart = shiftISTDateStr(todayStr, -1);
       curEnd = curStart;
-
-      const dby = new Date(now);
-      dby.setDate(dby.getDate() - 2);
-      prevStart = formatDateLocal(dby);
+      prevStart = shiftISTDateStr(todayStr, -2);
       prevEnd = prevStart;
       break;
     }
     case '7d': {
       curEnd = todayStr;
-      const d7 = new Date(now);
-      d7.setDate(d7.getDate() - 6);
-      curStart = formatDateLocal(d7);
-
-      const pEnd = new Date(d7);
-      pEnd.setDate(pEnd.getDate() - 1);
-      prevEnd = formatDateLocal(pEnd);
-      const pStart = new Date(pEnd);
-      pStart.setDate(pStart.getDate() - 6);
-      prevStart = formatDateLocal(pStart);
+      curStart = shiftISTDateStr(todayStr, -6);
+      prevEnd = shiftISTDateStr(curStart, -1);
+      prevStart = shiftISTDateStr(prevEnd, -6);
       break;
     }
     case '30d': {
       curEnd = todayStr;
-      const d30 = new Date(now);
-      d30.setDate(d30.getDate() - 29);
-      curStart = formatDateLocal(d30);
-
-      const pEnd = new Date(d30);
-      pEnd.setDate(pEnd.getDate() - 1);
-      prevEnd = formatDateLocal(pEnd);
-      const pStart = new Date(pEnd);
-      pStart.setDate(pStart.getDate() - 29);
-      prevStart = formatDateLocal(pStart);
+      curStart = shiftISTDateStr(todayStr, -29);
+      prevEnd = shiftISTDateStr(curStart, -1);
+      prevStart = shiftISTDateStr(prevEnd, -29);
       break;
     }
     case 'month': {
       curEnd = todayStr;
-      const mStart = new Date(now.getFullYear(), now.getMonth(), 1);
-      curStart = formatDateLocal(mStart);
+      const [yStr, mStr] = todayStr.split('-');
+      const y = Number(yStr);
+      const m = Number(mStr);
+      curStart = `${yStr}-${mStr}-01`;
 
-      // Previous month
-      const pmEnd = new Date(now.getFullYear(), now.getMonth(), 0);
-      prevEnd = formatDateLocal(pmEnd);
-      const pmStart = new Date(pmEnd.getFullYear(), pmEnd.getMonth(), 1);
-      prevStart = formatDateLocal(pmStart);
+      const prevLastDayUTC = new Date(Date.UTC(y, m - 1, 0, 12, 0, 0));
+      prevEnd = formatDateIST(prevLastDayUTC);
+      prevStart = `${prevEnd.slice(0, 7)}-01`;
       break;
     }
     case 'custom': {
@@ -124,18 +115,10 @@ function resolveDashboardDates(
         curStart = customFrom;
         curEnd = customTo;
 
-        const sDate = new Date(customFrom);
-        const eDate = new Date(customTo);
-        const diffMs = eDate.getTime() - sDate.getTime();
-        const diffDays = Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)) + 1);
-
-        const pEndDate = new Date(sDate);
-        pEndDate.setDate(pEndDate.getDate() - 1);
-        prevEnd = formatDateLocal(pEndDate);
-
-        const pStartDate = new Date(pEndDate);
-        pStartDate.setDate(pStartDate.getDate() - (diffDays - 1));
-        prevStart = formatDateLocal(pStartDate);
+        const curDates = enumerateISTDateStrings(curStart, curEnd);
+        const diffDays = Math.max(1, curDates.length);
+        prevEnd = shiftISTDateStr(curStart, -1);
+        prevStart = shiftISTDateStr(prevEnd, -(diffDays - 1));
       } else {
         curStart = todayStr;
         curEnd = todayStr;
@@ -146,15 +129,10 @@ function resolveDashboardDates(
     }
   }
 
-  const [csy, csm, csd] = curStart.split('-').map(Number);
-  const [cey, cem, ced] = curEnd.split('-').map(Number);
-  const curStartDT = new Date(csy, csm - 1, csd, 0, 0, 0, 0);
-  const curEndDT = new Date(cey, cem - 1, ced, 23, 59, 59, 999);
-
-  const [psy, psm, psd] = prevStart.split('-').map(Number);
-  const [pey, pem, ped] = prevEnd.split('-').map(Number);
-  const prevStartDT = new Date(psy, psm - 1, psd, 0, 0, 0, 0);
-  const prevEndDT = new Date(pey, pem - 1, ped, 23, 59, 59, 999);
+  const { startDateTime: curStartDT } = getISTDayBoundsUTC(curStart);
+  const { endDateTime: curEndDT } = getISTDayBoundsUTC(curEnd);
+  const { startDateTime: prevStartDT } = getISTDayBoundsUTC(prevStart);
+  const { endDateTime: prevEndDT } = getISTDayBoundsUTC(prevEnd);
 
   return {
     current: {
@@ -196,6 +174,7 @@ export async function getExecutiveDashboardData(
     preset?: DashboardDatePreset;
     from?: string;
     to?: string;
+    bypassCache?: boolean;
   },
   userOverride?: AuthUser
 ): Promise<DashboardResult<ExecutiveDashboardData>> {
@@ -247,7 +226,11 @@ export async function getExecutiveDashboardData(
     const activePreset = params?.preset || 'today';
     const { current, previous } = resolveDashboardDates(activePreset, params?.from, params?.to);
 
-    // Check dashboard cache (45s TTL)
+    // Check dashboard cache (45s TTL) only when distributed Redis is active or in local dev
+    const canUseCache =
+      !params?.bypassCache &&
+      (isDistributedCacheEnabled() || process.env.NODE_ENV !== 'production');
+
     const cacheKey = CACHE_KEYS.dashboardOwner(
       effectiveBranchId || (params?.branchId || 'all'),
       current.startDate,
@@ -255,9 +238,11 @@ export async function getExecutiveDashboardData(
       user.role
     );
 
-    const cachedData = await getCache<ExecutiveDashboardData>(cacheKey);
-    if (cachedData) {
-      return { success: true, data: cachedData };
+    if (canUseCache) {
+      const cachedData = await getCache<ExecutiveDashboardData>(cacheKey);
+      if (cachedData) {
+        return { success: true, data: cachedData };
+      }
     }
 
     // Permission checks for role-based gating
@@ -329,23 +314,24 @@ export async function getExecutiveDashboardData(
       wastageAgg,
       stockVarianceCount,
       // 15. Raw records for trend
-      completedOrdersRaw,
+      placedOrdersRaw,
       // 16. Branch-level aggregations
       branchOrdersAgg,
       branchPaymentsAgg,
       branchExpensesAgg,
       branchSalaryAgg,
+      branchRefundsRaw,
     ] = await Promise.all([
-      // 1. Current Orders Summary
+      // 1. Current Placed Orders Summary (confirmed, preparing, ready, completed, refunded)
       prisma.order.count({ where: currentOrderWhere }),
       prisma.order.aggregate({
-        where: { ...currentOrderWhere, status: { in: ['COMPLETED', 'REFUNDED'] } },
+        where: { ...currentOrderWhere, status: { in: [...PLACED_ORDER_STATUSES] } },
         _count: { id: true },
         _sum: { totalAmount: true, discountAmount: true },
       }),
-      // 2. Previous Orders Summary
+      // 2. Previous Placed Orders Summary
       prisma.order.aggregate({
-        where: { ...prevOrderWhere, status: { in: ['COMPLETED', 'REFUNDED'] } },
+        where: { ...prevOrderWhere, status: { in: [...PLACED_ORDER_STATUSES] } },
         _count: { id: true },
         _sum: { totalAmount: true, discountAmount: true },
       }),
@@ -461,13 +447,13 @@ export async function getExecutiveDashboardData(
         _count: { id: true },
         _sum: { amount: true },
       }),
-      // 10. Top Products order items
+      // 10. Top Products order items (counts placed & completed orders immediately)
       prisma.orderItem.groupBy({
         by: ['menuItemId'],
         where: {
           order: {
             ...currentOrderWhere,
-            status: { in: ['COMPLETED', 'REFUNDED'] },
+            status: { in: [...PLACED_ORDER_STATUSES] },
           },
         },
         _sum: { quantity: true, totalPrice: true },
@@ -544,8 +530,12 @@ export async function getExecutiveDashboardData(
       prisma.order.count({
         where: {
           ...currentOrderWhere,
-          status: { in: ['COMPLETED', 'REFUNDED'] },
-          customerId: { not: null },
+          status: { in: [...PLACED_ORDER_STATUSES] },
+          OR: [
+            { customerId: { not: null } },
+            { createdBy: 'CUSTOMER_SELF_SERVICE' },
+            { orderType: { in: ['TAKEAWAY', 'DELIVERY'] } },
+          ],
         },
       }),
       prisma.review.aggregate({
@@ -592,11 +582,11 @@ export async function getExecutiveDashboardData(
             },
           })
         : Promise.resolve(0),
-      // 15. Raw records for trend
+      // 15. Raw placed order records for trend
       prisma.order.findMany({
         where: {
           ...currentOrderWhere,
-          status: { in: ['COMPLETED', 'REFUNDED'] },
+          status: { in: [...PLACED_ORDER_STATUSES] },
         },
         select: {
           createdAt: true,
@@ -604,13 +594,13 @@ export async function getExecutiveDashboardData(
           discountAmount: true,
         },
       }),
-      // 16. Branch-level aggregations
+      // 16. Branch-level aggregations (live placed orders: CONFIRMED..COMPLETED + REFUNDED)
       prisma.order.groupBy({
         by: ['branchId'],
         where: {
           branchId: { in: accessibleBranchIds },
           createdAt: { gte: current.startDateTime, lte: current.endDateTime },
-          status: { in: ['COMPLETED', 'REFUNDED'] },
+          status: { in: [...PLACED_ORDER_STATUSES] },
         },
         _count: { id: true },
         _sum: { totalAmount: true, discountAmount: true },
@@ -642,6 +632,17 @@ export async function getExecutiveDashboardData(
           status: { in: ['APPROVED', 'PAID'] },
         },
         _sum: { grossAmount: true },
+      }),
+      prisma.paymentRefund.findMany({
+        where: {
+          status: 'SUCCESS',
+          processedAt: { gte: current.startDateTime, lte: current.endDateTime },
+          payment: { branchId: { in: accessibleBranchIds } },
+        },
+        select: {
+          amount: true,
+          payment: { select: { branchId: true } },
+        },
       }),
     ]);
 
@@ -677,6 +678,13 @@ export async function getExecutiveDashboardData(
     const expensesDelta = computeDelta(curApprovedExpenses, prevApprovedExpenses);
     const opResultDelta = computeDelta(curOperatingResult, prevOperatingResult);
 
+    const statusMap = new Map(orderStatusCounts.map((s) => [s.status, s._count.id]));
+    const curCompletedCount = statusMap.get('COMPLETED') || 0;
+    const curActiveCount =
+      (statusMap.get('CONFIRMED') || 0) +
+      (statusMap.get('PREPARING') || 0) +
+      (statusMap.get('READY') || 0);
+
     const kpis: ExecutiveKPIs = {
       netSales: {
         label: 'Net Sales',
@@ -685,17 +693,17 @@ export async function getExecutiveDashboardData(
         previousValue: canViewFinancials ? prevNetRevenue : undefined,
         changePercentage: canViewFinancials ? netSalesDelta.changePercentage : null,
         trend: netSalesDelta.trend,
-        helperText: 'Gross sales minus discounts & refunds',
+        helperText: 'Placed order value minus discounts & refunds',
         isFinancial: true,
       },
       orderCount: {
-        label: 'Completed Orders',
+        label: 'Placed Orders',
         value: curCompletedOrders,
         formattedValue: formatNumber(curCompletedOrders),
         previousValue: prevCompletedOrders,
         changePercentage: ordersDelta.changePercentage,
         trend: ordersDelta.trend,
-        helperText: `${currentOrdersTotal} total received`,
+        helperText: `${curCompletedCount} completed • ${curActiveCount} active`,
         isFinancial: false,
       },
       averageOrderValue: {
@@ -705,7 +713,7 @@ export async function getExecutiveDashboardData(
         previousValue: canViewFinancials ? prevAov : undefined,
         changePercentage: canViewFinancials ? aovDelta.changePercentage : null,
         trend: aovDelta.trend,
-        helperText: 'Net revenue per completed order',
+        helperText: 'Net revenue per placed order',
         isFinancial: true,
       },
       successfulPayments: {
@@ -751,8 +759,12 @@ export async function getExecutiveDashboardData(
         hoursMap.set(h, { netSales: 0, orderCount: 0 });
       }
 
-      for (const order of completedOrdersRaw) {
-        const orderHour = new Date(order.createdAt).getHours();
+      let earliestOrderHour = 8;
+      for (const order of placedOrdersRaw) {
+        const orderHour = getISTHour(new Date(order.createdAt));
+        if (orderHour < earliestOrderHour) {
+          earliestOrderHour = orderHour;
+        }
         const existing = hoursMap.get(orderHour) || { netSales: 0, orderCount: 0 };
         const orderNet = Math.max(
           0,
@@ -764,7 +776,8 @@ export async function getExecutiveDashboardData(
         });
       }
 
-      for (let h = 8; h <= 23; h++) {
+      const startHour = Math.min(8, earliestOrderHour);
+      for (let h = startHour; h <= 23; h++) {
         const d = hoursMap.get(h)!;
         const displayLabel = h === 0 ? '12 AM' : h === 12 ? '12 PM' : h < 12 ? `${h} AM` : `${h - 12} PM`;
         salesTrend.push({
@@ -775,18 +788,15 @@ export async function getExecutiveDashboardData(
         });
       }
     } else {
-      // Multi-day
+      // Multi-day in IST
       const daysMap = new Map<string, { netSales: number; orderCount: number }>();
 
-      // Initialize all dates in range
-      const curIter = new Date(current.startDateTime);
-      while (curIter <= current.endDateTime) {
-        daysMap.set(formatDateLocal(curIter), { netSales: 0, orderCount: 0 });
-        curIter.setDate(curIter.getDate() + 1);
+      for (const dayKey of enumerateISTDateStrings(current.startDate, current.endDate)) {
+        daysMap.set(dayKey, { netSales: 0, orderCount: 0 });
       }
 
-      for (const order of completedOrdersRaw) {
-        const dayKey = formatDateLocal(new Date(order.createdAt));
+      for (const order of placedOrdersRaw) {
+        const dayKey = formatDateIST(new Date(order.createdAt));
         if (daysMap.has(dayKey)) {
           const existing = daysMap.get(dayKey)!;
           const orderNet = Math.max(
@@ -802,8 +812,9 @@ export async function getExecutiveDashboardData(
 
       for (const [dayKey, stats] of daysMap.entries()) {
         const parts = dayKey.split('-');
-        const dateObj = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        const dateObj = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 12, 0, 0));
         const displayLabel = dateObj.toLocaleDateString('en-IN', {
+          timeZone: 'Asia/Kolkata',
           day: 'numeric',
           month: 'short',
         });
@@ -821,16 +832,22 @@ export async function getExecutiveDashboardData(
     const paymentMapByBranch = new Map(branchPaymentsAgg.map((b) => [b.branchId, b]));
     const expenseMapByBranch = new Map(branchExpensesAgg.map((b) => [b.branchId, b]));
     const salaryMapByBranch = new Map(branchSalaryAgg.map((b) => [b.branchId, b]));
+    const refundMapByBranch = new Map<string, number>();
+    for (const ref of branchRefundsRaw) {
+      const bId = ref.payment.branchId;
+      refundMapByBranch.set(bId, (refundMapByBranch.get(bId) || 0) + Number(ref.amount || 0));
+    }
 
     const branchPerformance: BranchPerformanceItem[] = accessibleBranches.map((branch) => {
       const o = orderMapByBranch.get(branch.id);
       const p = paymentMapByBranch.get(branch.id);
       const e = expenseMapByBranch.get(branch.id);
       const s = salaryMapByBranch.get(branch.id);
+      const bRefunds = refundMapByBranch.get(branch.id) || 0;
 
       const bGross = Number(o?._sum.totalAmount || 0);
       const bDiscounts = Number(o?._sum.discountAmount || 0);
-      const bNet = Math.max(0, bGross - bDiscounts);
+      const bNet = Math.max(0, bGross - bDiscounts - bRefunds);
       const bCount = o?._count.id || 0;
       const bAov = safeDivide(bNet, bCount);
       const bPayments = Number(p?._sum.amount || 0);
@@ -853,7 +870,6 @@ export async function getExecutiveDashboardData(
     });
 
     // ─── Order Overview Breakdown ───────────────────────────────────────────
-    const statusMap = new Map(orderStatusCounts.map((s) => [s.status, s._count.id]));
     const orderTypesMap = orderTypeCounts.map((ot) => ({
       type: ot.orderType,
       count: ot._count.id,
@@ -1015,16 +1031,17 @@ export async function getExecutiveDashboardData(
     const [recentOrders, recentPayments, recentPurchases, recentWastage, recentReviews] =
       await Promise.all([
         prisma.order.findMany({
-          where: { branchId: { in: queryBranchIds }, status: 'COMPLETED' },
+          where: { branchId: { in: queryBranchIds }, status: { not: 'CANCELLED' } },
           select: {
             id: true,
             orderNumber: true,
+            status: true,
             totalAmount: true,
             updatedAt: true,
             branch: { select: { name: true } },
           },
           orderBy: { updatedAt: 'desc' },
-          take: 3,
+          take: 4,
         }),
         prisma.payment.findMany({
           where: { branchId: { in: queryBranchIds }, status: 'SUCCESS' },
@@ -1089,13 +1106,16 @@ export async function getExecutiveDashboardData(
     const activityList: RecentActivityItem[] = [];
 
     for (const ord of recentOrders) {
+      const isCompleted = ord.status === 'COMPLETED';
       activityList.push({
         id: `ord-${ord.id}`,
-        type: 'ORDER_COMPLETED',
-        title: `Order ${ord.orderNumber} completed`,
+        type: isCompleted ? 'ORDER_COMPLETED' : 'ORDER_PLACED',
+        title: `Order ${ord.orderNumber} ${ord.status.toLowerCase()}`,
         description: canViewFinancials
           ? `Value: ${formatCurrency(Number(ord.totalAmount))}`
-          : 'Order successfully fulfilled',
+          : isCompleted
+          ? 'Order successfully fulfilled'
+          : `Status: ${ord.status.toLowerCase()}`,
         timestamp: ord.updatedAt.toISOString(),
         branchName: ord.branch.name,
         amount: canViewFinancials ? Number(ord.totalAmount) : undefined,
@@ -1189,8 +1209,10 @@ export async function getExecutiveDashboardData(
       recentActivity,
     };
 
-    // Store in cache for 45 seconds
-    await setCache(cacheKey, resultData, 45);
+    // Store in cache for 45 seconds when distributed cache is active or in local dev
+    if (isDistributedCacheEnabled() || process.env.NODE_ENV !== 'production') {
+      await setCache(cacheKey, resultData, 45);
+    }
 
     return {
       success: true,

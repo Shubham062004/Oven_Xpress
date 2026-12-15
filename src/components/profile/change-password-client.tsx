@@ -89,10 +89,16 @@ export function ChangePasswordClient({
 
       toast.success('Password changed successfully! Other active sessions have been revoked.');
       const homePath = getRoleHomePath(userRole);
-      router.push(forceChange ? homePath : `${homePath}/profile?tab=security`);
+      if (forceChange && typeof window !== 'undefined') {
+        window.location.assign(homePath);
+        return;
+      }
+      router.push(`${homePath}/profile?tab=security`);
       router.refresh();
     });
   };
+
+  const profileHref = `${getRoleHomePath(userRole)}/profile`;
 
   return (
     <div className="max-w-2xl mx-auto space-y-6 pb-12">
@@ -110,7 +116,7 @@ export function ChangePasswordClient({
       {/* Breadcrumb Navigation */}
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Link
-          href="/profile"
+          href={profileHref}
           className="flex items-center gap-1 hover:text-foreground transition-colors"
         >
           <ArrowLeft className="size-4" />
@@ -136,14 +142,6 @@ export function ChangePasswordClient({
             </div>
           </CardHeader>
           <CardContent className="pt-6 space-y-5">
-            {forceChange && (
-              <div
-                role="alert"
-                className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-300 font-medium"
-              >
-                Security Notice: Please replace your temporary password before accessing kitchen or management dashboards.
-              </div>
-            )}
             {/* Current Password */}
             <div className="space-y-2">
               <Label htmlFor="currentPassword" className="text-xs font-semibold">
@@ -266,7 +264,7 @@ export function ChangePasswordClient({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => router.push('/profile')}
+              onClick={() => router.push(profileHref)}
               disabled={isPending}
             >
               Cancel

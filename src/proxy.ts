@@ -433,14 +433,19 @@ export async function proxy(request: NextRequest) {
           return NextResponse.redirect(new URL(getRoleHomePath(targetRole), request.nextUrl.origin));
         }
 
-        const requestHeaders = new Headers(request.headers);
-        requestHeaders.set('x-role-rewritten', '1');
-        requestHeaders.set('x-ox-pathname', `/${subpath}`);
-        const rewriteUrl = request.nextUrl.clone();
-        rewriteUrl.pathname = `/${subpath}`;
-        return NextResponse.rewrite(rewriteUrl, {
-          request: { headers: requestHeaders },
-        });
+        // Profile and Change Password now have dedicated App Router pages under
+        // /(owner|manager|staff)/profile... so skip middleware rewrites for them.
+        const normalizedSubpath = subpath.replace(/\/+$/, '');
+        if (normalizedSubpath !== 'profile' && normalizedSubpath !== 'profile/password') {
+          const requestHeaders = new Headers(request.headers);
+          requestHeaders.set('x-role-rewritten', '1');
+          requestHeaders.set('x-ox-pathname', `/${subpath}`);
+          const rewriteUrl = request.nextUrl.clone();
+          rewriteUrl.pathname = `/${subpath}`;
+          return NextResponse.rewrite(rewriteUrl, {
+            request: { headers: requestHeaders },
+          });
+        }
       }
     }
 

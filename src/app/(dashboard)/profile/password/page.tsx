@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { requireAuthentication } from '@/lib/auth/guards';
+import { redirect } from 'next/navigation';
+import { validateSession } from '@/lib/auth/session';
 import { ChangePasswordClient } from '@/components/profile/change-password-client';
 
 export const metadata: Metadata = {
@@ -12,7 +13,12 @@ export default async function ChangePasswordPage({
 }: {
   searchParams: Promise<{ force?: string }>;
 }) {
-  const user = await requireAuthentication('/profile/password');
+  const sessionResult = await validateSession();
+  if (!sessionResult.user) {
+    redirect('/staff/login');
+  }
+
+  const user = sessionResult.user;
   const resolved = await searchParams;
   const forceChange = resolved?.force === '1' || Boolean(user.mustChangePassword);
 

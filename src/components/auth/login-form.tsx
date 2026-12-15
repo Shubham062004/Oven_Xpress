@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -23,7 +23,8 @@ interface LoginFormProps {
 export function LoginForm({ portal = 'customer' }: LoginFormProps) {
   const searchParams = useSearchParams();
   const rawCallback = searchParams.get('callbackUrl') || searchParams.get('returnTo');
-  const callbackUrl = rawCallback || (portal === 'staff' ? '/staff' : '/account');
+  const callbackUrl = rawCallback || '';
+  const googleCallbackUrl = rawCallback || '/account';
   const resetSuccess = searchParams.get('reset') === 'success';
   const isSessionExpired =
     searchParams.get('reason') === 'session-expired' || searchParams.get('reason') === 'expired';
@@ -41,6 +42,12 @@ export function LoginForm({ portal = 'customer' }: LoginFormProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [emailValue, setEmailValue] = useState('');
   const [passwordValue, setPasswordValue] = useState('');
+
+  useEffect(() => {
+    if (state?.success && state.redirectTo) {
+      window.location.assign(state.redirectTo);
+    }
+  }, [state]);
 
   return (
     <div className="space-y-6">
@@ -206,13 +213,17 @@ export function LoginForm({ portal = 'customer' }: LoginFormProps) {
         {/* Submit Button */}
         <Button
           type="submit"
-          disabled={isPending}
+          disabled={isPending || Boolean(state?.success && state?.redirectTo)}
           className="w-full h-10 font-medium text-sm transition-all"
         >
-          {isPending ? (
+          {isPending || (state?.success && state?.redirectTo) ? (
             <>
               <Loader2 className="mr-2 size-4 animate-spin" />
-              <span>Verifying credentials...</span>
+              <span>
+                {state?.success && state?.redirectTo
+                  ? 'Opening your workspace...'
+                  : 'Verifying credentials...'}
+              </span>
             </>
           ) : (
             <span>Sign In</span>
@@ -233,7 +244,7 @@ export function LoginForm({ portal = 'customer' }: LoginFormProps) {
           </div>
 
           <a
-            href={`/api/auth/google?callbackUrl=${encodeURIComponent(callbackUrl)}`}
+            href={`/api/auth/google?callbackUrl=${encodeURIComponent(googleCallbackUrl)}`}
             className={cn(
               buttonVariants({ variant: 'outline' }),
               'w-full h-10 font-medium text-sm flex items-center justify-center gap-2.5 border-border/80 hover:bg-muted/50 hover:border-border transition-all shadow-sm'

@@ -27,7 +27,7 @@ import {
   formatDateLocal,
   safeDivide,
   toCSV,
-  REVENUE_ORDER_STATUSES,
+  PLACED_ORDER_STATUSES,
 } from './constants';
 import { sanitizeSearchQuery, parseBoundedInt } from '@/lib/security/input-sanitizer';
 import type {
@@ -167,7 +167,7 @@ export async function getSalesReportData(
 
   const orderWhere: Record<string, unknown> = {
     createdAt: { gte: startDateTime, lte: endDateTime },
-    status: { in: [...REVENUE_ORDER_STATUSES] },
+    status: { in: [...PLACED_ORDER_STATUSES] },
   };
   if (effectiveBranchId) {
     orderWhere.branchId = effectiveBranchId;
@@ -476,7 +476,7 @@ export async function getProductSalesReportData(
 
   const orderWhere: Record<string, unknown> = {
     createdAt: { gte: startDateTime, lte: endDateTime },
-    status: { in: [...REVENUE_ORDER_STATUSES] },
+    status: { in: [...PLACED_ORDER_STATUSES] },
   };
   if (effectiveBranchId) {
     orderWhere.branchId = effectiveBranchId;
@@ -619,7 +619,7 @@ export async function getBranchesReportData(
       where: {
         branchId: { in: branchIds },
         createdAt: { gte: startDateTime, lte: endDateTime },
-        status: { in: [...REVENUE_ORDER_STATUSES] },
+        status: { in: [...PLACED_ORDER_STATUSES] },
       },
       _count: { id: true },
       _sum: { totalAmount: true, discountAmount: true },
@@ -1736,7 +1736,9 @@ export async function getCustomersReportData(
   ]);
 
   const rows: CustomersReportRow[] = customers.map((c) => {
-    const completedOrders = c.orders.filter((o) => o.status === 'COMPLETED' || o.status === 'REFUNDED');
+    const completedOrders = c.orders.filter((o) =>
+      (PLACED_ORDER_STATUSES as readonly string[]).includes(o.status)
+    );
     const totalSpend = completedOrders.reduce((acc, o) => acc + Number(o.totalAmount), 0);
     const avgRating =
       c.reviews.length > 0

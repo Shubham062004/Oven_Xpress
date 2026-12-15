@@ -78,6 +78,12 @@ export function OperationsSummaryGrid({
                   <span className="text-muted-foreground">Pending</span>
                   <span className="font-bold">{orderOverview.pending}</span>
                 </div>
+                <div className="p-2 bg-blue-500/10 border border-blue-500/20 rounded-xl flex items-center justify-between text-xs">
+                  <span className="text-blue-600 dark:text-blue-400">Confirmed</span>
+                  <span className="font-bold text-blue-600 dark:text-blue-400">
+                    {orderOverview.confirmed}
+                  </span>
+                </div>
                 <div className="p-2 bg-muted/40 rounded-xl flex items-center justify-between text-xs">
                   <span className="text-muted-foreground">Preparing</span>
                   <span className="font-bold">{orderOverview.preparing}</span>
@@ -100,7 +106,7 @@ export function OperationsSummaryGrid({
                     {orderOverview.cancelled}
                   </span>
                 </div>
-                <div className="p-2 bg-muted/40 rounded-xl flex items-center justify-between text-xs">
+                <div className="p-2 bg-muted/40 rounded-xl flex items-center justify-between text-xs col-span-2">
                   <span className="text-muted-foreground">Refunded</span>
                   <span className="font-bold">{orderOverview.refunded}</span>
                 </div>

@@ -173,6 +173,7 @@ export interface CustomerFeedbackStats {
 // ─── Recent Activity Feed ───────────────────────────────────────────────────
 
 export type RecentActivityType =
+  | 'ORDER_PLACED'
   | 'ORDER_COMPLETED'
   | 'PAYMENT_RECEIVED'
   | 'PURCHASE_RECEIVED'

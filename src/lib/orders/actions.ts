@@ -53,6 +53,10 @@ function isRedirectError(error: unknown): boolean {
 async function revalidateOrderRoutes(orderId?: string): Promise<void> {
   await invalidateDashboardCaches();
   revalidatePath('/orders');
+  revalidatePath('/owner');
+  revalidatePath('/manager');
+  revalidatePath('/staff');
+  revalidatePath('/kitchen');
   if (orderId) {
     revalidatePath(`/orders/${orderId}`);
   }

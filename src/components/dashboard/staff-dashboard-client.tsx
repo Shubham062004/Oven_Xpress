@@ -1,7 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useRealtime } from '@/lib/realtime/use-realtime';
 import {
   ShoppingCart,
   ChefHat,
@@ -23,7 +25,25 @@ interface StaffDashboardClientProps {
 }
 
 export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
+  const router = useRouter();
   const isClockedIn = data.todayAttendance?.status === 'PRESENT' || Boolean(data.todayAttendance?.checkInTime && !data.todayAttendance?.checkOutTime);
+
+  useRealtime({
+    branchId: data.employee.branchId || undefined,
+    eventTypes: ['order:created', 'order:status_changed', 'kitchen:status_changed'],
+    onEvent: () => {
+      router.refresh();
+    },
+  });
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        router.refresh();
+      }
+    }, 20_000);
+    return () => clearInterval(interval);
+  }, [router]);
 
   return (
     <div className="space-y-6">

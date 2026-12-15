@@ -33,6 +33,7 @@ export default async function OwnerDashboardPage({ searchParams }: OwnerDashboar
     preset,
     from,
     to,
+    bypassCache: true,
   });
 
   if (!dashRes.success) {

@@ -32,6 +32,7 @@ import {
   calculateCurrentStock,
 } from '@/lib/inventory/actions';
 import { isScheduledOrderReadyForKitchen } from '@/lib/kitchen/schedule-utils';
+import { invalidateDashboardCaches } from '@/lib/cache/cache-service';
 
 function isRedirectError(error: unknown): boolean {
   return (
@@ -534,8 +535,12 @@ export async function startOrderPreparation(
       };
     }
 
+    await invalidateDashboardCaches();
     revalidatePath('/kitchen');
     revalidatePath('/orders');
+    revalidatePath('/owner');
+    revalidatePath('/manager');
+    revalidatePath('/staff');
     revalidatePath(`/orders/${txResult.order.id}`);
     revalidatePath('/inventory');
 
@@ -671,8 +676,12 @@ export async function markOrderReady(
       });
     });
 
+    await invalidateDashboardCaches();
     revalidatePath('/kitchen');
     revalidatePath('/orders');
+    revalidatePath('/owner');
+    revalidatePath('/manager');
+    revalidatePath('/staff');
     revalidatePath(`/orders/${order.id}`);
 
     // Emit real-time kitchen ready update
@@ -797,8 +806,12 @@ export async function completeKitchenOrder(
       });
     });
 
+    await invalidateDashboardCaches();
     revalidatePath('/kitchen');
     revalidatePath('/orders');
+    revalidatePath('/owner');
+    revalidatePath('/manager');
+    revalidatePath('/staff');
     revalidatePath(`/orders/${order.id}`);
 
     // Emit real-time kitchen completed update
