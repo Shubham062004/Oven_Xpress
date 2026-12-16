@@ -109,7 +109,7 @@ export function ChangePasswordClient({
         >
           <p className="font-bold">Initial Security Setup Required</p>
           <p>
-            Please change your temporary password before accessing the {userRole.toLowerCase()} workspace.
+            Update your temporary password before continuing to the {userRole.toLowerCase()} workspace.
           </p>
         </div>
       )}
@@ -134,9 +134,9 @@ export function ChangePasswordClient({
                 <KeyRound className="size-5" />
               </div>
               <div>
-                <CardTitle className="text-lg">Change Your Password</CardTitle>
-                <CardDescription>
-                  Update the login password for {userName}.
+                <CardTitle className="text-base font-semibold">Change Password</CardTitle>
+                <CardDescription className="text-xs">
+                  Account: {userName}
                 </CardDescription>
               </div>
             </div>
@@ -179,7 +179,7 @@ export function ChangePasswordClient({
                   type={showNew ? 'text' : 'password'}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Enter high-entropy new password"
+                  placeholder="Enter new password"
                   required
                   autoComplete="new-password"
                 />
@@ -223,7 +223,7 @@ export function ChangePasswordClient({
             {/* Password Policy Requirements Checklist */}
             <div className="rounded-lg border bg-muted/40 p-4 space-y-2.5 text-xs">
               <p className="font-semibold text-foreground flex items-center gap-1.5">
-                <ShieldCheck className="size-4 text-primary" /> Password Security Standards
+                <ShieldCheck className="size-4 text-primary" /> Password requirements
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-muted-foreground">
                 <div className="flex items-center gap-2">
