@@ -38,6 +38,7 @@ function getInitials(name?: string): string {
 export function Header({ user }: HeaderProps) {
   const { setMobileOpen } = useSidebar();
   const rolePrefix = `/${(user?.role || 'staff').toLowerCase()}`;
+  const isStaff = user?.role?.toUpperCase() === 'STAFF';
 
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-1.5 sm:gap-2 border-b bg-background/95 px-2 sm:px-4 backdrop-blur-sm supports-backdrop-filter:bg-background/60">
@@ -65,21 +66,23 @@ export function Header({ user }: HeaderProps) {
 
       {/* Right side controls */}
       <div className="flex items-center gap-1.5 sm:gap-2">
-        {/* Search placeholder */}
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Search"
-          className="hidden sm:inline-flex"
-        >
-          <Search className="size-4" />
-        </Button>
+        {/* Search placeholder (hidden for Staff) */}
+        {!isStaff && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Search"
+            className="hidden sm:inline-flex"
+          >
+            <Search className="size-4" />
+          </Button>
+        )}
 
         {/* Notifications */}
         {user ? <NotificationBell /> : null}
 
-        {/* Theme toggle (Dark Mode logo) */}
-        <ThemeToggle />
+        {/* Theme toggle (hidden for Staff) */}
+        {!isStaff && <ThemeToggle />}
 
         {/* Icon-only Logout button in place of Settings */}
         {user ? (

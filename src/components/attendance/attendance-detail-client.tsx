@@ -66,7 +66,12 @@ function formatTimeOnly(date: Date | string | null): string {
   if (!date) return '—';
   const d = new Date(date);
   if (isNaN(d.getTime())) return '—';
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+  return `${d.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  })} IST`;
 }
 
 // ─── Component ──────────────────────────────────────────────────────────────
@@ -296,6 +301,33 @@ export function AttendanceDetailClient({
                   ) : (
                     <span className="text-xs text-muted-foreground">No check-out recorded</span>
                   )}
+                </div>
+
+                {/* Lunch Break */}
+                <div className="rounded-lg border p-4 space-y-2 sm:col-span-2">
+                  <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    Lunch Break Window
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-sm font-bold font-mono text-foreground">
+                      {record.lunchOut
+                        ? `${formatTimeOnly(record.lunchOut)} → ${record.lunchIn ? formatTimeOnly(record.lunchIn) : 'On Break'}`
+                        : 'No lunch break recorded'}
+                    </div>
+                    {record.lunchOut && record.lunchIn && (
+                      <Badge variant="outline" className="font-mono text-xs">
+                        {Math.max(
+                          0,
+                          Math.floor(
+                            (new Date(record.lunchIn).getTime() -
+                              new Date(record.lunchOut).getTime()) /
+                              60000
+                          )
+                        )}{' '}
+                        min lunch
+                      </Badge>
+                    )}
+                  </div>
                 </div>
               </div>
 

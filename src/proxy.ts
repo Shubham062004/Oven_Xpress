@@ -112,9 +112,7 @@ const ROLE_ALLOWED_SUBPATHS: Record<string, string[]> = {
     'coupons',
   ],
   staff: [
-    'orders',
     'kitchen',
-    'attendance',
     'bug-reports',
     'profile',
   ],

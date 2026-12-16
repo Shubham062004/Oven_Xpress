@@ -265,6 +265,8 @@ model Attendance {
   date                  DateTime         @db.Date
   status                AttendanceStatus @default(PRESENT)
   checkIn               DateTime?
+  lunchOut              DateTime?
+  lunchIn               DateTime?
   checkOut              DateTime?
   lateMinutes           Int              @default(0)
   earlyDepartureMinutes Int              @default(0)

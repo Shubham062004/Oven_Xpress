@@ -288,7 +288,7 @@ export function OwnerBugReportDetailClient({
       {/* Email-Style Report Thread Card */}
       <Card className="rounded-2xl border border-border/80 shadow-xs overflow-hidden">
         {/* Email Subject Header */}
-        <div className="p-5 sm:p-6 border-b border-border/50 space-y-3 bg-card">
+        <div className="p-5 sm:p-6 border-b border-border/50 space-y-3.5 bg-card">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs font-bold text-primary">
@@ -318,9 +318,14 @@ export function OwnerBugReportDetailClient({
             </div>
           </div>
 
-          <h1 className="text-lg sm:text-xl font-bold text-foreground leading-snug">
-            {report.title}
-          </h1>
+          <div className="space-y-1">
+            <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Subject
+            </span>
+            <h1 className="text-lg sm:text-xl font-bold text-foreground leading-snug">
+              {report.title}
+            </h1>
+          </div>
 
           {/* Email From / To Envelope Strip */}
           <div className="rounded-xl bg-muted/30 border border-border/60 p-3.5 space-y-1.5 text-xs">
@@ -378,8 +383,13 @@ export function OwnerBugReportDetailClient({
 
         {/* Email Body */}
         <CardContent className="p-5 sm:p-6 space-y-6">
-          <div className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">
-            {report.description}
+          <div className="space-y-1.5">
+            <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Message
+            </span>
+            <div className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">
+              {report.description}
+            </div>
           </div>
 
           {report.screenshotUrl && (

@@ -120,7 +120,7 @@ describe('User cleanup rules, employee default login & profile password policy',
     assert.equal(
       getForcedPasswordChangeRedirectPath(
         { role: 'STAFF', mustChangePassword: true },
-        '/staff/orders'
+        '/staff/kitchen'
       ),
       '/staff/profile/password?force=1'
     );

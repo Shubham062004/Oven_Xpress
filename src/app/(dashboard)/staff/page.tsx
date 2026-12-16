@@ -5,8 +5,8 @@ import { getStaffDashboardData } from '@/lib/reports/staff-dashboard-service';
 import { StaffDashboardClient } from '@/components/dashboard/staff-dashboard-client';
 
 export const metadata: Metadata = {
-  title: 'Staff Terminal Dashboard',
-  description: 'Branch staff operations: shift clock status, fast POS order entry, and kitchen queues.',
+  title: 'Kitchen & Attendance Dashboard',
+  description: 'Branch kitchen staff workspace: live kitchen queue and 4-punch shift/lunch attendance.',
 };
 
 export default async function StaffDashboardPage() {

@@ -1,5 +1,6 @@
 import type { OrderType, OrderStatus, IngredientUnit } from '@prisma/client';
 import type { KitchenItemPrepState } from '@/lib/kitchen/sla-utils';
+import type { KitchenItemUnitState } from '@/lib/kitchen/unit-utils';
 
 export interface KitchenOrderItem {
   id: string;
@@ -12,6 +13,9 @@ export interface KitchenOrderItem {
   prepState: KitchenItemPrepState;
   prepCheckedAt: string | null;
   prepCheckCount: number;
+  unitStates: KitchenItemUnitState[];
+  approvedUnitsCount: number;
+  allUnitsApproved: boolean;
 }
 
 export interface KitchenOrderCardData {

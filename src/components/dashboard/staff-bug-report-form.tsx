@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Loader2,
   Lock,
+  Mail,
   Paperclip,
   ShieldAlert,
   X,
@@ -95,7 +96,6 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
     setError(null);
 
     if (nextCategory === 'PERSONAL_ISSUE') {
-      setTitle('');
       clearFile();
     } else {
       setIsAnonymous(false);
@@ -157,15 +157,15 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
       return;
     }
 
-    const trimmedDesc = description.trim();
-    if (trimmedDesc.length < 10) {
-      setError('Please write at least 10 characters explaining the issue.');
+    const trimmedSubject = title.trim();
+    if (trimmedSubject.length < 3) {
+      setError('Please enter a subject (at least 3 characters).');
       return;
     }
 
-    const trimmedTitle = title.trim();
-    if (!isPersonalIssue && trimmedTitle.length > 0 && trimmedTitle.length < 3) {
-      setError('Short title must be at least 3 characters, or leave it blank to auto-generate.');
+    const trimmedDesc = description.trim();
+    if (trimmedDesc.length < 10) {
+      setError('Please write at least 10 characters in the message body.');
       return;
     }
 
@@ -174,6 +174,7 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
     try {
       const formData = new FormData();
       formData.append('category', category);
+      formData.append('title', trimmedSubject);
       formData.append('description', trimmedDesc);
       if (typeof window !== 'undefined') {
         formData.append('originPath', window.location.pathname);
@@ -184,9 +185,6 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
       if (isPersonalIssue) {
         formData.append('isAnonymous', isAnonymous ? 'true' : 'false');
       } else {
-        if (trimmedTitle) {
-          formData.append('title', trimmedTitle);
-        }
         if (file) {
           formData.append('screenshot', file);
         }
@@ -326,171 +324,165 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
               </p>
             )}
 
-            {/* Step 2A: Personal Issue — strictly Long Paragraph + Anonymous Button */}
-            {category === 'PERSONAL_ISSUE' && (
+            {/* Step 2: Email-Style Subject on Top + Main Content Below */}
+            {category && (
               <>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label
-                      htmlFor="personal-issue-paragraph"
-                      className="text-xs sm:text-sm font-semibold"
-                    >
-                      Your Message <span className="text-destructive">*</span>
-                    </Label>
-                    <span className="text-[11px] text-muted-foreground">
-                      {description.length}/5000
+                {/* Email Recipient Bar */}
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/20 px-3.5 py-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-muted-foreground font-medium shrink-0">To:</span>
+                    <span className="font-semibold text-foreground inline-flex items-center gap-1.5 truncate">
+                      <Mail className="w-3.5 h-3.5 text-primary shrink-0" />
+                      <span>Owner (Oven Xpress Management)</span>
                     </span>
                   </div>
-                  <Textarea
-                    id="personal-issue-paragraph"
-                    value={description}
-                    onChange={(e) => {
-                      setDescription(e.target.value);
-                      if (error) setError(null);
-                    }}
-                    placeholder="Write clearly about your personal, shift, workplace, or team concern..."
-                    rows={7}
-                    maxLength={5000}
-                    required
-                    className="rounded-xl text-xs sm:text-sm leading-relaxed"
-                  />
+                  <span className="text-[11px] text-muted-foreground shrink-0">Direct Email</span>
                 </div>
 
-                {/* Anonymous toggle row directly below the paragraph */}
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/20 px-4 py-3">
-                  <Label
-                    htmlFor="personal-issue-anonymous"
-                    className="flex-1 text-xs sm:text-sm font-medium text-foreground cursor-pointer select-none py-0.5"
-                  >
-                    Send as Anonymous
-                  </Label>
-                  <button
-                    id="personal-issue-anonymous"
-                    type="button"
-                    role="switch"
-                    aria-checked={isAnonymous}
-                    aria-label="Send as Anonymous"
-                    onClick={() => setIsAnonymous((prev) => !prev)}
-                    className={cn(
-                      'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-                      isAnonymous ? 'bg-primary' : 'bg-muted-foreground/30'
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-background shadow-sm transition-transform',
-                        isAnonymous ? 'translate-x-5 text-primary' : 'translate-x-0 text-transparent'
-                      )}
-                    >
-                      <Check className="h-3 w-3 stroke-[3]" />
-                    </span>
-                  </button>
-                </div>
-              </>
-            )}
-
-            {/* Step 2B: Simplified Technical Bug Report */}
-            {category && category !== 'PERSONAL_ISSUE' && (
-              <>
+                {/* Top Field: Subject */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <Label htmlFor="staff-bug-title" className="text-xs sm:text-sm font-semibold">
-                      Short Title (Optional)
+                    <Label htmlFor="staff-bug-subject" className="text-xs sm:text-sm font-semibold">
+                      Subject <span className="text-destructive">*</span>
                     </Label>
                     <span className="text-[11px] text-muted-foreground">
                       {title.length}/120
                     </span>
                   </div>
                   <Input
-                    id="staff-bug-title"
+                    id="staff-bug-subject"
                     value={title}
                     onChange={(e) => {
                       setTitle(e.target.value);
                       if (error) setError(null);
                     }}
-                    placeholder="Optional short headline (min 3 chars, auto-generated if empty)"
+                    placeholder={
+                      isPersonalIssue
+                        ? 'Short subject (e.g. Shift schedule concern, Leave request)...'
+                        : 'Short subject (e.g. KDS order card not updating)...'
+                    }
                     maxLength={120}
-                    className="h-10 rounded-xl text-xs sm:text-sm"
+                    required
+                    className="h-11 rounded-xl text-xs sm:text-sm font-medium"
                   />
                 </div>
 
+                {/* Below Subject: Main Email Content */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label
-                      htmlFor="staff-bug-description"
+                      htmlFor="staff-bug-message"
                       className="text-xs sm:text-sm font-semibold"
                     >
-                      What went wrong? <span className="text-destructive">*</span>
+                      {isPersonalIssue ? 'Message' : 'Main Content / What went wrong?'}{' '}
+                      <span className="text-destructive">*</span>
                     </Label>
                     <span className="text-[11px] text-muted-foreground">
                       {description.length}/5000
                     </span>
                   </div>
                   <Textarea
-                    id="staff-bug-description"
+                    id="staff-bug-message"
                     value={description}
                     onChange={(e) => {
                       setDescription(e.target.value);
                       if (error) setError(null);
                     }}
-                    placeholder="Briefly describe what happened and how we can reproduce it..."
-                    rows={5}
+                    placeholder={
+                      isPersonalIssue
+                        ? 'Write your message clearly in detail for the Owner...'
+                        : 'Describe what happened, steps to reproduce, or what needs fixing...'
+                    }
+                    rows={isPersonalIssue ? 7 : 6}
                     maxLength={5000}
                     required
                     className="rounded-xl text-xs sm:text-sm leading-relaxed"
                   />
                 </div>
 
-                {/* Compact Screenshot Attachment */}
-                <div className="space-y-2">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/jpg,image/webp"
-                    onChange={handleFileChange}
-                    className="hidden"
-                  />
-                  {previewUrl ? (
-                    <div className="rounded-xl border border-border/80 bg-muted/20 p-2.5 flex items-center gap-3">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={previewUrl}
-                        alt="Screenshot preview"
-                        className="w-12 h-12 rounded-lg object-cover border border-border/50 shrink-0"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-medium truncate">{file?.name}</p>
-                        <p className="text-[11px] text-muted-foreground">
-                          {file ? `${Math.round(file.size / 1024)} KB` : ''}
-                        </p>
+                {isPersonalIssue ? (
+                  /* Anonymous toggle row below message */
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/20 px-4 py-3">
+                    <Label
+                      htmlFor="personal-issue-anonymous"
+                      className="flex-1 text-xs sm:text-sm font-medium text-foreground cursor-pointer select-none py-0.5"
+                    >
+                      Send as Anonymous
+                    </Label>
+                    <button
+                      id="personal-issue-anonymous"
+                      type="button"
+                      role="switch"
+                      aria-checked={isAnonymous}
+                      aria-label="Send as Anonymous"
+                      onClick={() => setIsAnonymous((prev) => !prev)}
+                      className={cn(
+                        'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                        isAnonymous ? 'bg-primary' : 'bg-muted-foreground/30'
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-background shadow-sm transition-transform',
+                          isAnonymous ? 'translate-x-5 text-primary' : 'translate-x-0 text-transparent'
+                        )}
+                      >
+                        <Check className="h-3 w-3 stroke-[3]" />
+                      </span>
+                    </button>
+                  </div>
+                ) : (
+                  /* Compact Screenshot Attachment for technical bugs */
+                  <div className="space-y-2">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/jpg,image/webp"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                    {previewUrl ? (
+                      <div className="rounded-xl border border-border/80 bg-muted/20 p-2.5 flex items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={previewUrl}
+                          alt="Screenshot preview"
+                          className="w-12 h-12 rounded-lg object-cover border border-border/50 shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium truncate">{file?.name}</p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {file ? `${Math.round(file.size / 1024)} KB` : ''}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={clearFile}
+                          className="h-8 w-8 rounded-lg text-muted-foreground hover:text-destructive"
+                          aria-label="Remove screenshot"
+                        >
+                          <X className="w-4 h-4" />
+                        </Button>
                       </div>
+                    ) : (
                       <Button
                         type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={clearFile}
-                        className="h-8 w-8 rounded-lg text-muted-foreground hover:text-destructive"
-                        aria-label="Remove screenshot"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="rounded-xl h-9 text-xs gap-1.5"
                       >
-                        <X className="w-4 h-4" />
+                        <Paperclip className="w-3.5 h-3.5" />
+                        <span>Attach Screenshot (Optional)</span>
                       </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="rounded-xl h-9 text-xs gap-1.5"
-                    >
-                      <Paperclip className="w-3.5 h-3.5" />
-                      <span>Attach Screenshot (Optional)</span>
-                    </Button>
-                  )}
-                  {fileError && (
-                    <p className="text-[11px] text-destructive font-medium">{fileError}</p>
-                  )}
-                </div>
+                    )}
+                    {fileError && (
+                      <p className="text-[11px] text-destructive font-medium">{fileError}</p>
+                    )}
+                  </div>
+                )}
               </>
             )}
 

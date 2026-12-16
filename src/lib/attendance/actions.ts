@@ -16,6 +16,7 @@ import type { ActionResult } from '@/lib/auth/types';
 import type { AttendanceStatus, ShiftStatus } from '@prisma/client';
 import { createAuditLog } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
+import { ensureAttendanceLunchColumns } from './schema-ensure';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -44,6 +45,8 @@ export interface AttendanceItem {
   date: Date;
   status: AttendanceStatus;
   checkIn: Date | null;
+  lunchOut: Date | null;
+  lunchIn: Date | null;
   checkOut: Date | null;
   lateMinutes: number;
   earlyDepartureMinutes: number;
@@ -391,6 +394,7 @@ export async function getAttendanceRecords(
   filters?: AttendanceFilterInput
 ): Promise<ActionResult<AttendanceItem[]>> {
   try {
+    await ensureAttendanceLunchColumns();
     const user = await requirePermission(PERMISSIONS.ATTENDANCE_READ);
     const scope = await getAuthorizedBranchScope(user);
 
@@ -474,6 +478,7 @@ export async function getAttendanceById(
   id: string
 ): Promise<ActionResult<AttendanceItem>> {
   try {
+    await ensureAttendanceLunchColumns();
     const user = await requirePermission(PERMISSIONS.ATTENDANCE_READ);
     const scope = await getAuthorizedBranchScope(user);
 

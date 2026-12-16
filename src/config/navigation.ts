@@ -231,9 +231,7 @@ export const ROLE_ALLOWED_SUBPATHS: Record<string, string[]> = {
   staff: [
     '',
     'dashboard',
-    'orders',
     'kitchen',
-    'attendance',
     'bug-reports',
     'profile',
   ],
@@ -241,7 +239,7 @@ export const ROLE_ALLOWED_SUBPATHS: Record<string, string[]> = {
 
 /**
  * Returns navigation items strictly filtered and URL-prefixed for the user's role workspace.
- * e.g. Owner gets /owner/branches, Staff gets /staff/orders.
+ * e.g. Owner gets /owner/branches, Staff gets /staff/kitchen.
  */
 export function getRoleNavItems(role: string, items: NavItem[]): NavItem[] {
   const normalizedRole = (role || 'staff').toLowerCase();

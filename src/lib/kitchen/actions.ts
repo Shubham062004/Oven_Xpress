@@ -54,6 +54,10 @@ import {
   buildIngredientStockMap,
   formatKitchenActionError,
 } from '@/lib/kitchen/action-utils';
+import {
+  areAllOrderItemsApprovedGreen,
+  buildOrderItemUnitStates,
+} from '@/lib/kitchen/unit-utils';
 
 const KITCHEN_TX_OPTIONS = {
   maxWait: 10000,
@@ -141,8 +145,8 @@ export async function getKitchenOrders(
         auditLogs: {
           where: { notes: 'KITCHEN_ITEM_CHECK' },
           orderBy: { createdAt: 'desc' },
-          take: 50,
-          select: { metadata: true, createdAt: true },
+          take: 250,
+          select: { metadata: true, createdAt: true, performedBy: true },
         },
         items: {
           include: {
@@ -178,35 +182,6 @@ export async function getKitchenOrders(
         );
       }
 
-      // Build per-item latest checkpoint state + count from audit logs
-      const itemCheckMap = new Map<
-        string,
-        { state: KitchenItemPrepState; checkedAt: string; count: number }
-      >();
-      for (const log of o.auditLogs) {
-        const meta = log.metadata as Record<string, unknown> | null;
-        const orderItemId =
-          typeof meta?.orderItemId === 'string' ? meta.orderItemId : null;
-        const stateRaw = typeof meta?.state === 'string' ? meta.state : null;
-        if (
-          orderItemId &&
-          (stateRaw === 'READY' ||
-            stateRaw === 'NOT_READY' ||
-            stateRaw === 'PENDING')
-        ) {
-          const existing = itemCheckMap.get(orderItemId);
-          if (!existing) {
-            itemCheckMap.set(orderItemId, {
-              state: stateRaw,
-              checkedAt: log.createdAt.toISOString(),
-              count: 1,
-            });
-          } else {
-            existing.count += 1;
-          }
-        }
-      }
-
       const targetPrepMinutes = calculateOrderMaxPrepMinutes(
         o.items.map((item) => ({
           preparationTimeMinutes: item.menuItem.preparationTimeMinutes,
@@ -221,7 +196,11 @@ export async function getKitchenOrders(
         }
 
         const prepTime = item.menuItem.preparationTimeMinutes || 0;
-        const checkInfo = itemCheckMap.get(item.id);
+        const unitInfo = buildOrderItemUnitStates({
+          orderItemId: item.id,
+          quantity: item.quantity,
+          logsNewestFirst: o.auditLogs,
+        });
 
         return {
           id: item.id,
@@ -231,9 +210,12 @@ export async function getKitchenOrders(
           notes: item.notes,
           preparationTimeMinutes: prepTime,
           hasRecipe: itemHasRecipe,
-          prepState: checkInfo?.state ?? 'PENDING',
-          prepCheckedAt: checkInfo?.checkedAt ?? null,
-          prepCheckCount: checkInfo?.count ?? 0,
+          prepState: unitInfo.aggregatePrepState,
+          prepCheckedAt: unitInfo.latestCheckedAt,
+          prepCheckCount: unitInfo.checkCount,
+          unitStates: unitInfo.unitStates,
+          approvedUnitsCount: unitInfo.approvedUnitsCount,
+          allUnitsApproved: unitInfo.allUnitsApproved,
         };
       });
 
@@ -827,6 +809,18 @@ export async function markOrderReady(
               userId: true,
             },
           },
+          items: {
+            select: {
+              id: true,
+              quantity: true,
+            },
+          },
+          auditLogs: {
+            where: { notes: 'KITCHEN_ITEM_CHECK' },
+            orderBy: { createdAt: 'desc' },
+            take: 250,
+            select: { metadata: true, createdAt: true, performedBy: true },
+          },
         },
       });
 
@@ -846,6 +840,24 @@ export async function markOrderReady(
         return {
           kind: 'ERROR',
           error: `Cannot mark ready: order is currently ${order.status}. Only PREPARING orders can be marked READY.`,
+        };
+      }
+
+      const itemsForGreenCheck = order.items.map((item) => ({
+        id: item.id,
+        quantity: item.quantity,
+        unitStates: buildOrderItemUnitStates({
+          orderItemId: item.id,
+          quantity: item.quantity,
+          logsNewestFirst: order.auditLogs,
+        }).unitStates,
+      }));
+
+      if (!areAllOrderItemsApprovedGreen(itemsForGreenCheck)) {
+        return {
+          kind: 'ERROR',
+          error:
+            'All kitchen items must be approved green by staff before moving the order to Ready for Service.',
         };
       }
 
@@ -1250,13 +1262,16 @@ export async function toggleKitchenMenuItemStock(
 export async function updateKitchenItemPrepStatus(input: {
   orderId: string;
   orderItemId: string;
-  state: 'READY' | 'NOT_READY';
+  unitIndex?: number;
+  state: KitchenItemPrepState;
 }): Promise<
   ActionResult<{
     orderId: string;
     orderItemId: string;
+    unitIndex: number | null;
     state: KitchenItemPrepState;
     checkedAt: string;
+    orderAutoPromotedToReady: boolean;
   }>
 > {
   try {
@@ -1282,97 +1297,273 @@ export async function updateKitchenItemPrepStatus(input: {
       };
     }
 
-    const order = await prisma.order.findUnique({
-      where: { id: input.orderId },
-      select: {
-        id: true,
-        orderNumber: true,
-        branchId: true,
-        status: true,
-        preparingAt: true,
-        createdAt: true,
-        items: {
+    type ItemCheckTxOutcome =
+      | { kind: 'ERROR'; error: string }
+      | { kind: 'ALREADY_READY'; checkedAt: string; unitIndex: number | null }
+      | {
+          kind: 'RECORDED';
+          order: {
+            id: string;
+            orderNumber: string;
+            branchId: string;
+            orderType: OrderType;
+            customerUserId: string | null;
+          };
+          targetItemId: string;
+          unitIndex: number | null;
+          checkedAt: string;
+          autoPromotedToReady: boolean;
+        };
+
+    const txResult: ItemCheckTxOutcome = await prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT "id" FROM "Order" WHERE "id" = ${input.orderId} FOR UPDATE`;
+
+        const order = await tx.order.findUnique({
+          where: { id: input.orderId },
           select: {
             id: true,
-            itemName: true,
-            menuItem: { select: { preparationTimeMinutes: true } },
+            orderNumber: true,
+            branchId: true,
+            orderType: true,
+            status: true,
+            preparingAt: true,
+            createdAt: true,
+            customer: { select: { userId: true } },
+            items: {
+              select: {
+                id: true,
+                itemName: true,
+                quantity: true,
+                menuItem: { select: { preparationTimeMinutes: true } },
+              },
+            },
           },
-        },
+        });
+
+        if (!order) {
+          return { kind: 'ERROR', error: 'Order not found' };
+        }
+
+        if (!isBranchAuthorized(scope, order.branchId)) {
+          return {
+            kind: 'ERROR',
+            error: 'Unauthorized access to this branch order',
+          };
+        }
+
+        const resolvedUnitIndex =
+          typeof input.unitIndex === 'number' ? input.unitIndex : null;
+
+        if (order.status === OrderStatus.READY && input.state === 'READY') {
+          return {
+            kind: 'ALREADY_READY',
+            checkedAt: new Date().toISOString(),
+            unitIndex: resolvedUnitIndex,
+          };
+        }
+
+        if (order.status !== OrderStatus.PREPARING) {
+          return {
+            kind: 'ERROR',
+            error:
+              'Dish approvals can only be recorded while the order is in preparation',
+          };
+        }
+
+        const targetItem = order.items.find((i) => i.id === input.orderItemId);
+        if (!targetItem) {
+          return { kind: 'ERROR', error: 'Order dish not found' };
+        }
+
+        if (resolvedUnitIndex !== null) {
+          if (
+            !Number.isInteger(resolvedUnitIndex) ||
+            resolvedUnitIndex < 1 ||
+            resolvedUnitIndex > targetItem.quantity
+          ) {
+            return { kind: 'ERROR', error: 'Invalid dish unit index' };
+          }
+        }
+
+        const orderMaxPrepMinutes = calculateOrderMaxPrepMinutes(
+          order.items.map((i) => ({
+            preparationTimeMinutes: i.menuItem.preparationTimeMinutes,
+          }))
+        );
+
+        if (input.state === 'NOT_READY') {
+          const startMs = new Date(order.preparingAt || order.createdAt).getTime();
+          const elapsedSeconds = Math.max(
+            0,
+            Math.floor((Date.now() - startMs) / 1000)
+          );
+          if (elapsedSeconds >= orderMaxPrepMinutes * 60) {
+            return {
+              kind: 'ERROR',
+              error: `Max preparation timeout (${orderMaxPrepMinutes} min) has elapsed — further delay is disabled.`,
+            };
+          }
+        }
+
+        const now = new Date();
+        await tx.orderAuditLog.create({
+          data: {
+            orderId: order.id,
+            fromStatus: OrderStatus.PREPARING,
+            toStatus: OrderStatus.PREPARING,
+            performedBy: user.name,
+            userId: user.id,
+            notes: 'KITCHEN_ITEM_CHECK',
+            metadata: {
+              orderItemId: targetItem.id,
+              ...(resolvedUnitIndex !== null ? { unitIndex: resolvedUnitIndex } : {}),
+              itemName: targetItem.itemName,
+              state: input.state,
+              checkedAt: now.toISOString(),
+              checkedBy: user.name,
+            },
+          },
+        });
+
+        let autoPromotedToReady = false;
+        if (input.state === 'READY') {
+          const checkLogs = await tx.orderAuditLog.findMany({
+            where: {
+              orderId: order.id,
+              notes: 'KITCHEN_ITEM_CHECK',
+            },
+            orderBy: { createdAt: 'desc' },
+            select: {
+              metadata: true,
+              createdAt: true,
+              performedBy: true,
+            },
+          });
+
+          const evaluatedItems = order.items.map((item) => ({
+            id: item.id,
+            quantity: item.quantity,
+            unitStates: buildOrderItemUnitStates({
+              orderItemId: item.id,
+              quantity: item.quantity,
+              logsNewestFirst: checkLogs,
+            }).unitStates,
+          }));
+
+          if (areAllOrderItemsApprovedGreen(evaluatedItems)) {
+            await tx.order.update({
+              where: { id: order.id },
+              data: {
+                status: OrderStatus.READY,
+                readyAt: now,
+                readyBy: user.name,
+              },
+            });
+
+            await tx.orderAuditLog.create({
+              data: {
+                orderId: order.id,
+                fromStatus: OrderStatus.PREPARING,
+                toStatus: OrderStatus.READY,
+                performedBy: user.name,
+                userId: user.id,
+                notes:
+                  'KDS: All kitchen items approved green — automatically moved to Ready for Service.',
+              },
+            });
+
+            autoPromotedToReady = true;
+          }
+        }
+
+        return {
+          kind: 'RECORDED',
+          order: {
+            id: order.id,
+            orderNumber: order.orderNumber,
+            branchId: order.branchId,
+            orderType: order.orderType,
+            customerUserId: order.customer?.userId ?? null,
+          },
+          targetItemId: targetItem.id,
+          unitIndex: resolvedUnitIndex,
+          checkedAt: now.toISOString(),
+          autoPromotedToReady,
+        };
       },
-    });
-
-    if (!order) {
-      return { success: false, error: 'Order not found' };
-    }
-
-    if (!isBranchAuthorized(scope, order.branchId)) {
-      return {
-        success: false,
-        error: 'Unauthorized access to this branch order',
-      };
-    }
-
-    if (order.status !== OrderStatus.PREPARING) {
-      return {
-        success: false,
-        error:
-          'Dish checkpoints can only be recorded while the order is in preparation',
-      };
-    }
-
-    const targetItem = order.items.find((i) => i.id === input.orderItemId);
-    if (!targetItem) {
-      return { success: false, error: 'Order dish not found' };
-    }
-
-    const orderMaxPrepMinutes = calculateOrderMaxPrepMinutes(
-      order.items.map((i) => ({
-        preparationTimeMinutes: i.menuItem.preparationTimeMinutes,
-      }))
+      KITCHEN_TX_OPTIONS
     );
 
-    if (input.state === 'NOT_READY') {
-      const startMs = new Date(order.preparingAt || order.createdAt).getTime();
-      const elapsedSeconds = Math.max(
-        0,
-        Math.floor((Date.now() - startMs) / 1000)
-      );
-      if (elapsedSeconds >= orderMaxPrepMinutes * 60) {
-        return {
-          success: false,
-          error: `Max preparation timeout (${orderMaxPrepMinutes} min) has elapsed — further delay is disabled.`,
-        };
-      }
+    if (txResult.kind === 'ERROR') {
+      return { success: false, error: txResult.error };
     }
 
-    const now = new Date();
-    await prisma.orderAuditLog.create({
-      data: {
-        orderId: order.id,
-        fromStatus: OrderStatus.PREPARING,
-        toStatus: OrderStatus.PREPARING,
-        performedBy: user.name,
-        userId: user.id,
-        notes: 'KITCHEN_ITEM_CHECK',
-        metadata: {
-          orderItemId: targetItem.id,
-          itemName: targetItem.itemName,
-          state: input.state,
-          checkedAt: now.toISOString(),
+    if (txResult.kind === 'ALREADY_READY') {
+      await safeRevalidateKitchenPaths(input.orderId);
+      return {
+        success: true,
+        data: {
+          orderId: input.orderId,
+          orderItemId: input.orderItemId,
+          unitIndex: txResult.unitIndex,
+          state: 'READY',
+          checkedAt: txResult.checkedAt,
+          orderAutoPromotedToReady: true,
         },
-      },
-    });
+      };
+    }
 
+    const { order, targetItemId, unitIndex, checkedAt, autoPromotedToReady } = txResult;
     await safeRevalidateKitchenPaths(order.id);
 
     try {
-      publishKitchenStatusChanged({
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        branchId: order.branchId,
-        status: OrderStatus.PREPARING,
-        updatedAt: now.toISOString(),
-      });
+      if (autoPromotedToReady) {
+        publishKitchenStatusChanged({
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          branchId: order.branchId,
+          status: OrderStatus.READY,
+          readyAt: checkedAt,
+          preparedBy: user.name,
+          updatedAt: checkedAt,
+        });
+        publishOrderStatusChanged({
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          branchId: order.branchId,
+          fromStatus: OrderStatus.PREPARING,
+          toStatus: OrderStatus.READY,
+          orderType: order.orderType,
+          updatedAt: checkedAt,
+        });
+
+        if (order.customerUserId) {
+          await createNotification({
+            recipientUserId: order.customerUserId,
+            branchId: order.branchId,
+            type: NotificationType.ORDER_READY,
+            severity: NotificationSeverity.INFO,
+            title: `Order ${order.orderNumber} is Ready!`,
+            message:
+              order.orderType === OrderType.DELIVERY
+                ? 'Your meal is packed and out for hostel/campus delivery.'
+                : 'Your meal is packed and ready at the Xpress Pickup counter.',
+            entityType: 'ORDER',
+            entityId: order.id,
+            actionUrl: `/track/${order.orderNumber}`,
+            dedupeKey: `order-ready:${order.id}`,
+          });
+        }
+      } else {
+        publishKitchenStatusChanged({
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          branchId: order.branchId,
+          status: OrderStatus.PREPARING,
+          updatedAt: checkedAt,
+        });
+      }
     } catch (realtimeErr) {
       console.error(
         '[Realtime] Failed to publish dish check update:',
@@ -1384,9 +1575,11 @@ export async function updateKitchenItemPrepStatus(input: {
       success: true,
       data: {
         orderId: order.id,
-        orderItemId: targetItem.id,
+        orderItemId: targetItemId,
+        unitIndex,
         state: input.state,
-        checkedAt: now.toISOString(),
+        checkedAt,
+        orderAutoPromotedToReady: autoPromotedToReady,
       },
     };
   } catch (error) {

@@ -524,6 +524,9 @@ export function OwnerBugReportsClient({
                             href={detailHref}
                             className="hover:text-primary hover:underline transition-colors"
                           >
+                            <span className="text-xs font-semibold text-muted-foreground mr-1.5">
+                              Subject:
+                            </span>
                             {report.title}
                           </Link>
                         </h3>

@@ -57,9 +57,16 @@ import {
 import {
   KitchenDishCheckpointRow,
   KitchenSlaHeaderBadge,
+  StaffUnitPrepCard,
   getSlaBadgeClass,
   getSlaCardBorderClass,
 } from '@/components/kitchen/kitchen-sla-widgets';
+import {
+  aggregateBulkItemsForManager,
+  expandOrderItemsToUnitsForStaff,
+  formatCustomerAttribution,
+  getOrderUnitApprovalProgress,
+} from '@/lib/kitchen/unit-utils';
 import type {
   KitchenBoardData,
   KitchenOrderCardData,
@@ -250,12 +257,38 @@ export function KitchenBoardClient({
     });
   }, []);
 
-  // Permissions
+  // Permissions & Role View Mode
+  const isStaffView = user?.role === 'STAFF';
   const canStart = hasPermission(user, PERMISSIONS.KITCHEN_START);
   const canReady = hasPermission(user, PERMISSIONS.KITCHEN_READY);
   const canComplete =
     hasPermission(user, PERMISSIONS.KITCHEN_COMPLETE) ||
     hasPermission(user, PERMISSIONS.ORDER_STATUS);
+  const exitHref = isStaffView ? '/staff' : '/orders';
+  const exitTitle =
+    isStaffView ? 'Back to Staff Dashboard' : 'Exit to Orders Dashboard';
+
+  // Staff separate-unit expanded queue vs Manager branch bulk demand summary
+  const staffPreparingUnits = useMemo(() => {
+    const units = expandOrderItemsToUnitsForStaff(boardData.preparingOrders);
+    return [...units].sort((a, b) => {
+      const aReady = a.unitState.prepState === 'READY';
+      const bReady = b.unitState.prepState === 'READY';
+      if (aReady !== bReady) return aReady ? 1 : -1;
+      return 0;
+    });
+  }, [boardData.preparingOrders]);
+
+  const managerBulkSummary = useMemo(
+    () =>
+      isStaffView
+        ? []
+        : aggregateBulkItemsForManager([
+            ...boardData.newOrders,
+            ...boardData.preparingOrders,
+          ]),
+    [isStaffView, boardData.newOrders, boardData.preparingOrders]
+  );
 
   // Ticker for updating live SLA countdowns every second
   useEffect(() => {
@@ -308,18 +341,26 @@ export function KitchenBoardClient({
         lowCount += 1;
       }
       for (const it of o.items) {
-        const chk = evaluateItemPrepCheckpoint({
-          itemPrepMinutes: it.preparationTimeMinutes > 0 ? it.preparationTimeMinutes : 1,
-          orderMaxPrepMinutes: o.targetPrepMinutes,
-          orderStartIso: prepIso,
-          prepState: it.prepState,
-          prepCheckedAt: it.prepCheckedAt,
-          nowMs: currentTime,
-        });
-        if (chk.showPrompt) {
-          dishAlertCount += 1;
-          if (chk.shouldTriggerAlertChime) {
-            chimeKeys.push(`dish:${o.id}:${it.id}:${chk.isRedDelayExpired ? 'max' : 'due'}`);
+        const unitList =
+          it.unitStates && it.unitStates.length > 0
+            ? it.unitStates
+            : [{ unitIndex: 1, prepState: it.prepState, prepCheckedAt: it.prepCheckedAt, checkedByName: null }];
+        for (const u of unitList) {
+          const chk = evaluateItemPrepCheckpoint({
+            itemPrepMinutes: it.preparationTimeMinutes > 0 ? it.preparationTimeMinutes : 1,
+            orderMaxPrepMinutes: o.targetPrepMinutes,
+            orderStartIso: prepIso,
+            prepState: u.prepState,
+            prepCheckedAt: u.prepCheckedAt,
+            nowMs: currentTime,
+          });
+          if (chk.showPrompt) {
+            dishAlertCount += 1;
+            if (chk.shouldTriggerAlertChime) {
+              chimeKeys.push(
+                `dish:${o.id}:${it.id}:${u.unitIndex}:${chk.isRedDelayExpired ? 'max' : 'due'}`
+              );
+            }
           }
         }
       }
@@ -569,35 +610,80 @@ export function KitchenBoardClient({
     return `${hours}h ${mins}m`;
   };
 
-  const handleConfirmDishReady = async (orderId: string, orderItemId: string) => {
-    const key = `${orderId}:${orderItemId}`;
+  const handleConfirmDishReady = async (
+    orderId: string,
+    orderItemId: string,
+    unitIndex?: number
+  ) => {
+    const key = unitIndex ? `${orderId}:${orderItemId}:${unitIndex}` : `${orderId}:${orderItemId}`;
     setBusyItemKey(key);
     try {
       const res = await updateKitchenItemPrepStatus({
         orderId,
         orderItemId,
+        unitIndex,
         state: 'READY',
       });
       if (res.success && res.data) {
-        const { checkedAt } = res.data;
-        setBoardData((prev) => ({
-          ...prev,
-          preparingOrders: prev.preparingOrders.map((ord) =>
-            ord.id !== orderId
-              ? ord
-              : {
-                  ...ord,
-                  items: ord.items.map((it) =>
-                    it.id !== orderItemId
-                      ? it
-                      : { ...it, prepState: 'READY', prepCheckedAt: checkedAt, prepCheckCount: it.prepCheckCount + 1 }
-                  ),
-                }
-          ),
-        }));
-        toast.success('Dish marked ready!');
+        const { checkedAt, orderAutoPromotedToReady } = res.data;
+        if (orderAutoPromotedToReady) {
+          toast.success('All items approved green! Order moved to Ready for Service.');
+          await fetchBoard(selectedBranch, orderTypeFilter, true);
+        } else {
+          setBoardData((prev) => ({
+            ...prev,
+            preparingOrders: prev.preparingOrders.map((ord) =>
+              ord.id !== orderId
+                ? ord
+                : {
+                    ...ord,
+                    items: ord.items.map((it) => {
+                      if (it.id !== orderItemId) return it;
+                      const safeQty = Math.max(1, it.quantity || 1);
+                      const baseUnits =
+                        it.unitStates && it.unitStates.length === safeQty
+                          ? it.unitStates
+                          : Array.from({ length: safeQty }, (_, i) => ({
+                              unitIndex: i + 1,
+                              prepState: it.prepState,
+                              prepCheckedAt: it.prepCheckedAt,
+                              checkedByName: null,
+                            }));
+                      const nextUnits = baseUnits.map((u) =>
+                        unitIndex === undefined || u.unitIndex === unitIndex
+                          ? {
+                              ...u,
+                              prepState: 'READY' as const,
+                              prepCheckedAt: checkedAt,
+                              checkedByName: user?.name || u.checkedByName,
+                            }
+                          : u
+                      );
+                      const nextApproved = nextUnits.filter(
+                        (u) => u.prepState === 'READY'
+                      ).length;
+                      const allDone = nextApproved >= safeQty;
+                      return {
+                        ...it,
+                        unitStates: nextUnits,
+                        approvedUnitsCount: nextApproved,
+                        allUnitsApproved: allDone,
+                        prepState: allDone ? 'READY' : it.prepState,
+                        prepCheckedAt: checkedAt,
+                        prepCheckCount: it.prepCheckCount + 1,
+                      };
+                    }),
+                  }
+            ),
+          }));
+          toast.success(
+            unitIndex
+              ? `Item #${unitIndex} approved green!`
+              : 'All units of dish approved green!'
+          );
+        }
       } else {
-        toast.error(res.error || 'Could not mark dish ready');
+        toast.error(res.error || 'Could not approve dish');
       }
     } catch {
       toast.error('Unexpected error marking dish ready');
@@ -606,13 +692,18 @@ export function KitchenBoardClient({
     }
   };
 
-  const handleDeferDishNotReady = async (orderId: string, orderItemId: string) => {
-    const key = `${orderId}:${orderItemId}`;
+  const handleDeferDishNotReady = async (
+    orderId: string,
+    orderItemId: string,
+    unitIndex?: number
+  ) => {
+    const key = unitIndex ? `${orderId}:${orderItemId}:${unitIndex}` : `${orderId}:${orderItemId}`;
     setBusyItemKey(key);
     try {
       const res = await updateKitchenItemPrepStatus({
         orderId,
         orderItemId,
+        unitIndex,
         state: 'NOT_READY',
       });
       if (res.success && res.data) {
@@ -624,11 +715,32 @@ export function KitchenBoardClient({
               ? ord
               : {
                   ...ord,
-                  items: ord.items.map((it) =>
-                    it.id !== orderItemId
-                      ? it
-                      : { ...it, prepState: 'NOT_READY', prepCheckedAt: checkedAt, prepCheckCount: it.prepCheckCount + 1 }
-                  ),
+                  items: ord.items.map((it) => {
+                    if (it.id !== orderItemId) return it;
+                    const safeQty = Math.max(1, it.quantity || 1);
+                    const baseUnits =
+                      it.unitStates && it.unitStates.length === safeQty
+                        ? it.unitStates
+                        : Array.from({ length: safeQty }, (_, i) => ({
+                            unitIndex: i + 1,
+                            prepState: it.prepState,
+                            prepCheckedAt: it.prepCheckedAt,
+                            checkedByName: null,
+                          }));
+                    const nextUnits = baseUnits.map((u) =>
+                      (unitIndex === undefined || u.unitIndex === unitIndex) &&
+                      u.prepState !== 'READY'
+                        ? { ...u, prepState: 'NOT_READY' as const, prepCheckedAt: checkedAt }
+                        : u
+                    );
+                    return {
+                      ...it,
+                      unitStates: nextUnits,
+                      prepState: 'NOT_READY',
+                      prepCheckedAt: checkedAt,
+                      prepCheckCount: it.prepCheckCount + 1,
+                    };
+                  }),
                 }
           ),
         }));
@@ -725,9 +837,9 @@ export function KitchenBoardClient({
         {/* Left: Branding, Branch Indicator & Link */}
         <div className="flex items-center justify-between w-full sm:w-auto gap-3">
           <Link
-            href="/orders"
+            href={exitHref}
             className="flex items-center gap-2 text-foreground hover:opacity-80 transition-opacity"
-            title="Exit to Orders Dashboard"
+            title={exitTitle}
           >
             <div className="relative size-8 rounded-lg overflow-hidden bg-white/95 dark:bg-zinc-900 border border-border shadow-xs shrink-0 flex items-center justify-center">
               <Image
@@ -744,8 +856,17 @@ export function KitchenBoardClient({
                 <span className="text-sm sm:text-base font-black tracking-tight uppercase">
                   Oven Xpress
                 </span>
-                <span className="text-[10px] sm:text-[11px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-700 dark:text-amber-400 uppercase">
+                <span className="text-[10px] sm:text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-400 uppercase">
                   KDS Live
+                </span>
+                <span
+                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase border ${
+                    isStaffView
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                      : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30'
+                  }`}
+                >
+                  {isStaffView ? 'Item View' : 'Bulk View'}
                 </span>
               </div>
               <span className="text-[10px] text-muted-foreground block -mt-0.5">
@@ -963,9 +1084,9 @@ export function KitchenBoardClient({
 
           {/* Exit / Return to dashboard */}
           <Link
-            href="/orders"
+            href={exitHref}
             className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground px-2 py-1 rounded hover:bg-muted shrink-0"
-            title="Return to Main App"
+            title={exitTitle}
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Exit</span>
@@ -1037,6 +1158,54 @@ export function KitchenBoardClient({
 
       {/* ── Main KDS Board Grid ──────────────────────────────────────────────── */}
       <main className="flex-1 p-3 sm:p-4 overflow-x-auto space-y-4">
+        {/* BRANCH MANAGER / OWNER: BULK ITEMS SUMMARY STRIP */}
+        {!isStaffView && managerBulkSummary.length > 0 && (
+          <section className="rounded-xl border border-indigo-500/25 bg-indigo-500/5 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
+                <h2 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                  Bulk Kitchen Summary (All Active Orders)
+                </h2>
+              </div>
+              <span className="text-[11px] text-muted-foreground">
+                Items turn green as staff approve each unit
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {managerBulkSummary.map((entry) => (
+                <div
+                  key={entry.key}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    entry.allApproved
+                      ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
+                      : entry.approvedUnits > 0
+                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-200'
+                        : 'bg-card border-border/70 text-foreground'
+                  }`}
+                >
+                  <span className="font-black">
+                    {entry.totalQuantity}× {entry.itemName}
+                  </span>
+                  <span
+                    className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                      entry.allApproved
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-muted text-muted-foreground'
+                    }`}
+                  >
+                    {entry.approvedUnits}/{entry.totalQuantity}{' '}
+                    {entry.allApproved ? '✓' : 'ready'}
+                  </span>
+                  <span className="text-[10px] opacity-75">
+                    ({entry.orderCount} {entry.orderCount === 1 ? 'order' : 'orders'})
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* UPCOMING SCHEDULED ORDERS SECTION (auto-promotes to New Orders at scheduledFor - prep - 5m) */}
         {(activeColumnView === 'UPCOMING' ||
           (activeColumnView === 'ALL' && boardData.upcomingOrders.length > 0)) && (
@@ -1243,41 +1412,83 @@ export function KitchenBoardClient({
                         </CardHeader>
 
                         <CardContent className="p-3 pt-1 space-y-2.5">
-                          {/* Ordered Items List */}
-                          <div className="space-y-1.5 divide-y divide-border/40">
-                            {order.items.map((item) => (
-                              <div key={item.id} className="pt-1.5 first:pt-0">
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="flex items-start gap-1.5 flex-wrap">
-                                    <span className="text-sm font-black text-amber-600 dark:text-amber-400 shrink-0">
-                                      {item.quantity}×
-                                    </span>
-                                    <span className="text-sm font-bold text-foreground">
-                                      {item.itemName}
-                                    </span>
-                                    <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border/60">
-                                      {item.preparationTimeMinutes > 0 ? item.preparationTimeMinutes : 1}m
-                                    </span>
+                          {/* Ordered Items List: Separate per unit for STAFF, Bulk for Manager/Owner */}
+                          {isStaffView ? (
+                            <div className="space-y-1.5 divide-y divide-border/40">
+                              {order.items.flatMap((item) => {
+                                const qty = Math.max(1, item.quantity || 1);
+                                const customerAttr = formatCustomerAttribution(order);
+                                return Array.from({ length: qty }, (_, idx) => (
+                                  <div
+                                    key={`${item.id}:${idx + 1}`}
+                                    className="pt-1.5 first:pt-0 space-y-0.5"
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="min-w-0">
+                                        <span className="text-sm font-bold text-foreground">
+                                          {item.itemName}
+                                        </span>
+                                        {qty > 1 && (
+                                          <span className="ml-1.5 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                                            {idx + 1}/{qty}
+                                          </span>
+                                        )}
+                                        <span className="block text-[11px] font-semibold text-primary">
+                                          by {customerAttr}
+                                        </span>
+                                      </div>
+                                      <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border/60 shrink-0">
+                                        {item.preparationTimeMinutes > 0
+                                          ? item.preparationTimeMinutes
+                                          : 1}
+                                        m
+                                      </span>
+                                    </div>
+                                    {item.notes && idx === 0 && (
+                                      <div className="text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded px-1.5 py-0.5 inline-block">
+                                        Note: {item.notes}
+                                      </div>
+                                    )}
+                                  </div>
+                                ));
+                              })}
+                            </div>
+                          ) : (
+                            <div className="space-y-1.5 divide-y divide-border/40">
+                              {order.items.map((item) => (
+                                <div key={item.id} className="pt-1.5 first:pt-0">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="flex items-start gap-1.5 flex-wrap">
+                                      <span className="text-sm font-black text-amber-600 dark:text-amber-400 shrink-0">
+                                        {item.quantity}×
+                                      </span>
+                                      <span className="text-sm font-bold text-foreground">
+                                        {item.itemName}
+                                      </span>
+                                      <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border/60">
+                                        {item.preparationTimeMinutes > 0 ? item.preparationTimeMinutes : 1}m
+                                      </span>
+                                    </div>
+
+                                    {!item.hasRecipe && (
+                                      <span
+                                        className="text-[9px] px-1 py-0.5 rounded bg-muted text-muted-foreground uppercase font-semibold shrink-0"
+                                        title="No Recipe/BOM configured for this item"
+                                      >
+                                        No BOM
+                                      </span>
+                                    )}
                                   </div>
 
-                                  {!item.hasRecipe && (
-                                    <span
-                                      className="text-[9px] px-1 py-0.2 rounded bg-muted text-muted-foreground uppercase font-semibold shrink-0"
-                                      title="No Recipe/BOM configured for this item"
-                                    >
-                                      No BOM
-                                    </span>
+                                  {item.notes && (
+                                    <div className="text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded px-1.5 py-0.5 mt-1 inline-block">
+                                      Note: {item.notes}
+                                    </div>
                                   )}
                                 </div>
-
-                                {item.notes && (
-                                  <div className="text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded px-1.5 py-0.5 mt-1 inline-block">
-                                    Note: {item.notes}
-                                  </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
+                              ))}
+                            </div>
+                          )}
 
                           {/* Order Operational Notes */}
                           {order.notes && (
@@ -1334,11 +1545,13 @@ export function KitchenBoardClient({
                 <div className="flex items-center gap-2">
                   <div className="h-3 w-3 rounded-full bg-purple-500" />
                   <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
-                    In Preparation
+                    {isStaffView ? 'Items In Preparation' : 'In Preparation (Bulk)'}
                   </h2>
                 </div>
                 <Badge className="bg-purple-500/15 text-purple-700 dark:text-purple-400 font-bold text-xs">
-                  {boardData.preparingOrders.length}
+                  {isStaffView
+                    ? `${staffPreparingUnits.length} ${staffPreparingUnits.length === 1 ? 'item' : 'items'}`
+                    : boardData.preparingOrders.length}
                 </Badge>
               </div>
 
@@ -1348,7 +1561,32 @@ export function KitchenBoardClient({
                     <ChefHat className="h-8 w-8 mx-auto mb-2 text-muted-foreground/30" />
                     No orders currently in preparation.
                   </div>
+                ) : isStaffView ? (
+                  /* STAFF STATION VIEW: Individual expanded units ("burger by user, burger by user, pizza by user") */
+                  staffPreparingUnits.map((unit) => (
+                    <StaffUnitPrepCard
+                      key={unit.key}
+                      order={unit.order}
+                      item={unit.item}
+                      unitIndex={unit.unitIndex}
+                      totalUnitsOfItem={unit.totalUnitsOfItem}
+                      customerAttribution={unit.customerAttribution}
+                      unitState={unit.unitState}
+                      orderStartIso={unit.order.preparingAt || unit.order.createdAt}
+                      nowMs={currentTime}
+                      busyItemKey={busyItemKey}
+                      onApproveUnit={(ordId, itId, uIdx) =>
+                        handleConfirmDishReady(ordId, itId, uIdx)
+                      }
+                      onDeferUnitNotReady={(ordId, itId, uIdx) =>
+                        handleDeferDishNotReady(ordId, itId, uIdx)
+                      }
+                      onOpenOrderDetail={setDetailOrder}
+                      onPrintKot={handlePrintKot}
+                    />
+                  ))
                 ) : (
+                  /* BRANCH MANAGER / OWNER VIEW: Bulk items turning GREEN as staff approve each unit */
                   boardData.preparingOrders.map((order) => {
                     const isOrderProcessing = processingOrderId === order.id;
                     const prepElapsed = order.preparingAt
@@ -1360,14 +1598,19 @@ export function KitchenBoardClient({
                       timeoutMinutes: order.targetPrepMinutes,
                       nowMs: currentTime,
                     });
+                    const approvalProgress = getOrderUnitApprovalProgress(order.items);
 
                     return (
                       <Card
                         key={order.id}
-                        className={`border-l-4 ${getSlaCardBorderClass(
-                          prepSla.urgency,
-                          'border-l-purple-500'
-                        )} shadow-sm bg-card hover:shadow-md transition-shadow`}
+                        className={`border-l-4 ${
+                          approvalProgress.allApproved
+                            ? 'border-l-emerald-500 ring-1 ring-emerald-500/40 bg-emerald-500/5'
+                            : getSlaCardBorderClass(
+                                prepSla.urgency,
+                                'border-l-purple-500'
+                              )
+                        } shadow-sm bg-card hover:shadow-md transition-shadow`}
                       >
                         <CardHeader className="p-3 pb-2 space-y-1">
                           <div className="flex items-center justify-between gap-1">
@@ -1407,17 +1650,24 @@ export function KitchenBoardClient({
                             label={`Max Prep ${order.targetPrepMinutes}m`}
                           />
 
-                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                            {getOrderTypeBadge(order)}
-                            <span className="text-xs text-muted-foreground font-mono">
-                              Total: {getElapsedString(order.createdAt)}
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                            <div className="flex items-center gap-1.5">
+                              {getOrderTypeBadge(order)}
+                              {order.customerName && (
+                                <span className="text-xs text-muted-foreground font-medium truncate max-w-28">
+                                  • {order.customerName}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                              {approvalProgress.approvedUnits}/{approvalProgress.totalUnits} green
                             </span>
                           </div>
                         </CardHeader>
 
                         <CardContent className="p-3 pt-1 space-y-2.5">
-                          {/* Ordered Items List with Per-Dish Checkpoint Alerts */}
-                          <div className="space-y-2 divide-y divide-border/40">
+                          {/* Bulk Ordered Items List — specific items turn GREEN on staff approval */}
+                          <div className="space-y-2">
                             {order.items.map((item) => (
                               <KitchenDishCheckpointRow
                                 key={item.id}
@@ -1442,24 +1692,25 @@ export function KitchenBoardClient({
                         </CardContent>
 
                         <CardFooter className="p-3 pt-0">
-                          {canReady ? (
+                          {canReady && approvalProgress.allApproved ? (
                             <Button
                               type="button"
                               onClick={() => handleMarkReady(order)}
                               disabled={isPending || isOrderProcessing}
-                              className="w-full min-h-11 h-11 bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm gap-2 shadow-xs"
+                              className="w-full min-h-11 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm gap-2 shadow-xs"
                             >
                               {isOrderProcessing ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />
                               ) : (
                                 <Sparkles className="h-4 w-4" />
                               )}
-                              Mark Ready
+                              All Green • Move to Ready
                             </Button>
                           ) : (
-                            <span className="text-xs text-muted-foreground italic w-full text-center">
-                              In Preparation
-                            </span>
+                            <div className="w-full rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-center text-xs text-muted-foreground font-semibold">
+                              Waiting for staff green approval ({approvalProgress.approvedUnits}/
+                              {approvalProgress.totalUnits})
+                            </div>
                           )}
                         </CardFooter>
                       </Card>
@@ -1551,6 +1802,11 @@ export function KitchenBoardClient({
 
                           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                             {getOrderTypeBadge(order)}
+                            {order.customerName && (
+                              <span className="text-xs text-muted-foreground font-medium truncate max-w-32">
+                                • {order.customerName}
+                              </span>
+                            )}
                             <span className="text-xs text-muted-foreground font-mono">
                               Total: {getElapsedString(order.createdAt)}
                             </span>
@@ -1558,19 +1814,48 @@ export function KitchenBoardClient({
                         </CardHeader>
 
                         <CardContent className="p-3 pt-1 space-y-2">
-                          {/* Ordered Items summary */}
-                          <div className="space-y-1 divide-y divide-border/40">
-                            {order.items.map((item) => (
-                              <div key={item.id} className="pt-1 first:pt-0 flex items-center justify-between">
-                                <span className="text-sm font-medium text-foreground">
-                                  <strong className="text-emerald-600 dark:text-emerald-400 mr-1">
-                                    {item.quantity}×
-                                  </strong>
-                                  {item.itemName}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
+                          {/* All items approved green — Ready to Serve / Pass */}
+                          {isStaffView ? (
+                            <div className="space-y-1">
+                              {order.items.flatMap((item) => {
+                                const qty = Math.max(1, item.quantity || 1);
+                                const customerAttr = formatCustomerAttribution(order);
+                                return Array.from({ length: qty }, (_, idx) => (
+                                  <div
+                                    key={`${item.id}:${idx + 1}`}
+                                    className="rounded-md bg-emerald-500/10 border border-emerald-500/30 px-2 py-1 flex items-center justify-between gap-2 text-xs"
+                                  >
+                                    <span className="font-semibold text-foreground truncate">
+                                      <CheckCircle2 className="h-3 w-3 inline mr-1.5 text-emerald-600 dark:text-emerald-400" />
+                                      {item.itemName}
+                                      {qty > 1 ? ` (${idx + 1}/${qty})` : ''}
+                                      <span className="text-primary font-medium ml-1.5">
+                                        by {customerAttr}
+                                      </span>
+                                    </span>
+                                  </div>
+                                ));
+                              })}
+                            </div>
+                          ) : (
+                            <div className="space-y-1">
+                              {order.items.map((item) => (
+                                <div
+                                  key={item.id}
+                                  className="rounded-md bg-emerald-500/15 border border-emerald-500/40 px-2.5 py-1.5 flex items-center justify-between"
+                                >
+                                  <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5">
+                                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                    <strong>{item.quantity}×</strong>
+                                    {item.itemName}
+                                  </span>
+                                  <span className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                                    {item.quantity}/{item.quantity} ✓
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </CardContent>
 
                         <CardFooter className="p-3 pt-0">
@@ -1587,7 +1872,7 @@ export function KitchenBoardClient({
                               ) : (
                                 <CheckCircle2 className="h-4 w-4" />
                               )}
-                              Complete Order
+                              Pass / Complete Order
                             </Button>
                           ) : (
                             <div className="w-full text-center py-1 text-xs text-muted-foreground font-semibold flex items-center justify-center gap-1 bg-muted/40 rounded">
