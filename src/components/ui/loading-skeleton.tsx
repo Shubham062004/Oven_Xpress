@@ -9,7 +9,7 @@ export function CardSkeleton({ className }: CardSkeletonProps) {
   return (
     <div
       className={cn(
-        'rounded-lg border bg-card p-6',
+        'rounded-xl border border-border bg-card p-5',
         className
       )}
     >
@@ -32,9 +32,9 @@ export function TableSkeleton({
   className,
 }: TableSkeletonProps) {
   return (
-    <div className={cn('rounded-lg border', className)}>
+    <div className={cn('overflow-hidden rounded-xl border border-border bg-card', className)}>
       {/* Header */}
-      <div className="flex gap-4 border-b bg-muted/50 px-4 py-3">
+      <div className="flex gap-4 border-b border-border bg-secondary/60 px-4 py-3">
         {Array.from({ length: columns }).map((_, i) => (
           <Skeleton key={`header-${i}`} className="h-4 flex-1" />
         ))}
@@ -43,7 +43,7 @@ export function TableSkeleton({
       {Array.from({ length: rows }).map((_, rowIndex) => (
         <div
           key={`row-${rowIndex}`}
-          className="flex gap-4 border-b px-4 py-3 last:border-b-0"
+          className="flex gap-4 border-b border-border/60 px-4 py-3 last:border-b-0"
         >
           {Array.from({ length: columns }).map((_, colIndex) => (
             <Skeleton

@@ -40,6 +40,8 @@ import type { NotificationItem, NotificationSeverity } from '@/lib/notifications
 import { useRealtime } from '@/lib/realtime/use-realtime';
 import type { RealtimeEventType } from '@/lib/realtime/types';
 
+import { SEMANTIC_BADGE_STYLES } from '@/components/ui/status-badge';
+
 const NOTIF_BELL_EVENTS: RealtimeEventType[] = ['notification:new', 'bug_report:created'];
 
 function formatRelativeTime(dateStr: string): string {
@@ -60,11 +62,11 @@ function formatRelativeTime(dateStr: string): string {
 function getSeverityBadge(severity: NotificationSeverity) {
   switch (severity) {
     case 'CRITICAL':
-      return 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30';
+      return SEMANTIC_BADGE_STYLES.destructive;
     case 'WARNING':
-      return 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30';
+      return SEMANTIC_BADGE_STYLES.warning;
     default:
-      return 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30';
+      return SEMANTIC_BADGE_STYLES.neutral;
   }
 }
 
@@ -97,7 +99,8 @@ function getTypeIcon(type: string) {
   }
 }
 
-export function NotificationBell() {
+export function NotificationBell({ rolePrefix = '' }: { rolePrefix?: string }) {
+  const notificationsHref = `${rolePrefix}/notifications`;
   const router = useRouter();
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -275,7 +278,7 @@ export function NotificationBell() {
       <DropdownMenuContent
         align="end"
         sideOffset={8}
-        className="w-80 sm:w-96 p-0 rounded-2xl shadow-xl border border-border/80 bg-popover/95 backdrop-blur-md overflow-hidden z-50"
+        className="w-80 sm:w-96 p-0 rounded-xl shadow-lg border border-border bg-popover overflow-hidden z-50"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-border/40 bg-muted/30">
@@ -339,7 +342,7 @@ export function NotificationBell() {
                     <div className="flex-1 min-w-0 space-y-1">
                       <div className="flex items-center justify-between gap-1">
                         <Link
-                          href={item.actionUrl || '/notifications'}
+                          href={item.actionUrl || notificationsHref}
                           onClick={() => setIsOpen(false)}
                           className="text-xs font-semibold text-foreground truncate hover:underline hover:text-primary flex items-center gap-1"
                         >
@@ -434,7 +437,7 @@ export function NotificationBell() {
                             onClick={(e) => handleMarkAsRead(e, item.id)}
                             disabled={isPending}
                             title="Mark as read"
-                            className="text-[11px] text-muted-foreground hover:text-primary flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                            className="text-[11px] text-muted-foreground hover:text-primary flex items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
                           >
                             <Check className="w-3 h-3" />
                             Read
@@ -450,9 +453,9 @@ export function NotificationBell() {
         </div>
 
         {/* Footer */}
-        <div className="p-2.5 border-t border-border/40 bg-muted/20 text-center">
+        <div className="p-2.5 border-t border-border bg-secondary/40 text-center">
           <Link
-            href="/notifications"
+            href={notificationsHref}
             onClick={() => setIsOpen(false)}
             className="text-xs font-medium text-primary hover:text-primary/80 transition-colors inline-flex items-center gap-1"
           >

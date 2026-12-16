@@ -52,7 +52,7 @@ export function AppShell({ children, user }: AppShellProps) {
               <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
               <span className="truncate sm:whitespace-normal">
                 <strong>Complete your profile:</strong> Missing{' '}
-                {missingFields.join(', ')}. You can update these anytime from Edit Profile.
+                {missingFields.join(', ')}
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">

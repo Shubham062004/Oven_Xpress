@@ -1,6 +1,8 @@
 'use client';
 
+import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
   Building2,
   LogOut,
   Menu,
@@ -9,8 +11,16 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import {
   Tooltip,
   TooltipContent,
@@ -21,6 +31,8 @@ import { useSidebar } from '@/providers/sidebar-provider';
 import type { AuthUser } from '@/lib/auth/types';
 import { logoutAction } from '@/lib/auth/actions';
 import { NotificationBell } from '@/components/notifications/notification-bell';
+import { getRoleNavItems, mainNavItems } from '@/config/navigation';
+import { hasPermission } from '@/lib/permissions/check';
 
 interface HeaderProps {
   user?: AuthUser | null;
@@ -37,11 +49,45 @@ function getInitials(name?: string): string {
 
 export function Header({ user }: HeaderProps) {
   const { setMobileOpen } = useSidebar();
+  const router = useRouter();
   const rolePrefix = `/${(user?.role || 'staff').toLowerCase()}`;
   const isStaff = user?.role?.toUpperCase() === 'STAFF';
 
+  const [quickJumpOpen, setQuickJumpOpen] = useState(false);
+  const [quickQuery, setQuickQuery] = useState('');
+
+  const searchableItems = useMemo(() => {
+    if (isStaff || !user) return [];
+    return getRoleNavItems(user.role, mainNavItems).filter((item) =>
+      item.requiredPermission ? hasPermission(user, item.requiredPermission) : true
+    );
+  }, [isStaff, user]);
+
+  const filteredItems = useMemo(() => {
+    const q = quickQuery.trim().toLowerCase();
+    if (!q) return searchableItems.slice(0, 10);
+    return searchableItems.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        (item.group && item.group.toLowerCase().includes(q))
+    );
+  }, [quickQuery, searchableItems]);
+
+  useEffect(() => {
+    if (isStaff || !user) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickJumpOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isStaff, user]);
+
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-1.5 sm:gap-2 border-b bg-background/95 px-2 sm:px-4 backdrop-blur-sm supports-backdrop-filter:bg-background/60">
+    <>
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-1.5 sm:gap-2 border-b border-border bg-sidebar/95 px-2 sm:px-4 backdrop-blur-sm supports-backdrop-filter:bg-sidebar/80">
       {/* Mobile menu trigger */}
       <Button
         variant="ghost"
@@ -66,20 +112,32 @@ export function Header({ user }: HeaderProps) {
 
       {/* Right side controls */}
       <div className="flex items-center gap-1.5 sm:gap-2">
-        {/* Search placeholder (hidden for Staff) */}
-        {!isStaff && (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Search"
-            className="hidden sm:inline-flex"
-          >
-            <Search className="size-4" />
-          </Button>
+        {/* Quick route jump (hidden for Staff) */}
+        {!isStaff && user && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Quick navigation (Ctrl+K)"
+                  onClick={() => {
+                    setQuickQuery('');
+                    setQuickJumpOpen(true);
+                  }}
+                  className="hidden sm:inline-flex text-muted-foreground hover:text-foreground"
+                >
+                  <Search className="size-4" />
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">Quick jump (Ctrl+K)</TooltipContent>
+          </Tooltip>
         )}
 
         {/* Notifications */}
-        {user ? <NotificationBell /> : null}
+        {user ? <NotificationBell rolePrefix={rolePrefix} /> : null}
 
         {/* Theme toggle (hidden for Staff) */}
         {!isStaff && <ThemeToggle />}
@@ -150,5 +208,70 @@ export function Header({ user }: HeaderProps) {
         )}
       </div>
     </header>
+
+    {!isStaff && (
+      <Dialog
+        open={quickJumpOpen}
+        onOpenChange={(open) => {
+          setQuickJumpOpen(open);
+          if (!open) setQuickQuery('');
+        }}
+      >
+        <DialogContent className="sm:max-w-md p-0 overflow-hidden gap-0" showCloseButton={false}>
+          <DialogHeader className="sr-only">
+            <DialogTitle>Quick Navigation</DialogTitle>
+          </DialogHeader>
+          <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
+            <Search className="size-4 shrink-0 text-muted-foreground" />
+            <Input
+              autoFocus
+              value={quickQuery}
+              onChange={(e) => setQuickQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && filteredItems.length > 0) {
+                  e.preventDefault();
+                  router.push(filteredItems[0].href);
+                  setQuickJumpOpen(false);
+                }
+              }}
+              placeholder="Jump to page..."
+              className="border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 h-8"
+            />
+            <kbd className="hidden sm:inline-flex rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+              ESC
+            </kbd>
+          </div>
+          <div className="max-h-72 overflow-y-auto p-1.5">
+            {filteredItems.length === 0 ? (
+              <p className="py-6 text-center text-xs text-muted-foreground">
+                No matching pages found.
+              </p>
+            ) : (
+              filteredItems.map((item) => (
+                <button
+                  key={item.href}
+                  type="button"
+                  onClick={() => {
+                    router.push(item.href);
+                    setQuickJumpOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-foreground hover:bg-secondary transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <item.icon className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="truncate font-medium">{item.label}</span>
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground shrink-0">
+                    {item.group}
+                    <ArrowRight className="size-3" />
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+    )}
+    </>
   );
 }

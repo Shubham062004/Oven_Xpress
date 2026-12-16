@@ -25,11 +25,20 @@ import {
 
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 
+export type NavGroup =
+  | 'Overview'
+  | 'Operations'
+  | 'Inventory & Supply'
+  | 'People & Payroll'
+  | 'Customers & Growth'
+  | 'Analytics & System';
+
 export interface NavItem {
   label: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   requiredPermission?: string;
+  group?: NavGroup;
 }
 
 export const mainNavItems: NavItem[] = [
@@ -38,136 +47,159 @@ export const mainNavItems: NavItem[] = [
     href: '/',
     icon: LayoutDashboard,
     requiredPermission: PERMISSIONS.DASHBOARD_READ,
-  },
-  {
-    label: 'Branches',
-    href: '/branches',
-    icon: Building2,
-    requiredPermission: PERMISSIONS.BRANCH_READ,
-  },
-  {
-    label: 'Employees',
-    href: '/employees',
-    icon: Users,
-    requiredPermission: PERMISSIONS.EMPLOYEE_READ,
-  },
-  {
-    label: 'System Users',
-    href: '/users',
-    icon: Shield,
-    requiredPermission: PERMISSIONS.USERS_READ,
-  },
-  {
-    label: 'Attendance',
-    href: '/attendance',
-    icon: UserCheck,
-    requiredPermission: PERMISSIONS.ATTENDANCE_READ,
-  },
-  {
-    label: 'Menu',
-    href: '/menu',
-    icon: UtensilsCrossed,
-    requiredPermission: PERMISSIONS.MENU_ITEM_READ,
-  },
-  {
-    label: 'Orders',
-    href: '/orders',
-    icon: ShoppingCart,
-    requiredPermission: PERMISSIONS.ORDER_READ,
-  },
-  {
-    label: 'Payments',
-    href: '/payments',
-    icon: CreditCard,
-    requiredPermission: PERMISSIONS.PAYMENT_READ,
+    group: 'Overview',
   },
   {
     label: 'Kitchen',
     href: '/kitchen',
     icon: ChefHat,
     requiredPermission: PERMISSIONS.KITCHEN_READ,
+    group: 'Operations',
+  },
+  {
+    label: 'Orders',
+    href: '/orders',
+    icon: ShoppingCart,
+    requiredPermission: PERMISSIONS.ORDER_READ,
+    group: 'Operations',
+  },
+  {
+    label: 'Menu',
+    href: '/menu',
+    icon: UtensilsCrossed,
+    requiredPermission: PERMISSIONS.MENU_ITEM_READ,
+    group: 'Operations',
+  },
+  {
+    label: 'Payments',
+    href: '/payments',
+    icon: CreditCard,
+    requiredPermission: PERMISSIONS.PAYMENT_READ,
+    group: 'Operations',
+  },
+  {
+    label: 'Branches',
+    href: '/branches',
+    icon: Building2,
+    requiredPermission: PERMISSIONS.BRANCH_READ,
+    group: 'Operations',
   },
   {
     label: 'Inventory',
     href: '/inventory',
     icon: Package,
     requiredPermission: PERMISSIONS.INVENTORY_READ,
+    group: 'Inventory & Supply',
   },
   {
     label: 'Purchases',
     href: '/purchases',
     icon: ShoppingBag,
     requiredPermission: PERMISSIONS.PURCHASE_READ,
+    group: 'Inventory & Supply',
   },
   {
     label: 'Suppliers',
     href: '/suppliers',
     icon: Truck,
     requiredPermission: PERMISSIONS.SUPPLIER_READ,
+    group: 'Inventory & Supply',
   },
   {
     label: 'Expenses',
     href: '/expenses',
     icon: Receipt,
     requiredPermission: PERMISSIONS.EXPENSE_READ,
+    group: 'Inventory & Supply',
+  },
+  {
+    label: 'Employees',
+    href: '/employees',
+    icon: Users,
+    requiredPermission: PERMISSIONS.EMPLOYEE_READ,
+    group: 'People & Payroll',
+  },
+  {
+    label: 'System Users',
+    href: '/users',
+    icon: Shield,
+    requiredPermission: PERMISSIONS.USERS_READ,
+    group: 'People & Payroll',
+  },
+  {
+    label: 'Attendance',
+    href: '/attendance',
+    icon: UserCheck,
+    requiredPermission: PERMISSIONS.ATTENDANCE_READ,
+    group: 'People & Payroll',
   },
   {
     label: 'Salaries',
     href: '/salary',
     icon: Banknote,
     requiredPermission: PERMISSIONS.SALARY_READ,
+    group: 'People & Payroll',
   },
   {
     label: 'Customers',
     href: '/customers',
     icon: Users,
     requiredPermission: PERMISSIONS.CUSTOMER_READ,
-  },
-  {
-    label: 'Reviews',
-    href: '/reviews',
-    icon: Star,
-    requiredPermission: PERMISSIONS.REVIEW_READ,
-  },
-  {
-    label: 'Feedback',
-    href: '/feedback',
-    icon: MessageSquare,
-    requiredPermission: PERMISSIONS.REVIEW_READ,
-  },
-  {
-    label: 'Sales',
-    href: '/sales',
-    icon: TrendingUp,
-    requiredPermission: PERMISSIONS.REPORT_SALES_READ,
-  },
-  {
-    label: 'Reports',
-    href: '/reports',
-    icon: FileSpreadsheet,
-    requiredPermission: PERMISSIONS.REPORT_SALES_READ,
-  },
-  {
-    label: 'Audit Logs',
-    href: '/audit-logs',
-    icon: ScrollText,
-    requiredPermission: PERMISSIONS.AUDIT_READ,
+    group: 'Customers & Growth',
   },
   {
     label: 'Coupons & Offers',
     href: '/coupons',
     icon: Tag,
     requiredPermission: PERMISSIONS.COUPON_READ,
+    group: 'Customers & Growth',
+  },
+  {
+    label: 'Reviews',
+    href: '/reviews',
+    icon: Star,
+    requiredPermission: PERMISSIONS.REVIEW_READ,
+    group: 'Customers & Growth',
+  },
+  {
+    label: 'Feedback',
+    href: '/feedback',
+    icon: MessageSquare,
+    requiredPermission: PERMISSIONS.REVIEW_READ,
+    group: 'Customers & Growth',
+  },
+  {
+    label: 'Sales',
+    href: '/sales',
+    icon: TrendingUp,
+    requiredPermission: PERMISSIONS.REPORT_SALES_READ,
+    group: 'Analytics & System',
+  },
+  {
+    label: 'Reports',
+    href: '/reports',
+    icon: FileSpreadsheet,
+    requiredPermission: PERMISSIONS.REPORT_SALES_READ,
+    group: 'Analytics & System',
+  },
+  {
+    label: 'Audit Logs',
+    href: '/audit-logs',
+    icon: ScrollText,
+    requiredPermission: PERMISSIONS.AUDIT_READ,
+    group: 'Analytics & System',
   },
   {
     label: 'Bug Reports',
     href: '/bug-reports',
     icon: Bug,
+    group: 'Analytics & System',
   },
   {
     label: 'Profile',
     href: '/profile',
     icon: UserCircle,
+    group: 'Analytics & System',
   },
 ];
 
@@ -225,6 +257,7 @@ export const ROLE_ALLOWED_SUBPATHS: Record<string, string[]> = {
     'reviews',
     'reports',
     'sales',
+    'bug-reports',
     'notifications',
     'profile',
   ],

@@ -22,7 +22,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
+      className={cn("bg-secondary/50 [&_tr]:border-b [&_tr]:border-border", className)}
       {...props}
     />
   )
@@ -64,12 +64,17 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   )
 }
 
-function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+function TableHead({
+  className,
+  wrap = false,
+  ...props
+}: React.ComponentProps<"th"> & { wrap?: boolean }) {
   return (
     <th
       data-slot="table-head"
       className={cn(
-        "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0",
+        "h-10 px-3 text-left align-middle text-xs font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0",
+        wrap ? "whitespace-normal" : "whitespace-nowrap",
         className
       )}
       {...props}
@@ -77,12 +82,17 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   )
 }
 
-function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+function TableCell({
+  className,
+  wrap = false,
+  ...props
+}: React.ComponentProps<"td"> & { wrap?: boolean }) {
   return (
     <td
       data-slot="table-cell"
       className={cn(
-        "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "px-3 py-2.5 align-middle [&:has([role=checkbox])]:pr-0",
+        wrap ? "whitespace-normal" : "whitespace-nowrap",
         className
       )}
       {...props}

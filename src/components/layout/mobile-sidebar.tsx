@@ -33,14 +33,14 @@ export function MobileSidebar({ user }: MobileSidebarProps) {
 
   return (
     <Sheet open={isMobileOpen} onOpenChange={setMobileOpen}>
-      <SheetContent side="left" className="w-72 p-0">
-        <SheetHeader className="flex h-14 flex-row items-center gap-2 border-b px-4">
+      <SheetContent side="left" className="w-72 p-0 bg-sidebar text-sidebar-foreground border-sidebar-border">
+        <SheetHeader className="flex h-14 flex-row items-center gap-2 border-b border-sidebar-border px-4">
           <Link
             href={`/${userRole}`}
             onClick={() => setMobileOpen(false)}
             className="flex items-center gap-2"
           >
-            <div className="relative flex size-8 shrink-0 items-center justify-center rounded-lg overflow-hidden bg-white/90 dark:bg-zinc-900 border border-sidebar-border">
+            <div className="relative flex size-8 shrink-0 items-center justify-center rounded-lg overflow-hidden bg-white/90 dark:bg-card border border-sidebar-border">
               <Image
                 src="/logo.png"
                 alt="Oven Xpress"
@@ -62,31 +62,39 @@ export function MobileSidebar({ user }: MobileSidebarProps) {
         </SheetHeader>
 
         <nav
-          className="flex-1 space-y-1 overflow-y-auto px-3 py-3"
+          className="flex-1 space-y-0.5 overflow-y-auto px-3 py-3"
           aria-label="Mobile navigation"
         >
-          {visibleMainNavItems.map((item) => {
+          {visibleMainNavItems.map((item, idx) => {
+            const prevGroup = idx > 0 ? visibleMainNavItems[idx - 1]?.group : undefined;
+            const showGroupHeader = item.group && item.group !== prevGroup && idx > 0;
             const isActive =
               pathname === item.href ||
               (item.href !== `/${userRole}` && pathname.startsWith(`${item.href}/`));
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className={cn(
-                  'flex items-center gap-3 rounded-md px-3 py-2.5 min-h-11 text-sm font-medium transition-colors',
-                  'hover:bg-accent hover:text-accent-foreground',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  isActive
-                    ? 'bg-accent text-primary'
-                    : 'text-muted-foreground'
+              <div key={item.href}>
+                {showGroupHeader && (
+                  <div className="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+                    {item.group}
+                  </div>
                 )}
-                aria-current={isActive ? 'page' : undefined}
-              >
-                <item.icon className="size-4 shrink-0" />
-                <span>{item.label}</span>
-              </Link>
+                <Link
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={cn(
+                    'flex items-center gap-3 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium transition-colors',
+                    'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+                    isActive
+                      ? 'bg-sidebar-accent text-sidebar-primary'
+                      : 'text-sidebar-foreground/75'
+                  )}
+                  aria-current={isActive ? 'page' : undefined}
+                >
+                  <item.icon className="size-4 shrink-0" />
+                  <span>{item.label}</span>
+                </Link>
+              </div>
             );
           })}
         </nav>

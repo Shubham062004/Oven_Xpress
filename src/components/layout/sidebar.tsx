@@ -72,7 +72,7 @@ export function Sidebar({ user }: SidebarProps) {
               href={`/${userRole}`}
               className="flex items-center gap-2.5 min-w-0 transition-opacity hover:opacity-80"
             >
-              <div className="relative flex size-8 shrink-0 items-center justify-center rounded-lg overflow-hidden bg-white/90 dark:bg-zinc-900 border border-sidebar-border">
+              <div className="relative flex size-8 shrink-0 items-center justify-center rounded-lg overflow-hidden bg-white/90 dark:bg-card border border-sidebar-border">
                 <Image
                   src="/logo.png"
                   alt="Oven Xpress"
@@ -114,10 +114,12 @@ export function Sidebar({ user }: SidebarProps) {
 
       {/* Main Navigation */}
       <nav
-        className="flex-1 space-y-1 overflow-y-auto px-2 py-3"
+        className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3"
         aria-label="Main navigation"
       >
-        {visibleMainNavItems.map((item) => {
+        {visibleMainNavItems.map((item, idx) => {
+          const prevGroup = idx > 0 ? visibleMainNavItems[idx - 1]?.group : undefined;
+          const showGroupHeader = item.group && item.group !== prevGroup && idx > 0;
           const isActive =
             pathname === item.href ||
             (item.href !== `/${userRole}` && pathname.startsWith(`${item.href}/`));
@@ -126,33 +128,43 @@ export function Sidebar({ user }: SidebarProps) {
               key={item.href}
               href={item.href}
               className={cn(
-                'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring',
                 isActive
                   ? 'bg-sidebar-accent text-sidebar-primary'
-                  : 'text-sidebar-foreground/70',
+                  : 'text-sidebar-foreground/75',
                 isCollapsed && 'justify-center px-0'
               )}
               aria-current={isActive ? 'page' : undefined}
             >
               <item.icon className="size-4 shrink-0" />
-              {!isCollapsed && <span>{item.label}</span>}
+              {!isCollapsed && <span className="truncate">{item.label}</span>}
             </Link>
           );
 
-          if (isCollapsed) {
-            return (
-              <Tooltip key={item.href}>
-                <TooltipTrigger render={<span />}>
-                  {linkContent}
-                </TooltipTrigger>
-                <TooltipContent side="right">{item.label}</TooltipContent>
-              </Tooltip>
-            );
-          }
-
-          return linkContent;
+          return (
+            <div key={item.href}>
+              {showGroupHeader &&
+                (isCollapsed ? (
+                  <div className="my-2 border-t border-sidebar-border" />
+                ) : (
+                  <div className="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+                    {item.group}
+                  </div>
+                ))}
+              {isCollapsed ? (
+                <Tooltip>
+                  <TooltipTrigger render={<span className="block" />}>
+                    {linkContent}
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{item.label}</TooltipContent>
+                </Tooltip>
+              ) : (
+                linkContent
+              )}
+            </div>
+          );
         })}
       </nav>
     </aside>
