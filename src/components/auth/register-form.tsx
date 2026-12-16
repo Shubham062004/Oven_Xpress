@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import {
   AlertCircle,
   Eye,
@@ -33,8 +33,17 @@ export function RegisterForm() {
   const [state, formAction, isPending] = useActionState(registerAction, INITIAL_STATE);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [nameValue, setNameValue] = useState('');
   const [phoneValue, setPhoneValue] = useState('');
+  const [emailValue, setEmailValue] = useState('');
   const [passwordValue, setPasswordValue] = useState('');
+  const [confirmPasswordValue, setConfirmPasswordValue] = useState('');
+
+  useEffect(() => {
+    if (state?.success && state.redirectTo) {
+      window.location.assign(state.redirectTo);
+    }
+  }, [state]);
 
   // Password strength heuristics
   const hasMinLength = passwordValue.length >= 8;
@@ -45,7 +54,7 @@ export function RegisterForm() {
   const strengthCount = [hasMinLength, hasUpperCase, hasLowerCase, hasNumber, hasSpecial].filter(Boolean).length;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {state?.error && (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
@@ -54,7 +63,7 @@ export function RegisterForm() {
         </Alert>
       )}
 
-      <form action={formAction} className="space-y-4">
+      <form action={formAction} className="space-y-3.5">
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
 
         {/* Honeypot field for bot trap */}
@@ -80,10 +89,12 @@ export function RegisterForm() {
               id="name"
               name="name"
               type="text"
+              value={nameValue}
+              onChange={(e) => setNameValue(e.target.value)}
               placeholder="e.g. Rahul Sharma"
               required
               disabled={isPending}
-              className="pl-9 h-11 text-sm"
+              className="pl-9 h-10 text-sm"
               autoComplete="name"
             />
           </div>
@@ -110,7 +121,7 @@ export function RegisterForm() {
               placeholder="10-digit mobile number"
               required
               disabled={isPending}
-              className="pl-9 h-11 text-sm"
+              className="pl-9 h-10 text-sm"
               autoComplete="tel"
             />
           </div>
@@ -131,10 +142,12 @@ export function RegisterForm() {
               id="email"
               name="email"
               type="email"
+              value={emailValue}
+              onChange={(e) => setEmailValue(e.target.value)}
               placeholder="example@gmail.com"
               required
               disabled={isPending}
-              className="pl-9 h-11 text-sm"
+              className="pl-9 h-10 text-sm"
               autoComplete="email"
             />
           </div>
@@ -159,7 +172,7 @@ export function RegisterForm() {
               disabled={isPending}
               value={passwordValue}
               onChange={(e) => setPasswordValue(e.target.value)}
-              className="pl-9 pr-10 h-11 text-sm"
+              className="pl-9 pr-10 h-10 text-sm"
               autoComplete="new-password"
             />
             <button
@@ -211,10 +224,12 @@ export function RegisterForm() {
               id="confirmPassword"
               name="confirmPassword"
               type={showConfirmPassword ? 'text' : 'password'}
+              value={confirmPasswordValue}
+              onChange={(e) => setConfirmPasswordValue(e.target.value)}
               placeholder="Confirm password"
               required
               disabled={isPending}
-              className="pl-9 pr-10 h-11 text-sm"
+              className="pl-9 pr-10 h-10 text-sm"
               autoComplete="new-password"
             />
             <button
@@ -234,13 +249,15 @@ export function RegisterForm() {
         {/* Submit Button */}
         <Button
           type="submit"
-          className="w-full h-11 text-sm font-semibold tracking-wide shadow-md"
-          disabled={isPending}
+          className="w-full h-10 text-sm font-semibold tracking-wide shadow-md"
+          disabled={isPending || Boolean(state?.success && state?.redirectTo)}
         >
-          {isPending ? (
+          {isPending || (state?.success && state?.redirectTo) ? (
             <>
               <Loader2 className="mr-2 size-4 animate-spin" />
-              Creating Account...
+              {state?.success && state?.redirectTo
+                ? 'Opening your workspace...'
+                : 'Creating Account...'}
             </>
           ) : (
             'Create Customer Account'

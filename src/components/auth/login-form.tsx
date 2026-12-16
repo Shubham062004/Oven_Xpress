@@ -50,7 +50,7 @@ export function LoginForm({ portal = 'customer' }: LoginFormProps) {
   }, [state]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {isSessionExpired && (
         <Alert className="border-amber-500/50 bg-amber-500/10 text-amber-900 dark:text-amber-200">
           <Clock className="size-4 text-amber-600 dark:text-amber-400" />
@@ -138,7 +138,7 @@ export function LoginForm({ portal = 'customer' }: LoginFormProps) {
         {/* Email / Phone Field */}
         <div className="space-y-2">
           <Label htmlFor="email" className="text-sm font-medium">
-            {portal === 'staff' ? 'Staff Email Address' : 'Email or 10-Digit Phone Number'}
+            {portal === 'staff' ? 'Staff Email Address' : 'Email or Phone Number'}
           </Label>
           <div className="relative">
             <Mail className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
@@ -147,12 +147,11 @@ export function LoginForm({ portal = 'customer' }: LoginFormProps) {
               name="email"
               type={portal === 'staff' ? 'email' : 'text'}
               autoComplete={portal === 'staff' ? 'email' : 'username'}
-              autoFocus
               required
               value={emailValue}
               onChange={(e) => setEmailValue(e.target.value)}
-              placeholder={portal === 'staff' ? 'staff@ovenxpress.in' : 'you@example.com or 9876543210'}
-              className="pl-9"
+              placeholder={portal === 'staff' ? 'staff@ovenxpress.in' : 'Email or Phone Number'}
+              className="pl-9 h-10"
               aria-describedby={state?.fieldErrors?.email ? 'email-error' : undefined}
             />
           </div>
@@ -187,7 +186,7 @@ export function LoginForm({ portal = 'customer' }: LoginFormProps) {
               value={passwordValue}
               onChange={(e) => setPasswordValue(e.target.value)}
               placeholder="••••••••"
-              className="pl-9 pr-10"
+              className="pl-9 pr-10 h-10"
               aria-describedby={state?.fieldErrors?.password ? 'password-error' : undefined}
             />
             <button
@@ -231,7 +230,7 @@ export function LoginForm({ portal = 'customer' }: LoginFormProps) {
         </Button>
       </form>
 
-      {/* Customer-only Google OAuth & Guest Checkout */}
+      {/* Customer-only Google OAuth */}
       {portal === 'customer' && (
         <div className="space-y-3">
           <div className="relative flex items-center justify-center">
@@ -253,16 +252,6 @@ export function LoginForm({ portal = 'customer' }: LoginFormProps) {
             <GoogleIcon className="size-4" />
             <span>Continue with Google</span>
           </a>
-
-          <Link
-            href="/checkout"
-            className={cn(
-              buttonVariants({ variant: 'ghost' }),
-              'w-full h-9 text-xs font-semibold text-muted-foreground hover:text-foreground'
-            )}
-          >
-            Continue as Guest to Checkout &rarr;
-          </Link>
         </div>
       )}
     </div>

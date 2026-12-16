@@ -29,6 +29,7 @@ import { getRoleHomePath, isOperationalRole, ROLES } from '@/lib/permissions/def
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { logAuthAttempt, logTrafficAnomaly } from '@/lib/security/security-logger';
 import {
+  checkAccountCreationRateLimit,
   checkLoginAbuse,
   resetLoginRateLimit,
   validateHoneypot,
@@ -49,6 +50,7 @@ export interface LoginFormState extends ActionResult {
 }
 
 export interface RegisterFormState extends ActionResult {
+  redirectTo?: string;
   fieldErrors?: {
     name?: string[];
     email?: string[];
@@ -449,7 +451,15 @@ export async function registerAction(
     normalizeIndianPhone(validationResult.data.phone) ?? validationResult.data.phone;
   const cleanPassword = validationResult.data.password;
 
-  // 3. Abuse check / Rate limiting
+  // 3. Abuse check / Rate limiting (both per-IP account creation cap + identifier abuse)
+  const ipRateCheck = await checkAccountCreationRateLimit(clientCtx.ipAddress || 'unknown');
+  if (!ipRateCheck.allowed) {
+    return {
+      success: false,
+      error: 'Too many registration attempts from your network. Please try again later.',
+    };
+  }
+
   const abuseCheck = await checkLoginAbuse({
     email: cleanEmail,
     clientIp: clientCtx.ipAddress ?? undefined,
@@ -584,12 +594,16 @@ export async function registerAction(
       userAgent: clientCtx.userAgent ?? undefined,
     });
 
-    // 11. Safe redirect to destination
-    const targetUrl = callbackUrl && callbackUrl !== '/dashboard'
-      ? sanitizeRedirectUrl(callbackUrl, '/')
-      : '/';
+    // 11. Safe redirect target on client (avoids Next.js client form RSC redirect race)
+    const targetUrl =
+      callbackUrl && callbackUrl !== '/dashboard'
+        ? sanitizeRedirectUrl(callbackUrl, '/')
+        : '/';
 
-    redirect(targetUrl);
+    return {
+      success: true,
+      redirectTo: targetUrl,
+    };
   } catch (error) {
     if (
       typeof error === 'object' &&
@@ -599,6 +613,17 @@ export async function registerAction(
       (error as { digest: string }).digest.startsWith('NEXT_REDIRECT')
     ) {
       throw error;
+    }
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code?: string }).code === 'P2002'
+    ) {
+      return {
+        success: false,
+        error: 'An account with this email or mobile number already exists. Please sign in instead.',
+      };
     }
     console.error('Registration error:', error);
     return {

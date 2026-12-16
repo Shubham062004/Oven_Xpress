@@ -246,6 +246,17 @@
   display: none;
 }
 
+/* Hide placeholders immediately when any form input or textarea receives focus */
+input::placeholder,
+textarea::placeholder {
+  transition: opacity 0.12s ease;
+}
+input:focus::placeholder,
+textarea:focus::placeholder {
+  color: transparent !important;
+  opacity: 0 !important;
+}
+
 /* 80mm Thermal KOT Receipt Print Styles */
 @media print {
   @page {
