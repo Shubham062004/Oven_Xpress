@@ -57,7 +57,9 @@ export interface AppliedCoupon {
   title?: string;
   /** Server-calculated rupee discount amount */
   discount: number;
-  discountType: 'percentage' | 'fixed' | 'free_item';
+  /** Configured flat/bill value for dynamic clamping when Pickup/Delivery mode switches */
+  discountValue?: number;
+  discountType: 'percentage' | 'fixed' | 'bill_fixed' | 'free_item';
   percentage?: number;
   maxDiscountAmount?: number | null;
   freeItemName?: string;
@@ -325,7 +327,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     [items]
   );
 
-  // Coupon discount calculation — trusts server-computed amount (no hardcoded percentage cap)
+  // Coupon discount calculation — trusts server-computed rules and scopes
   const rawDiscount = useMemo(() => {
     if (!appliedCoupon || subtotal === 0) return 0;
     if (appliedCoupon.discountType === 'free_item') {
@@ -341,10 +343,27 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         })
       );
     }
+    if (appliedCoupon.discountType === 'bill_fixed') {
+      const preDiscountBill = calculateOrderPricingBreakdown({
+        subtotal,
+        discountAmount: 0,
+        discountScope: 'BILL',
+        orderType: orderType === 'DELIVERY' ? 'DELIVERY' : 'TAKEAWAY',
+        config: pricingConfig,
+      }).total;
+      return Math.round(
+        computeCouponDiscount({
+          discountType: 'bill_fixed',
+          discountValue: appliedCoupon.discountValue ?? appliedCoupon.discount,
+          subtotal,
+          billTotal: preDiscountBill,
+        })
+      );
+    }
     return Math.min(Math.round(appliedCoupon.discount), subtotal);
-  }, [appliedCoupon, subtotal]);
+  }, [appliedCoupon, subtotal, orderType, pricingConfig]);
 
-  // Re-validate applied coupon on the server whenever cart subtotal or branch changes
+  // Re-validate applied coupon on the server whenever cart subtotal, order mode, or branch changes
   const activeCouponCode = appliedCoupon?.code;
   const activeCouponInstruction = appliedCoupon?.instruction;
   useEffect(() => {
@@ -357,6 +376,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           code: activeCouponCode,
           subtotal,
           branchId: branch?.id,
+          orderType: orderType === 'DELIVERY' ? 'DELIVERY' : 'TAKEAWAY',
           instruction: activeCouponInstruction,
         });
         if (cancelled) return;
@@ -371,6 +391,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           if (!prev || prev.code !== activeCouponCode) return prev;
           if (
             prev.discount === nextDiscount &&
+            (prev.discountValue ?? null) === (res.discountValue ?? null) &&
             prev.discountType === (res.discountType || 'fixed') &&
             prev.percentage === res.percentage &&
             (prev.maxDiscountAmount ?? null) === (res.maxDiscountAmount ?? null)
@@ -380,6 +401,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           return {
             ...prev,
             discount: nextDiscount,
+            discountValue: res.discountValue,
             discountType: res.discountType || 'fixed',
             percentage: res.percentage,
             maxDiscountAmount: res.maxDiscountAmount ?? null,
@@ -394,17 +416,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [isLoaded, activeCouponCode, activeCouponInstruction, subtotal, branch?.id]);
+  }, [isLoaded, activeCouponCode, activeCouponInstruction, subtotal, orderType, branch?.id]);
 
   const breakdown = useMemo(
     () =>
       calculateOrderPricingBreakdown({
         subtotal,
         discountAmount: rawDiscount,
+        discountScope: appliedCoupon?.discountType === 'bill_fixed' ? 'BILL' : 'ITEM',
         orderType: orderType === 'DELIVERY' ? 'DELIVERY' : 'TAKEAWAY',
         config: pricingConfig,
       }),
-    [subtotal, rawDiscount, orderType, pricingConfig]
+    [subtotal, rawDiscount, appliedCoupon?.discountType, orderType, pricingConfig]
   );
 
   const applyCoupon = async (
@@ -426,6 +449,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         code,
         subtotal,
         branchId: branch?.id,
+        orderType: orderType === 'DELIVERY' ? 'DELIVERY' : 'TAKEAWAY',
         instruction,
       });
 
@@ -437,6 +461,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         code: res.code || code,
         title: res.title,
         discount: Math.round(res.discountAmount || 0),
+        discountValue: res.discountValue,
         discountType: res.discountType || 'fixed',
         percentage: res.percentage,
         maxDiscountAmount: res.maxDiscountAmount ?? null,

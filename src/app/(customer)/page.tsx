@@ -262,6 +262,8 @@ export default async function CustomerHomePage() {
                         ? `${offer.discountValue}% OFF`
                         : offer.discountType === 'FREE_ITEM'
                         ? offer.title
+                        : offer.discountType === 'BILL_FIXED'
+                        ? `${formatCurrency(offer.discountValue)} OFF BILL`
                         : `${formatCurrency(offer.discountValue)} OFF`}
                       {offer.minOrderAmount > 0
                         ? ` (Min ${formatCurrency(offer.minOrderAmount)})`

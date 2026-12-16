@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "CouponDiscountType" ADD VALUE IF NOT EXISTS 'BILL_FIXED';

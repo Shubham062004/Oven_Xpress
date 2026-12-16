@@ -1,4 +1,5 @@
 export type CheckoutOrderMode = 'DELIVERY' | 'TAKEAWAY';
+export type CouponDiscountScope = 'ITEM' | 'BILL';
 
 export interface PricingSettingsConfig {
   gstPercent: number;
@@ -25,6 +26,7 @@ export const DEFAULT_PRICING_CONFIG: PricingSettingsConfig = {
 export interface OrderPricingBreakdown {
   subtotal: number;
   discount: number;
+  discountScope: CouponDiscountScope;
   taxableAmount: number;
   gstPercent: number;
   gstAmount: number;
@@ -43,6 +45,7 @@ export interface OrderPricingBreakdown {
 export function calculateOrderPricingBreakdown(params: {
   subtotal: number;
   discountAmount?: number;
+  discountScope?: CouponDiscountScope;
   orderType: CheckoutOrderMode;
   config?: Partial<PricingSettingsConfig>;
 }): OrderPricingBreakdown {
@@ -53,12 +56,10 @@ export function calculateOrderPricingBreakdown(params: {
 
   const subtotal = Math.max(0, Math.round(params.subtotal));
   const rawDiscount = Math.max(0, Math.round(params.discountAmount ?? 0));
-  const discount = Math.min(subtotal, rawDiscount);
-  const taxableAmount = Math.max(0, subtotal - discount);
+  const discountScope: CouponDiscountScope =
+    params.discountScope === 'BILL' ? 'BILL' : 'ITEM';
 
   const gstPercent = Math.max(0, Number(config.gstPercent) || 0);
-  const gstAmount = subtotal > 0 ? Math.round((taxableAmount * gstPercent) / 100) : 0;
-
   const packagingCharge =
     subtotal > 0 ? Math.max(0, Math.round(config.packagingCharge)) : 0;
 
@@ -79,14 +80,27 @@ export function calculateOrderPricingBreakdown(params: {
   const meetsMinOrder = subtotal >= minOrderValue;
   const minOrderShortfall = meetsMinOrder ? 0 : minOrderValue - subtotal;
 
-  const total = Math.max(
-    0,
-    taxableAmount + gstAmount + packagingCharge + deliveryFee
-  );
+  let discount = 0;
+  let taxableAmount = subtotal;
+  let gstAmount = 0;
+  let total = 0;
+
+  if (discountScope === 'BILL') {
+    gstAmount = subtotal > 0 ? Math.round((subtotal * gstPercent) / 100) : 0;
+    const grossBill = subtotal + gstAmount + packagingCharge + deliveryFee;
+    discount = subtotal > 0 ? Math.min(grossBill, rawDiscount) : 0;
+    total = Math.max(0, grossBill - discount);
+  } else {
+    discount = Math.min(subtotal, rawDiscount);
+    taxableAmount = Math.max(0, subtotal - discount);
+    gstAmount = subtotal > 0 ? Math.round((taxableAmount * gstPercent) / 100) : 0;
+    total = Math.max(0, taxableAmount + gstAmount + packagingCharge + deliveryFee);
+  }
 
   return {
     subtotal,
     discount,
+    discountScope,
     taxableAmount,
     gstPercent,
     gstAmount,

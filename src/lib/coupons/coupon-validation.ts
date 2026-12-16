@@ -66,7 +66,7 @@ export function validateAndNormalizeCouponInput(
     };
   }
 
-  if (discountType === 'FIXED_AMOUNT') {
+  if (discountType === 'FIXED_AMOUNT' || discountType === 'BILL_FIXED') {
     if (!Number.isFinite(discountValue) || discountValue < 1) {
       return {
         ok: false,

@@ -204,4 +204,32 @@ describe('Coupon input validation and normalization', () => {
       assert.deepEqual(validScoped.data.targetedUserIds, ['u1']);
     }
   });
+
+  it('validates BILL_FIXED full-bill flat coupons while blocking ₹0 amounts', () => {
+    const zeroBill = validateAndNormalizeCouponInput(
+      makeValidFlatCoupon({
+        code: 'PACKING15',
+        discountType: 'BILL_FIXED',
+        discountValue: 0,
+      })
+    );
+    assert.equal(zeroBill.ok, false);
+
+    const validBill = validateAndNormalizeCouponInput(
+      makeValidFlatCoupon({
+        code: 'packing15',
+        discountType: 'BILL_FIXED',
+        discountValue: 15,
+        minOrderAmount: 1,
+      })
+    );
+    assert.equal(validBill.ok, true);
+    if (validBill.ok) {
+      assert.equal(validBill.data.code, 'PACKING15');
+      assert.equal(validBill.data.discountType, 'BILL_FIXED');
+      assert.equal(validBill.data.discountValue, 15);
+      assert.equal(validBill.data.freeItemName, null);
+      assert.equal(validBill.data.maxDiscountAmount, null);
+    }
+  });
 });

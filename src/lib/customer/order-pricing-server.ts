@@ -227,6 +227,7 @@ export async function prepareValidatedCustomerOrder(params: {
   }
 
   let discountAmount = 0;
+  let discountScope: 'ITEM' | 'BILL' = 'ITEM';
   let validatedCouponData: { code: string; freeItemName?: string; instruction?: string } | null =
     null;
 
@@ -235,6 +236,7 @@ export async function prepareValidatedCustomerOrder(params: {
       code: couponCode,
       subtotal,
       branchId,
+      orderType,
       userId: currentUserId,
       customerPhone: normalizedCustomerPhone,
       customerEmail: currentUserEmail,
@@ -246,6 +248,9 @@ export async function prepareValidatedCustomerOrder(params: {
     }
 
     discountAmount = Math.round(couponValidation.discountAmount || 0);
+    if (couponValidation.discountType === 'bill_fixed') {
+      discountScope = 'BILL';
+    }
     validatedCouponData = {
       code: couponValidation.code || couponCode.trim().toUpperCase(),
       freeItemName: couponValidation.freeItemName,
@@ -260,6 +265,7 @@ export async function prepareValidatedCustomerOrder(params: {
   const breakdown = calculateOrderPricingBreakdown({
     subtotal,
     discountAmount,
+    discountScope,
     orderType: orderType === 'DELIVERY' ? 'DELIVERY' : 'TAKEAWAY',
     config: pricingConfig,
   });

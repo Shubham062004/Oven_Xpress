@@ -11,6 +11,7 @@ import {
   IndianRupee,
   Loader2,
   Percent,
+  Receipt,
   Search,
   Sparkles,
   Store,
@@ -344,6 +345,9 @@ function CouponFormContent({
     if (discountType === 'FIXED_AMOUNT') {
       return numVal > 0 ? `Flat ${formatCurrency(numVal)} OFF` : 'Set Flat ₹ Discount';
     }
+    if (discountType === 'BILL_FIXED') {
+      return numVal > 0 ? `${formatCurrency(numVal)} OFF Full Bill` : 'Set Full-Bill ₹ Discount';
+    }
     if (discountType === 'PERCENTAGE') {
       const base = numVal > 0 ? `${numVal}% OFF` : 'Set % Discount';
       const cap = Number(maxDiscountAmount || 0);
@@ -581,14 +585,19 @@ function CouponFormContent({
           <div
             role="radiogroup"
             aria-label="Discount type"
-            className="grid grid-cols-3 gap-2 p-1 rounded-xl bg-muted/50 border border-border/60"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-muted/50 border border-border/60"
           >
             {(
               [
                 {
                   value: 'FIXED_AMOUNT' as const,
-                  label: 'Flat ₹ Off',
+                  label: 'Flat ₹ Items',
                   icon: IndianRupee,
+                },
+                {
+                  value: 'BILL_FIXED' as const,
+                  label: 'Full Bill ₹',
+                  icon: Receipt,
                 },
                 {
                   value: 'PERCENTAGE' as const,
@@ -621,18 +630,23 @@ function CouponFormContent({
                     setFormError(null);
                   }}
                   className={cn(
-                    'flex items-center justify-center gap-1.5 h-9 rounded-lg text-xs font-bold transition-all cursor-pointer',
+                    'flex items-center justify-center gap-1.5 h-9 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer',
                     active
                       ? 'bg-primary text-primary-foreground shadow-sm'
                       : 'text-muted-foreground hover:text-foreground hover:bg-background/50'
                   )}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span>{opt.label}</span>
+                  <span className="truncate">{opt.label}</span>
                 </button>
               );
             })}
           </div>
+          {discountType === 'BILL_FIXED' && (
+            <p className="text-[11px] text-emerald-400/90 font-medium">
+              Applies to the complete bill — items, GST, packaging &amp; delivery charges.
+            </p>
+          )}
         </div>
 
         {/* Step 2: Code + Offer Headline */}
@@ -670,11 +684,14 @@ function CouponFormContent({
         </div>
 
         {/* Step 3: Value & Minimum Order */}
-        {discountType === 'FIXED_AMOUNT' && (
+        {(discountType === 'FIXED_AMOUNT' || discountType === 'BILL_FIXED') && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="coupon-flat-val" className="text-xs font-semibold">
-                Discount Amount (₹) <span className="text-destructive">*</span>
+                {discountType === 'BILL_FIXED'
+                  ? 'Full Bill Discount (₹)'
+                  : 'Discount Amount (₹)'}{' '}
+                <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="coupon-flat-val"
@@ -688,7 +705,7 @@ function CouponFormContent({
                 className="h-10 bg-background/80 font-semibold"
               />
               <div className="flex items-center gap-1.5 pt-0.5">
-                {[30, 50, 100, 150].map((amt) => (
+                {[15, 30, 50, 100].map((amt) => (
                   <button
                     key={amt}
                     type="button"

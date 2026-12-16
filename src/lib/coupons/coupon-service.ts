@@ -1,11 +1,15 @@
 import 'server-only';
 import { prisma } from '@/lib/db/prisma';
+import { getCustomerPricingConfig } from '@/lib/settings/settings-service';
+import { calculateOrderPricingBreakdown } from '@/lib/customer/pricing';
 import { computeCouponDiscount, evaluateBasicCouponRules } from './coupon-math';
+import { ensureCouponBillFixedTypeSchema } from './coupon-schema-ensure';
 
 export interface ValidateCouponParams {
   code: string;
   subtotal: number;
   branchId?: string;
+  orderType?: 'DELIVERY' | 'TAKEAWAY' | 'DINE_IN';
   userId?: string | null;
   customerPhone?: string | null;
   customerEmail?: string | null;
@@ -17,8 +21,10 @@ export interface ValidateCouponResult {
   message: string;
   code?: string;
   title?: string;
-  discountType?: 'percentage' | 'fixed' | 'free_item';
+  discountType?: 'percentage' | 'fixed' | 'bill_fixed' | 'free_item';
   discountAmount?: number;
+  /** Configured flat/bill value from coupon definition so client switches (Pickup/Delivery) clamp cleanly. */
+  discountValue?: number;
   percentage?: number;
   maxDiscountAmount?: number | null;
   freeItemName?: string;
@@ -34,11 +40,14 @@ export async function validateCoupon({
   code,
   subtotal,
   branchId,
+  orderType = 'TAKEAWAY',
   userId,
   customerPhone,
   customerEmail,
   instruction,
 }: ValidateCouponParams): Promise<ValidateCouponResult> {
+  await ensureCouponBillFixedTypeSchema();
+
   const cleanCode = code.trim().toUpperCase();
   if (!cleanCode) {
     return { valid: false, message: 'Please enter a coupon code' };
@@ -52,6 +61,20 @@ export async function validateCoupon({
     return { valid: false, message: 'Invalid or inactive coupon code' };
   }
 
+  let billTotalForDiscount = subtotal;
+  if (coupon.discountType === 'BILL_FIXED' && subtotal > 0) {
+    const pricingConfig = await getCustomerPricingConfig(branchId || undefined);
+    const normalizedMode = orderType === 'DELIVERY' ? 'DELIVERY' : 'TAKEAWAY';
+    const preDiscountBreakdown = calculateOrderPricingBreakdown({
+      subtotal,
+      discountAmount: 0,
+      discountScope: 'BILL',
+      orderType: normalizedMode,
+      config: pricingConfig,
+    });
+    billTotalForDiscount = preDiscountBreakdown.total;
+  }
+
   const maxDiscount = coupon.maxDiscountAmount ? Number(coupon.maxDiscountAmount) : null;
   const basicEval = evaluateBasicCouponRules({
     code: coupon.code,
@@ -63,6 +86,7 @@ export async function validateCoupon({
     discountValue: Number(coupon.discountValue),
     maxDiscountAmount: maxDiscount,
     subtotal,
+    billTotal: billTotalForDiscount,
   });
 
   if (!basicEval.valid) {
@@ -219,11 +243,13 @@ export async function validateCoupon({
   // Calculate discount via shared coupon math helper
   const clientDiscountType = basicEval.discountType;
   const percentageValue = basicEval.percentage;
+  const configuredValue = Number(coupon.discountValue);
   const discountAmount = computeCouponDiscount({
     discountType: coupon.discountType,
-    discountValue: Number(coupon.discountValue),
+    discountValue: configuredValue,
     maxDiscountAmount: maxDiscount,
     subtotal,
+    billTotal: billTotalForDiscount,
   });
 
   return {
@@ -231,11 +257,14 @@ export async function validateCoupon({
     message:
       coupon.discountType === 'FREE_ITEM'
         ? `"${coupon.code}" applied! Free ${coupon.freeItemName || 'Item'} added to your order!`
-        : `Coupon "${coupon.code}" applied successfully! Saved ₹${discountAmount.toFixed(2)}`,
+        : coupon.discountType === 'BILL_FIXED'
+          ? `Full-bill coupon "${coupon.code}" applied! Saved ₹${discountAmount.toFixed(0)} on total bill`
+          : `Coupon "${coupon.code}" applied successfully! Saved ₹${discountAmount.toFixed(2)}`,
     code: coupon.code,
     title: coupon.title,
     discountType: clientDiscountType,
     discountAmount,
+    discountValue: configuredValue,
     percentage: percentageValue,
     maxDiscountAmount: maxDiscount,
     freeItemName: coupon.freeItemName || undefined,

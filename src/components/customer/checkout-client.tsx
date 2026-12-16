@@ -1273,7 +1273,10 @@ export function CheckoutClient({
 
               {discount > 0 && (
                 <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
-                  <span>Discount ({appliedCoupon?.code})</span>
+                  <span>
+                    Discount ({appliedCoupon?.code}
+                    {appliedCoupon?.discountType === 'bill_fixed' ? ' · Full Bill' : ''})
+                  </span>
                   <span>-{formatCurrency(discount)}</span>
                 </div>
               )}

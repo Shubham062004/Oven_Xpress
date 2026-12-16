@@ -3,11 +3,12 @@
  * Used identically across server validation, cart display, and unit tests.
  */
 
-export type NormalizedDiscountType = 'percentage' | 'fixed' | 'free_item';
+export type NormalizedDiscountType = 'percentage' | 'fixed' | 'bill_fixed' | 'free_item';
 
 export function normalizeCouponDiscountType(raw: string): NormalizedDiscountType {
   const upper = raw.trim().toUpperCase();
   if (upper === 'PERCENTAGE') return 'percentage';
+  if (upper === 'BILL_FIXED') return 'bill_fixed';
   if (upper === 'FREE_ITEM') return 'free_item';
   return 'fixed';
 }
@@ -17,6 +18,8 @@ export interface ComputeCouponDiscountInput {
   discountValue: number;
   maxDiscountAmount?: number | null;
   subtotal: number;
+  /** Complete pre-discount bill (items + GST + packaging + delivery) for BILL_FIXED coupons. */
+  billTotal?: number;
 }
 
 export function computeCouponDiscount({
@@ -24,6 +27,7 @@ export function computeCouponDiscount({
   discountValue,
   maxDiscountAmount,
   subtotal,
+  billTotal,
 }: ComputeCouponDiscountInput): number {
   const safeSubtotal = Math.max(0, Number(subtotal) || 0);
   const safeValue = Math.max(0, Number(discountValue) || 0);
@@ -45,6 +49,15 @@ export function computeCouponDiscount({
     return Math.round(bounded * 100) / 100;
   }
 
+  if (kind === 'bill_fixed') {
+    const ceiling =
+      billTotal !== undefined && Number.isFinite(Number(billTotal))
+        ? Math.max(safeSubtotal, Number(billTotal))
+        : safeSubtotal;
+    const billFixed = Math.min(safeValue, ceiling);
+    return Math.round(billFixed * 100) / 100;
+  }
+
   const fixed = Math.min(safeValue, safeSubtotal);
   return Math.round(fixed * 100) / 100;
 }
@@ -59,6 +72,7 @@ export interface CouponRuleEvaluationInput {
   discountValue: number;
   maxDiscountAmount?: number | null;
   subtotal: number;
+  billTotal?: number;
   now?: Date;
 }
 
@@ -95,6 +109,7 @@ export function evaluateBasicCouponRules(
     discountValue: input.discountValue,
     maxDiscountAmount: input.maxDiscountAmount,
     subtotal: input.subtotal,
+    billTotal: input.billTotal,
   });
 
   return {

@@ -1582,6 +1582,7 @@ model BugReport {
 enum CouponDiscountType {
   PERCENTAGE
   FIXED_AMOUNT
+  BILL_FIXED
   FREE_ITEM
 }
 

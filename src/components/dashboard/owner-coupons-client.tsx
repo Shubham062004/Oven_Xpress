@@ -76,7 +76,8 @@ type SortOption = 'NEWEST' | 'MOST_USED' | 'HIGHEST_SAVINGS' | 'CODE_ASC';
 
 const TYPE_FILTER_LABELS: Record<TypeFilter, string> = {
   ALL: 'All Types',
-  FIXED_AMOUNT: 'Flat ₹ Off',
+  FIXED_AMOUNT: 'Flat ₹ (Items)',
+  BILL_FIXED: 'Full Bill ₹',
   PERCENTAGE: '% Off',
   FREE_ITEM: 'Free Item',
 };
@@ -602,7 +603,9 @@ export function OwnerCouponsClient({
               </SelectValue>
             </SelectTrigger>
             <SelectContent align="end">
-              {(['ALL', 'FIXED_AMOUNT', 'PERCENTAGE', 'FREE_ITEM'] as TypeFilter[]).map(
+              {(
+                ['ALL', 'FIXED_AMOUNT', 'BILL_FIXED', 'PERCENTAGE', 'FREE_ITEM'] as TypeFilter[]
+              ).map(
                 (t) => (
                   <SelectItem key={t} value={t} label={TYPE_FILTER_LABELS[t]}>
                     {TYPE_FILTER_LABELS[t]}
@@ -803,10 +806,19 @@ export function OwnerCouponsClient({
                         ) : (
                           <div className="flex items-baseline gap-2 flex-wrap">
                             <span className="text-lg font-extrabold text-emerald-400 tracking-tight">
-                              {coupon.discountType === 'FIXED_AMOUNT'
+                              {coupon.discountType === 'FIXED_AMOUNT' ||
+                              coupon.discountType === 'BILL_FIXED'
                                 ? `Flat ${formatCurrency(coupon.discountValue)} OFF`
                                 : `${coupon.discountValue}% OFF`}
                             </span>
+                            {coupon.discountType === 'BILL_FIXED' && (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] font-semibold py-0 border-emerald-500/35 bg-emerald-500/10 text-emerald-400"
+                              >
+                                Full Bill
+                              </Badge>
+                            )}
                             {coupon.discountType === 'PERCENTAGE' &&
                               coupon.maxDiscountAmount && (
                                 <span className="text-[11px] font-semibold text-muted-foreground">

@@ -13,6 +13,7 @@ import { revalidateHomeOffersCache } from '@/lib/customer/revalidate-storefront'
 import { createNotification } from '@/lib/notifications/notification-service';
 import { NotificationSeverity, NotificationType } from '@prisma/client';
 import { validateAndNormalizeCouponInput } from './coupon-validation';
+import { ensureCouponBillFixedTypeSchema } from './coupon-schema-ensure';
 import type {
   CouponDiscountType,
   CouponUserFilter,
@@ -174,6 +175,7 @@ export async function getOwnerCouponsAction(): Promise<{
 }> {
   try {
     await requireOwnerCouponAccess(PERMISSIONS.COUPON_READ);
+    await ensureCouponBillFixedTypeSchema();
 
     const coupons = await prisma.coupon.findMany({
       orderBy: { createdAt: 'desc' },
@@ -208,6 +210,7 @@ export async function createCouponAction(input: CreateCouponInput): Promise<{
 }> {
   try {
     const ownerUser = await requireOwnerCouponAccess(PERMISSIONS.COUPON_MANAGE);
+    await ensureCouponBillFixedTypeSchema();
 
     const validated = validateAndNormalizeCouponInput(input);
     if (!validated.ok) {
@@ -321,6 +324,7 @@ export async function updateCouponAction(input: UpdateCouponInput): Promise<{
 }> {
   try {
     await requireOwnerCouponAccess(PERMISSIONS.COUPON_MANAGE);
+    await ensureCouponBillFixedTypeSchema();
 
     if (!input.id?.trim()) {
       return { success: false, error: 'Missing coupon ID.' };
@@ -408,6 +412,7 @@ export async function toggleCouponStatusAction(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     await requireOwnerCouponAccess(PERMISSIONS.COUPON_MANAGE);
+    await ensureCouponBillFixedTypeSchema();
 
     await prisma.coupon.update({
       where: { id: couponId },
@@ -434,6 +439,7 @@ export async function deleteCouponAction(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     await requireOwnerCouponAccess(PERMISSIONS.COUPON_MANAGE);
+    await ensureCouponBillFixedTypeSchema();
 
     await prisma.coupon.delete({
       where: { id: couponId },

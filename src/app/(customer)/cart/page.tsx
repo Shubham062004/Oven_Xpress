@@ -383,8 +383,10 @@ export default function CartPage() {
                         {appliedCoupon.freeItemName
                           ? `Free Gift: ${appliedCoupon.freeItemName}`
                           : appliedCoupon.discountType === 'percentage'
-                          ? `${appliedCoupon.discount}% discount applied`
-                          : `₹${appliedCoupon.discount} discount applied`}
+                          ? `${appliedCoupon.percentage ?? appliedCoupon.discount}% discount applied`
+                          : appliedCoupon.discountType === 'bill_fixed'
+                          ? `${formatCurrency(discount)} full-bill discount applied`
+                          : `${formatCurrency(discount)} discount applied`}
                       </p>
                     </div>
                   </div>
@@ -485,7 +487,10 @@ export default function CartPage() {
 
               {discount > 0 && (
                 <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 font-bold">
-                  <span>Coupon Discount ({appliedCoupon?.code})</span>
+                  <span>
+                    Coupon Discount ({appliedCoupon?.code}
+                    {appliedCoupon?.discountType === 'bill_fixed' ? ' · Full Bill' : ''})
+                  </span>
                   <span>-{formatCurrency(discount)}</span>
                 </div>
               )}

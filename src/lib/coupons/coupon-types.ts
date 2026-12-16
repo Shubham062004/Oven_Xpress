@@ -1,4 +1,8 @@
-export type CouponDiscountType = 'PERCENTAGE' | 'FIXED_AMOUNT' | 'FREE_ITEM';
+export type CouponDiscountType =
+  | 'PERCENTAGE'
+  | 'FIXED_AMOUNT'
+  | 'BILL_FIXED'
+  | 'FREE_ITEM';
 
 export type CouponUserFilter =
   | 'ALL_USERS'
