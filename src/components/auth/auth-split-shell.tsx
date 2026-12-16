@@ -114,21 +114,15 @@ export function AuthSplitShell({
         </div>
       </aside>
 
-      {/* Right 50% Independently Scrollable Form Panel */}
-      <main className="relative flex flex-col min-h-dvh lg:min-h-0 lg:h-full lg:overflow-y-auto px-4 py-4 sm:px-8 lg:px-12 xl:px-16">
-        {/* Top Navigation */}
-        <div className="flex items-center justify-between w-full max-w-md mx-auto shrink-0">
-          <Link
-            href="/"
-            className="text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 transition-colors"
-          >
-            &larr; Back to Home
-          </Link>
-          <ThemeToggle />
-        </div>
+      {/* Top-right corner Theme Toggle */}
+      <div className="fixed top-4 right-4 sm:top-5 sm:right-6 z-30">
+        <ThemeToggle />
+      </div>
 
+      {/* Right 50% Independently Scrollable Form Panel */}
+      <main className="relative flex flex-col min-h-dvh lg:min-h-0 lg:h-full lg:overflow-y-auto px-4 pt-8 pb-4 sm:px-8 sm:py-5 lg:px-12 xl:px-16">
         {/* Centered Form Stack (scrolls gracefully if taller than viewport) */}
-        <div className="w-full max-w-md mx-auto my-auto py-4 space-y-4 shrink-0">
+        <div className="w-full max-w-md mx-auto my-auto py-2 space-y-4 shrink-0">
           <div className="flex flex-col items-center lg:items-start text-center lg:text-left space-y-1.5">
             <Link href="/" className="group flex items-center gap-2.5 lg:hidden">
               <div className="relative flex size-12 items-center justify-center rounded-2xl overflow-hidden bg-white/95 dark:bg-zinc-900 border border-border/60 shadow-lg shadow-orange-500/10 group-hover:scale-105 transition-transform p-1">
