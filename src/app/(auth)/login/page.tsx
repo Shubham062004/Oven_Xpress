@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AuthSplitShell } from '@/components/auth/auth-split-shell';
 import { LoginForm } from '@/components/auth/login-form';
 
@@ -11,16 +11,10 @@ export const metadata = {
 
 export default function LoginPage() {
   return (
-    <AuthSplitShell
-      title="Welcome back"
-      subtitle="Sign in to order food, reorder favorites, or track live deliveries"
-    >
+    <AuthSplitShell title="Welcome back" alignHeader="center">
       <Card className="border-border/70 shadow-xl bg-card/95 backdrop-blur">
-        <CardHeader className="space-y-1 pb-2">
-          <CardTitle className="text-lg font-semibold">Sign In</CardTitle>
-          <CardDescription className="text-xs">
-            Enter your email or mobile number and password
-          </CardDescription>
+        <CardHeader className="space-y-1 pb-2 text-center">
+          <CardTitle className="text-lg font-semibold text-center">Sign In</CardTitle>
         </CardHeader>
         <CardContent>
           <Suspense

@@ -157,13 +157,13 @@ export function OwnerBugReportsClient({
             </div>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                {isOwner ? 'Bug & Staff Reports' : 'My Reported Issues'}
+                {isOwner ? 'Bugs Report' : 'My Issues'}
               </h1>
-              <p className="text-xs sm:text-sm text-muted-foreground">
+              {/* <p className="text-xs sm:text-sm text-muted-foreground">
                 {isOwner
                   ? 'Technical glitches and branch personal issue reports with full origin traceability.'
                   : 'Track the status and resolution notes of issues you have submitted.'}
-              </p>
+              </p> */}
             </div>
           </div>
         </div>

@@ -3,21 +3,18 @@
 import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowLeft,
   Bug,
-  Building2,
   Check,
   CheckCircle2,
   Loader2,
   Lock,
   Paperclip,
-  RotateCw,
   ShieldAlert,
   X,
 } from 'lucide-react';
 import type { BugReportCategory } from '@prisma/client';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -44,10 +41,7 @@ interface StaffBugReportFormProps {
   };
 }
 
-export function StaffBugReportForm({
-  rolePrefix,
-  reporterContext,
-}: StaffBugReportFormProps) {
+export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
   const [category, setCategory] = useState<BugReportCategory | ''>('');
   const [description, setDescription] = useState('');
   const [title, setTitle] = useState('');
@@ -69,22 +63,6 @@ export function StaffBugReportForm({
   } | null>(null);
 
   const isPersonalIssue = category === 'PERSONAL_ISSUE';
-  const backHref = `/${rolePrefix}/bug-reports`;
-
-  const resetForm = () => {
-    setSubmitted(null);
-    setCategory('');
-    setDescription('');
-    setTitle('');
-    setIsAnonymous(false);
-    setError(null);
-    setFile(null);
-    setPreviewUrl(null);
-    setFileError(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
 
   const handleCategoryChange = (value: string | null) => {
     if (!value) return;
@@ -220,37 +198,17 @@ export function StaffBugReportForm({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <div className="flex items-center justify-center pt-2">
               <Link
                 href={`/${rolePrefix}/bug-reports/${submitted.id}`}
                 className={buttonVariants({
                   variant: 'default',
                   size: 'sm',
-                  className: 'rounded-xl h-10 px-4 text-xs font-semibold',
+                  className: 'rounded-xl h-10 px-5 text-xs font-semibold',
                 })}
               >
-                View Report Details
+                View Report
               </Link>
-              {/* <Link
-                href={backHref}
-                className={buttonVariants({
-                  variant: 'outline',
-                  size: 'sm',
-                  className: 'rounded-xl h-10 px-4 text-xs font-semibold',
-                })}
-              >
-                Back to Reports
-              </Link> */}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={resetForm}
-                className="rounded-xl h-10 px-3 text-xs gap-1.5"
-              >
-                <RotateCw className="w-3.5 h-3.5" />
-                Submit Another
-              </Button>
             </div>
           </CardContent>
         </Card>
@@ -258,32 +216,8 @@ export function StaffBugReportForm({
     );
   }
 
-  const originLabel = [
-    reporterContext.branchName
-      ? reporterContext.branchCode
-        ? `${reporterContext.branchName} (${reporterContext.branchCode})`
-        : reporterContext.branchName
-      : 'Central Portal',
-    reporterContext.role.toUpperCase(),
-  ].join(' • ');
-
   return (
     <div className="max-w-2xl mx-auto space-y-5 py-4">
-      {/* <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href={backHref}
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground transition-colors group"
-        >
-          <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
-          <span>Back to Reports</span>
-        </Link>
-
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground bg-card px-3 py-1.5 rounded-full border border-border/70">
-          <Building2 className="w-3.5 h-3.5 text-primary" />
-          <span>{originLabel}</span>
-        </span>
-      </div> */}
-
       <Card className="rounded-2xl border border-border/80 shadow-xs">
         <CardHeader className="pb-4 border-b border-border/40">
           <div className="flex items-center gap-2.5">
@@ -294,9 +228,6 @@ export function StaffBugReportForm({
               <CardTitle className="text-lg font-bold text-foreground">
                 Report an Issue
               </CardTitle>
-              {/* <CardDescription className="text-xs">
-                First pick a category, then write your message.
-              </CardDescription> */}
             </div>
           </div>
         </CardHeader>

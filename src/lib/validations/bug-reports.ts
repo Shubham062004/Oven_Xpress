@@ -119,7 +119,17 @@ export const updateBugReportStatusSchema = z.object({
   resolutionNote: z
     .string()
     .trim()
-    .max(1000, 'Resolution note cannot exceed 1,000 characters')
+    .max(5000, 'Reply message cannot exceed 5,000 characters')
+    .optional()
+    .or(z.literal('')),
+});
+
+export const creatorBugReportStatusSchema = z.object({
+  action: z.enum(['CLOSE', 'REOPEN']),
+  note: z
+    .string()
+    .trim()
+    .max(2000, 'Note cannot exceed 2,000 characters')
     .optional()
     .or(z.literal('')),
 });
@@ -135,4 +145,5 @@ export const bugReportFilterSchema = z.object({
 
 export type CreateBugReportInput = z.infer<typeof createBugReportSchema>;
 export type UpdateBugReportStatusInput = z.infer<typeof updateBugReportStatusSchema>;
+export type CreatorBugReportStatusInput = z.infer<typeof creatorBugReportStatusSchema>;
 export type BugReportFilterInput = z.infer<typeof bugReportFilterSchema>;

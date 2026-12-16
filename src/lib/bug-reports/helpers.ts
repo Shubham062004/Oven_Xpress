@@ -140,4 +140,141 @@ export const INTERNAL_ORIGIN_METADATA_KEYS = new Set([
   'actualReporterId',
   'actualReporterName',
   'actualReporterEmail',
+  'replies',
 ]);
+
+export type BugReportThreadEntryKind = 'REPLY' | 'CLOSED' | 'REOPENED';
+
+export interface BugReportThreadEntry {
+  id: string;
+  authorId: string | null;
+  authorName: string;
+  authorRole: string;
+  kind: BugReportThreadEntryKind;
+  message: string;
+  createdAt: string;
+}
+
+/**
+ * Normalizes the stored JSON thread array on BugReport, synthesizing a fallback
+ * entry from legacy resolutionNote/resolvedAt if present.
+ */
+export function parseBugReportThread(
+  rawReplies: unknown,
+  fallback?: {
+    resolutionNote?: string | null;
+    resolvedBy?: string | null;
+    resolvedAt?: Date | string | null;
+    status?: string;
+  }
+): BugReportThreadEntry[] {
+  const entries: BugReportThreadEntry[] = [];
+
+  if (Array.isArray(rawReplies)) {
+    for (const item of rawReplies) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const message = typeof obj.message === 'string' ? obj.message.trim() : '';
+      const createdAt = typeof obj.createdAt === 'string' ? obj.createdAt : '';
+      if (!message || !createdAt) continue;
+
+      const rawKind = obj.kind;
+      const kind: BugReportThreadEntryKind =
+        rawKind === 'CLOSED' || rawKind === 'REOPENED' ? rawKind : 'REPLY';
+
+      entries.push({
+        id: typeof obj.id === 'string' && obj.id ? obj.id : `entry-${entries.length + 1}`,
+        authorId: typeof obj.authorId === 'string' ? obj.authorId : null,
+        authorName: typeof obj.authorName === 'string' && obj.authorName ? obj.authorName : 'Owner',
+        authorRole: typeof obj.authorRole === 'string' && obj.authorRole ? obj.authorRole : 'OWNER',
+        kind,
+        message,
+        createdAt,
+      });
+    }
+  }
+
+  if (entries.length === 0 && fallback?.resolutionNote && fallback.resolutionNote.trim()) {
+    const resolvedIso =
+      fallback.resolvedAt instanceof Date
+        ? fallback.resolvedAt.toISOString()
+        : typeof fallback.resolvedAt === 'string' && fallback.resolvedAt
+          ? fallback.resolvedAt
+          : new Date().toISOString();
+
+    entries.push({
+      id: 'legacy-resolution-note',
+      authorId: null,
+      authorName: fallback.resolvedBy?.trim() || 'Owner',
+      authorRole: 'OWNER',
+      kind: fallback.status === 'CLOSED' ? 'CLOSED' : 'REPLY',
+      message: fallback.resolutionNote.trim(),
+      createdAt: resolvedIso,
+    });
+  }
+
+  return entries;
+}
+
+/**
+ * Strict report access control: ONLY the report creator and the Owner can view a report.
+ */
+export function canViewBugReport(
+  user: { id: string; role: string } | null | undefined,
+  report: { userId: string | null }
+): boolean {
+  if (!user) return false;
+  if (user.role === 'OWNER') return true;
+  return Boolean(report.userId && report.userId === user.id);
+}
+
+/**
+ * Only the report creator or the Owner may close an active report.
+ */
+export function canCloseBugReport(
+  user: { id: string; role: string } | null | undefined,
+  report: { userId: string | null; status: string }
+): boolean {
+  if (!user || report.status === 'CLOSED') return false;
+  if (user.role === 'OWNER') return true;
+  return Boolean(report.userId && report.userId === user.id);
+}
+
+/**
+ * Only the person who originally created the report may reopen a closed report.
+ */
+export function canReopenBugReport(
+  user: { id: string; role: string } | null | undefined,
+  report: { userId: string | null; status: string }
+): boolean {
+  if (!user || report.status !== 'CLOSED') return false;
+  return Boolean(report.userId && report.userId === user.id);
+}
+
+/**
+ * Appends a reply / close / reopen entry into deviceInfo.replies cleanly
+ * while preserving all existing origin and client diagnostic keys.
+ */
+export function appendThreadEntryToDeviceInfo(
+  existingDeviceInfo: unknown,
+  entry: BugReportThreadEntry,
+  fallback?: {
+    resolutionNote?: string | null;
+    resolvedBy?: string | null;
+    resolvedAt?: Date | string | null;
+    status?: string;
+  }
+): Record<string, unknown> {
+  const base =
+    existingDeviceInfo &&
+    typeof existingDeviceInfo === 'object' &&
+    !Array.isArray(existingDeviceInfo)
+      ? { ...(existingDeviceInfo as Record<string, unknown>) }
+      : {};
+
+  const existingEntries = parseBugReportThread(base.replies, fallback);
+  return {
+    ...base,
+    replies: [...existingEntries, entry],
+  };
+}

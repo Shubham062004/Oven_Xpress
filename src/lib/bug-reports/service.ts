@@ -14,9 +14,11 @@ import { isOperationalRole } from '@/lib/permissions/definitions';
 import {
   createBugReportSchema,
   updateBugReportStatusSchema,
+  creatorBugReportStatusSchema,
   bugReportFilterSchema,
   type CreateBugReportInput,
   type UpdateBugReportStatusInput,
+  type CreatorBugReportStatusInput,
   type BugReportFilterInput,
 } from '@/lib/validations/bug-reports';
 import { ensureBugReportPersonalCategorySchema } from './schema-ensure';
@@ -26,6 +28,12 @@ import {
   formatOriginSummary,
   getBugCategoryLabel,
   INTERNAL_ORIGIN_METADATA_KEYS,
+  parseBugReportThread,
+  appendThreadEntryToDeviceInfo,
+  canViewBugReport,
+  canCloseBugReport,
+  canReopenBugReport,
+  type BugReportThreadEntry,
 } from './helpers';
 
 export interface SubmitBugReportOptions {
@@ -35,10 +43,7 @@ export interface SubmitBugReportOptions {
   clientIp?: string;
 }
 
-export type BugReportDeviceInfo = Record<
-  string,
-  string | number | boolean | null | undefined
->;
+export type BugReportDeviceInfo = Record<string, unknown>;
 
 export interface BugReportItem {
   id: string;
@@ -59,6 +64,7 @@ export interface BugReportItem {
   pageUrl: string | null;
   userAgent: string | null;
   deviceInfo: BugReportDeviceInfo | null;
+  replies: BugReportThreadEntry[];
   screenshotUrl: string | null;
   resolvedBy: string | null;
   resolvedAt: string | null;
@@ -408,6 +414,7 @@ export async function createBugReport(
 export async function getBugReports(
   filterInput: Partial<BugReportFilterInput>
 ): Promise<BugReportListResponse> {
+  await ensureBugReportPersonalCategorySchema();
   const filter = bugReportFilterSchema.parse(filterInput);
 
   const whereClause: Record<string, unknown> = {};
@@ -485,12 +492,15 @@ export const getBugReportsForOwner = getBugReports;
 
 /**
  * Retrieves details for a specific bug report.
- * If user is not an OWNER, ensures the user is the original author of the report.
+ * Enforces strict privacy: ONLY the creator and OWNER can access a report.
  */
 export async function getBugReportDetails(
   idOrReportNumber: string,
   user?: { id: string; role: string } | null
 ): Promise<BugReportItem | null> {
+  if (!user) return null;
+  await ensureBugReportPersonalCategorySchema();
+
   const report = await prisma.bugReport.findFirst({
     where: {
       OR: [{ id: idOrReportNumber }, { reportNumber: idOrReportNumber }],
@@ -508,8 +518,8 @@ export async function getBugReportDetails(
 
   if (!report) return null;
 
-  // Authorization check: OWNER can view all; regular users can strictly only view their own reports
-  if (user && user.role !== 'OWNER' && report.userId !== user.id) {
+  // Strict privacy guard: strictly between creator and OWNER
+  if (!canViewBugReport({ id: user.id, role: user.role }, report)) {
     return null;
   }
 
@@ -517,13 +527,14 @@ export async function getBugReportDetails(
 }
 
 /**
- * Updates status and resolution notes of a bug report.
+ * Updates status and appends a reply/response from the Owner.
  * Requires caller to be an active OWNER.
  */
 export async function updateBugReportStatus(
   reportId: string,
   input: UpdateBugReportStatusInput,
-  resolvedByUserName: string
+  resolvedByUserName: string,
+  actorUserId?: string
 ): Promise<{ success: boolean; report?: BugReportItem; error?: string }> {
   const parsed = updateBugReportStatusSchema.safeParse(input);
   if (!parsed.success) {
@@ -532,6 +543,8 @@ export async function updateBugReportStatus(
       error: parsed.error.issues.map((e) => e.message).join(', '),
     };
   }
+
+  await ensureBugReportPersonalCategorySchema();
 
   const existing = await prisma.bugReport.findUnique({
     where: { id: reportId },
@@ -542,15 +555,38 @@ export async function updateBugReportStatus(
   }
 
   const { status, resolutionNote } = parsed.data;
+  const trimmedReply = (resolutionNote ?? '').trim();
   const isClosingOrResolving = status === 'RESOLVED' || status === 'CLOSED';
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  let updatedDeviceInfo: Prisma.InputJsonObject | undefined = undefined;
+  if (trimmedReply || status === 'CLOSED') {
+    const entry: BugReportThreadEntry = {
+      id: `owner-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
+      authorId: actorUserId || null,
+      authorName: resolvedByUserName || 'Owner',
+      authorRole: 'OWNER',
+      kind: status === 'CLOSED' ? 'CLOSED' : 'REPLY',
+      message: trimmedReply || 'Report closed by Owner.',
+      createdAt: nowIso,
+    };
+    updatedDeviceInfo = appendThreadEntryToDeviceInfo(existing.deviceInfo, entry, {
+      resolutionNote: existing.resolutionNote,
+      resolvedBy: existing.resolvedBy,
+      resolvedAt: existing.resolvedAt,
+      status: existing.status,
+    }) as Prisma.InputJsonObject;
+  }
 
   const updated = await prisma.bugReport.update({
     where: { id: reportId },
     data: {
       status,
-      resolutionNote: resolutionNote ?? existing.resolutionNote,
+      resolutionNote: trimmedReply || existing.resolutionNote,
       resolvedBy: isClosingOrResolving ? resolvedByUserName : existing.resolvedBy,
-      resolvedAt: isClosingOrResolving ? new Date() : existing.resolvedAt,
+      resolvedAt: isClosingOrResolving ? now : existing.resolvedAt,
+      ...(updatedDeviceInfo !== undefined ? { deviceInfo: updatedDeviceInfo } : {}),
     },
     include: {
       user: {
@@ -566,7 +602,7 @@ export async function updateBugReportStatus(
     },
   });
 
-  // Notify the reporting user of resolution or status change
+  // Notify the reporting user of reply or status change
   if (updated.userId) {
     try {
       const isResolved = status === 'RESOLVED';
@@ -578,16 +614,167 @@ export async function updateBugReportStatus(
         branchId: null,
         type: NotificationType.BUG_REPORT,
         severity: isResolved ? NotificationSeverity.INFO : NotificationSeverity.WARNING,
-        title: `Bug Report ${isResolved ? 'Resolved' : 'Updated'}: ${updated.reportNumber}`,
-        message: `Your report status was updated to "${status}".${resolutionNote ? ` Note: ${resolutionNote}` : ''}`,
+        title: trimmedReply
+          ? `New Reply on Report: ${updated.reportNumber}`
+          : `Report ${isResolved ? 'Resolved' : 'Updated'}: ${updated.reportNumber}`,
+        message: trimmedReply
+          ? trimmedReply
+          : `Your report status was updated to "${status}".`,
         entityType: 'BugReport',
         entityId: updated.id,
         actionUrl: reporterActionUrl,
-        dedupeKey: `bug-report-status:${updated.id}:${status}`,
+        dedupeKey: `bug-report-status:${updated.id}:${status}:${now.getTime()}`,
       });
     } catch (err) {
       console.error('[BugReport] Failed to notify reporting user of status update:', err);
     }
+  }
+
+  return {
+    success: true,
+    report: mapBugReportToItem(updated),
+  };
+}
+
+/**
+ * Allows ONLY the report creator to close or reopen their own report.
+ * Even when closed by the Owner, the creator may reopen the report.
+ */
+export async function updateBugReportCreatorStatus(
+  reportId: string,
+  currentUser: { id: string; name: string; role: string },
+  input: CreatorBugReportStatusInput
+): Promise<{ success: boolean; report?: BugReportItem; error?: string }> {
+  const parsed = creatorBugReportStatusSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues.map((e) => e.message).join(', '),
+    };
+  }
+
+  await ensureBugReportPersonalCategorySchema();
+
+  const existing = await prisma.bugReport.findUnique({
+    where: { id: reportId },
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+        },
+      },
+    },
+  });
+
+  if (!existing) {
+    return { success: false, error: 'Bug report not found' };
+  }
+
+  // Strictly enforce that ONLY the original creator can perform creator close/reopen
+  if (!existing.userId || existing.userId !== currentUser.id) {
+    return {
+      success: false,
+      error: 'Forbidden: Only the person who created this report can close or reopen it.',
+    };
+  }
+
+  const { action, note } = parsed.data;
+  const trimmedNote = (note ?? '').trim();
+
+  if (action === 'CLOSE' && !canCloseBugReport(currentUser, existing)) {
+    return { success: false, error: 'This report is already closed.' };
+  }
+  if (action === 'REOPEN' && !canReopenBugReport(currentUser, existing)) {
+    return { success: false, error: 'Only closed reports can be reopened.' };
+  }
+
+  const origin = extractBugReportOrigin(
+    existing.deviceInfo,
+    existing.user,
+    existing.pageUrl
+  );
+  const nextStatus =
+    action === 'CLOSE' ? BugReportStatus.CLOSED : BugReportStatus.OPEN;
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  const threadEntry: BugReportThreadEntry = {
+    id: `creator-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
+    authorId: currentUser.id,
+    authorName: origin.isAnonymous ? 'Sender (Anonymous)' : currentUser.name,
+    authorRole: currentUser.role,
+    kind: action === 'CLOSE' ? 'CLOSED' : 'REOPENED',
+    message:
+      trimmedNote ||
+      (action === 'CLOSE'
+        ? 'Closed by sender.'
+        : 'Reopened by sender.'),
+    createdAt: nowIso,
+  };
+
+  const nextDeviceInfo = appendThreadEntryToDeviceInfo(existing.deviceInfo, threadEntry, {
+    resolutionNote: existing.resolutionNote,
+    resolvedBy: existing.resolvedBy,
+    resolvedAt: existing.resolvedAt,
+    status: existing.status,
+  }) as Prisma.InputJsonObject;
+
+  const updated = await prisma.bugReport.update({
+    where: { id: reportId },
+    data: {
+      status: nextStatus,
+      deviceInfo: nextDeviceInfo,
+    },
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+        },
+      },
+    },
+  });
+
+  // Notify active Owners (except if the creator is an Owner themselves)
+  try {
+    const ownerUsers = await prisma.user.findMany({
+      where: {
+        isActive: true,
+        role: { name: 'OWNER' },
+        NOT: { id: currentUser.id },
+      },
+      select: { id: true },
+    });
+
+    const originLabel = formatOriginSummary(origin);
+    for (const owner of ownerUsers) {
+      await createNotification({
+        recipientUserId: owner.id,
+        branchId: origin.originBranchId ?? null,
+        type: NotificationType.BUG_REPORT,
+        severity: action === 'REOPEN' ? NotificationSeverity.WARNING : NotificationSeverity.INFO,
+        title:
+          action === 'REOPEN'
+            ? `Report Reopened: ${updated.reportNumber}`
+            : `Report Closed by Sender: ${updated.reportNumber}`,
+        message: [
+          originLabel ? `From ${originLabel}` : null,
+          threadEntry.message,
+          updated.title,
+        ]
+          .filter(Boolean)
+          .join(' • '),
+        entityType: 'BugReport',
+        entityId: updated.id,
+        actionUrl: `/owner/bug-reports/${updated.id}`,
+        dedupeKey: `bug-report-${action.toLowerCase()}:${updated.id}:${owner.id}:${now.getTime()}`,
+      });
+    }
+  } catch (notifyErr) {
+    console.error('[BugReport] Failed to notify Owner on creator status change:', notifyErr);
   }
 
   return {
@@ -640,6 +827,7 @@ function mapBugReportToItem(report: {
     pageUrl: report.pageUrl,
     userAgent: report.userAgent,
     deviceInfo: safeDeviceInfo,
+    replies: parseBugReportThread(safeDeviceInfo?.replies, report),
     screenshotUrl: report.screenshotUrl,
     resolvedBy: report.resolvedBy,
     resolvedAt: report.resolvedAt ? report.resolvedAt.toISOString() : null,

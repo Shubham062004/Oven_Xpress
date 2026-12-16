@@ -7,7 +7,8 @@ import { ThemeToggle } from '@/components/theme-toggle';
 interface AuthSplitShellProps {
   children: ReactNode;
   title: string;
-  subtitle: string;
+  subtitle?: string;
+  alignHeader?: 'left' | 'center';
   badgeText?: string;
   pitchTitle?: string;
   pitchDescription?: string;
@@ -25,6 +26,7 @@ export function AuthSplitShell({
   children,
   title,
   subtitle,
+  alignHeader = 'left',
   badgeText = 'Baked Fresh On Campus',
   pitchTitle = 'Hot pizza & burgers ready right between your lectures.',
   pitchDescription = 'Save campus delivery hostels, track your order live from oven to counter, and redeem student combo offers.',
@@ -123,7 +125,13 @@ export function AuthSplitShell({
       <main className="relative flex flex-col min-h-dvh lg:min-h-0 lg:h-full lg:overflow-y-auto px-4 pt-8 pb-4 sm:px-8 sm:py-5 lg:px-12 xl:px-16">
         {/* Centered Form Stack (scrolls gracefully if taller than viewport) */}
         <div className="w-full max-w-md mx-auto my-auto py-2 space-y-4 shrink-0">
-          <div className="flex flex-col items-center lg:items-start text-center lg:text-left space-y-1.5">
+          <div
+            className={
+              alignHeader === 'center'
+                ? 'flex flex-col items-center text-center space-y-1.5'
+                : 'flex flex-col items-center lg:items-start text-center lg:text-left space-y-1.5'
+            }
+          >
             <Link href="/" className="group flex items-center gap-2.5 lg:hidden">
               <div className="relative flex size-12 items-center justify-center rounded-2xl overflow-hidden bg-white/95 dark:bg-zinc-900 border border-border/60 shadow-lg shadow-orange-500/10 group-hover:scale-105 transition-transform p-1">
                 <Image
@@ -139,9 +147,11 @@ export function AuthSplitShell({
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
               {title}
             </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground">
-              {subtitle}
-            </p>
+            {subtitle && (
+              <p className="text-xs sm:text-sm text-muted-foreground">
+                {subtitle}
+              </p>
+            )}
           </div>
 
           {children}
@@ -149,7 +159,7 @@ export function AuthSplitShell({
 
         {/* Bottom Legal / Brand Footer */}
         <div className="w-full max-w-md mx-auto text-center text-[11px] text-muted-foreground/75 shrink-0 pt-2">
-          {bottomNotice ?? 'Oven Xpress • Campus Ordering Portal'}
+          {bottomNotice ?? 'Oven Xpress'}
         </div>
       </main>
     </div>

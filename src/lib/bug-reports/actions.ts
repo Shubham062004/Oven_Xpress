@@ -3,7 +3,7 @@
 import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { getCurrentUser } from '@/lib/auth/guards';
-import { ROLES } from '@/lib/permissions/definitions';
+import { ROLES, isOperationalRole } from '@/lib/permissions/definitions';
 import { validateHoneypot } from '@/lib/security/abuse-protection';
 import { ensureBugReportPersonalCategorySchema } from './schema-ensure';
 import { INTERNAL_ORIGIN_METADATA_KEYS } from './helpers';
@@ -12,6 +12,7 @@ import {
   getBugReports,
   getBugReportDetails,
   updateBugReportStatus,
+  updateBugReportCreatorStatus,
   type BugReportItem,
   type BugReportListResponse,
 } from './service';
@@ -19,6 +20,7 @@ import type {
   BugReportCategory,
   CreateBugReportInput,
   UpdateBugReportStatusInput,
+  CreatorBugReportStatusInput,
   BugReportFilterInput,
 } from '@/lib/validations/bug-reports';
 
@@ -233,7 +235,8 @@ export async function updateBugReportStatusAction(
     const res = await updateBugReportStatus(
       id,
       input,
-      user.name || user.email || 'Owner'
+      user.name || user.email || 'Owner',
+      user.id
     );
 
     if (!res.success) {
@@ -244,6 +247,10 @@ export async function updateBugReportStatusAction(
     revalidatePath(`/bug-reports/${id}`);
     revalidatePath('/owner/bug-reports');
     revalidatePath(`/owner/bug-reports/${id}`);
+    revalidatePath('/staff/bug-reports');
+    revalidatePath(`/staff/bug-reports/${id}`);
+    revalidatePath('/manager/bug-reports');
+    revalidatePath(`/manager/bug-reports/${id}`);
     revalidatePath('/notifications');
 
     return { success: true, data: res.report };
@@ -252,6 +259,56 @@ export async function updateBugReportStatusAction(
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to update status.',
+    };
+  }
+}
+
+/**
+ * Server action: Close or Reopen a report strictly by its original creator.
+ */
+export async function creatorUpdateBugReportStatusAction(
+  id: string,
+  input: CreatorBugReportStatusInput
+): Promise<ActionResponse<BugReportItem>> {
+  try {
+    const user = await getCurrentUser();
+    if (!user || !isOperationalRole(user.role)) {
+      return {
+        success: false,
+        error: 'Unauthorized: Operational account required.',
+      };
+    }
+
+    const res = await updateBugReportCreatorStatus(
+      id,
+      {
+        id: user.id,
+        name: user.name || user.email || 'Team Member',
+        role: user.role,
+      },
+      input
+    );
+
+    if (!res.success) {
+      return { success: false, error: res.error };
+    }
+
+    revalidatePath('/bug-reports');
+    revalidatePath(`/bug-reports/${id}`);
+    revalidatePath('/owner/bug-reports');
+    revalidatePath(`/owner/bug-reports/${id}`);
+    revalidatePath('/staff/bug-reports');
+    revalidatePath(`/staff/bug-reports/${id}`);
+    revalidatePath('/manager/bug-reports');
+    revalidatePath(`/manager/bug-reports/${id}`);
+    revalidatePath('/notifications');
+
+    return { success: true, data: res.report };
+  } catch (error: unknown) {
+    console.error('[BugReportAction] creator update status error:', error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to update report status.',
     };
   }
 }
