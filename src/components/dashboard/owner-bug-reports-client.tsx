@@ -3,6 +3,7 @@
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import {
+  AlertCircle,
   Bug,
   Search,
   RotateCw,
@@ -16,6 +17,8 @@ import {
   Plus,
   Building2,
   EyeOff,
+  MessageSquare,
+  X,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -46,23 +49,53 @@ interface OwnerBugReportsClientProps {
   initialData: BugReportListResponse;
   isOwner?: boolean;
   rolePrefix?: string;
+  initialFilters?: {
+    status?: BugReportStatus | 'ALL';
+    category?: BugReportCategory | 'ALL';
+    search?: string;
+  };
+}
+
+function formatIstListTimestamp(isoDate: string): string {
+  return new Date(isoDate).toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 export function OwnerBugReportsClient({
   initialData,
   isOwner = true,
   rolePrefix,
+  initialFilters,
 }: OwnerBugReportsClientProps) {
   const resolvedRolePrefix = rolePrefix || (isOwner ? 'owner' : 'staff');
   const newReportHref = `/${resolvedRolePrefix}/bug-reports/new`;
+  const [prevInitialData, setPrevInitialData] = useState<BugReportListResponse>(initialData);
   const [data, setData] = useState<BugReportListResponse>(initialData);
   const [isPending, startTransition] = useTransition();
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<BugReportStatus | 'ALL'>('ALL');
-  const [categoryFilter, setCategoryFilter] = useState<BugReportCategory | 'ALL'>('ALL');
+  const [search, setSearch] = useState(initialFilters?.search ?? '');
+  const [appliedSearch, setAppliedSearch] = useState(initialFilters?.search ?? '');
+  const [statusFilter, setStatusFilter] = useState<BugReportStatus | 'ALL'>(
+    initialFilters?.status ?? 'ALL'
+  );
+  const [categoryFilter, setCategoryFilter] = useState<BugReportCategory | 'ALL'>(
+    initialFilters?.category ?? 'ALL'
+  );
   const [page, setPage] = useState(initialData.pagination.page);
   const [pageSize, setPageSize] = useState(initialData.pagination.limit || 15);
+
+  if (initialData !== prevInitialData) {
+    setPrevInitialData(initialData);
+    setData(initialData);
+    setPage(initialData.pagination.page);
+    setPageSize(initialData.pagination.limit || 15);
+  }
 
   const fetchReports = (overrides?: {
     status?: BugReportStatus | 'ALL';
@@ -73,21 +106,29 @@ export function OwnerBugReportsClient({
   }) => {
     const s = overrides?.status ?? statusFilter;
     const c = overrides?.category ?? categoryFilter;
-    const q = overrides?.search !== undefined ? overrides.search : search;
+    const q = overrides?.search !== undefined ? overrides.search : appliedSearch;
     const p = overrides?.page ?? page;
     const l = overrides?.limit ?? pageSize;
 
+    setFetchError(null);
     startTransition(async () => {
-      const res = await getOwnerBugReportsAction({
-        status: s,
-        category: c,
-        search: q,
-        page: p,
-        limit: l,
-      });
+      try {
+        const res = await getOwnerBugReportsAction({
+          status: s,
+          category: c,
+          search: q.trim() || undefined,
+          page: p,
+          limit: l,
+        });
 
-      if (res.success && res.data) {
-        setData(res.data);
+        if (res.success && res.data) {
+          setData(res.data);
+          setPage(res.data.pagination.page);
+        } else {
+          setFetchError(res.error || 'Could not load reports. Please try again.');
+        }
+      } catch {
+        setFetchError('Network error while loading reports. Please try again.');
       }
     });
   };
@@ -108,9 +149,37 @@ export function OwnerBugReportsClient({
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmed = search.trim();
+    setAppliedSearch(trimmed);
     setPage(1);
-    fetchReports({ page: 1, search });
+    fetchReports({ page: 1, search: trimmed });
   };
+
+  const handleClearSearch = () => {
+    setSearch('');
+    setAppliedSearch('');
+    setPage(1);
+    fetchReports({ page: 1, search: '' });
+  };
+
+  const handleResetAllFilters = () => {
+    setSearch('');
+    setAppliedSearch('');
+    setStatusFilter('ALL');
+    setCategoryFilter('ALL');
+    setPage(1);
+    fetchReports({
+      status: 'ALL',
+      category: 'ALL',
+      search: '',
+      page: 1,
+    });
+  };
+
+  const hasActiveFilters =
+    statusFilter !== 'ALL' ||
+    categoryFilter !== 'ALL' ||
+    appliedSearch.trim().length > 0;
 
   const getStatusBadge = (status: BugReportStatus) => {
     switch (status) {
@@ -159,11 +228,6 @@ export function OwnerBugReportsClient({
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
                 {isOwner ? 'Bugs Report' : 'My Issues'}
               </h1>
-              {/* <p className="text-xs sm:text-sm text-muted-foreground">
-                {isOwner
-                  ? 'Technical glitches and branch personal issue reports with full origin traceability.'
-                  : 'Track the status and resolution notes of issues you have submitted.'}
-              </p> */}
             </div>
           </div>
         </div>
@@ -197,6 +261,8 @@ export function OwnerBugReportsClient({
       {/* ─── Status Tabs ─────────────────────────────────────────────────── */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-border/60">
         <button
+          type="button"
+          aria-pressed={statusFilter === 'ALL'}
           onClick={() => handleTabChange('ALL')}
           className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors shrink-0 ${
             statusFilter === 'ALL'
@@ -207,6 +273,8 @@ export function OwnerBugReportsClient({
           All ({data.stats.total})
         </button>
         <button
+          type="button"
+          aria-pressed={statusFilter === 'OPEN'}
           onClick={() => handleTabChange('OPEN')}
           className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors shrink-0 flex items-center gap-1.5 ${
             statusFilter === 'OPEN'
@@ -215,13 +283,17 @@ export function OwnerBugReportsClient({
           }`}
         >
           Open
-          {data.stats.open > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500 text-white font-bold">
+          {data.stats.open > 0 ? (
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500 text-white font-bold leading-none">
               {data.stats.open}
             </span>
+          ) : (
+            <span>(0)</span>
           )}
         </button>
         <button
+          type="button"
+          aria-pressed={statusFilter === 'IN_PROGRESS'}
           onClick={() => handleTabChange('IN_PROGRESS')}
           className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors shrink-0 flex items-center gap-1.5 ${
             statusFilter === 'IN_PROGRESS'
@@ -232,6 +304,8 @@ export function OwnerBugReportsClient({
           In Progress ({data.stats.inProgress})
         </button>
         <button
+          type="button"
+          aria-pressed={statusFilter === 'RESOLVED'}
           onClick={() => handleTabChange('RESOLVED')}
           className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors shrink-0 flex items-center gap-1.5 ${
             statusFilter === 'RESOLVED'
@@ -242,6 +316,8 @@ export function OwnerBugReportsClient({
           Resolved ({data.stats.resolved})
         </button>
         <button
+          type="button"
+          aria-pressed={statusFilter === 'CLOSED'}
           onClick={() => handleTabChange('CLOSED')}
           className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors shrink-0 flex items-center gap-1.5 ${
             statusFilter === 'CLOSED'
@@ -255,25 +331,64 @@ export function OwnerBugReportsClient({
 
       {/* ─── Search & Filters Bar ────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row items-center gap-3">
-        <form onSubmit={handleSearchSubmit} className="flex-1 w-full relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="Search by reference ID, title, description, or reporter..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 h-10 rounded-xl text-xs sm:text-sm bg-card"
-          />
+        <form onSubmit={handleSearchSubmit} className="flex-1 w-full flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+            <Input
+              placeholder={
+                isOwner
+                  ? 'Search by reference ID, title, description, or reporter...'
+                  : 'Search by reference ID, title, or description...'
+              }
+              value={search}
+              onChange={(e) => {
+                const next = e.target.value;
+                setSearch(next);
+                if (next === '' && appliedSearch !== '') {
+                  setAppliedSearch('');
+                  setPage(1);
+                  fetchReports({ page: 1, search: '' });
+                }
+              }}
+              aria-label="Search reports"
+              className="pl-9 pr-9 h-10 rounded-xl text-xs sm:text-sm bg-card"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <Button
+            type="submit"
+            variant="secondary"
+            size="sm"
+            disabled={isPending}
+            className="h-10 px-3.5 rounded-xl text-xs font-semibold shrink-0"
+          >
+            Search
+          </Button>
         </form>
 
         <div className="w-full sm:w-auto flex items-center gap-2">
           <Select value={categoryFilter} onValueChange={handleCategoryChange}>
-            <SelectTrigger className="w-full sm:w-48 h-10 rounded-xl text-xs bg-card">
+            <SelectTrigger
+              aria-label="Filter by category"
+              className="w-full sm:w-48 h-10 rounded-xl text-xs bg-card"
+            >
               <SelectValue placeholder="All Categories" />
             </SelectTrigger>
             <SelectContent className="rounded-xl">
-              <SelectItem value="ALL">All Categories</SelectItem>
+              <SelectItem value="ALL" label="All Categories">
+                All Categories
+              </SelectItem>
               {BUG_CATEGORIES.map((cat) => (
-                <SelectItem key={cat.value} value={cat.value}>
+                <SelectItem key={cat.value} value={cat.value} label={cat.label}>
                   {cat.label}
                 </SelectItem>
               ))}
@@ -282,37 +397,73 @@ export function OwnerBugReportsClient({
         </div>
       </div>
 
+      {fetchError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs sm:text-sm text-destructive flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2 font-medium">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{fetchError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => fetchReports()}
+            disabled={isPending}
+            className="h-8 rounded-lg text-xs border-destructive/30 hover:bg-destructive/15"
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+
       {/* ─── Reports List ─────────────────────────────────────────────────── */}
       <Card className="rounded-2xl border border-border/80 shadow-xs overflow-hidden">
         <CardContent className="p-0">
           {data.reports.length === 0 ? (
-            <div className="py-16 text-center space-y-3">
+            <div className="py-16 px-4 text-center space-y-3">
               <div className="w-12 h-12 rounded-2xl bg-muted/60 text-muted-foreground mx-auto flex items-center justify-center">
                 <Bug className="w-6 h-6 opacity-40" />
               </div>
               <p className="text-sm font-semibold text-foreground">
-                {isOwner ? 'No bug reports found' : 'No reported bugs found'}
+                {isOwner ? 'No bug reports found' : 'No issues found'}
               </p>
               <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                {isOwner
-                  ? 'No technical issues match your selected filters.'
-                  : "You haven't submitted any bug reports matching your filters."}
+                {hasActiveFilters
+                  ? 'No reports match your selected filters.'
+                  : isOwner
+                    ? 'No issues or bug reports have been submitted yet.'
+                    : "You haven't submitted any issues or bug reports yet."}
               </p>
-              {!isOwner && (
-                <div className="pt-2">
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+                {hasActiveFilters && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleResetAllFilters}
+                    disabled={isPending}
+                    className="rounded-xl h-9 text-xs font-semibold"
+                  >
+                    Reset Filters
+                  </Button>
+                )}
+                {!isOwner && (
                   <Link
                     href={newReportHref}
                     className={buttonVariants({
-                      variant: 'outline',
+                      variant: hasActiveFilters ? 'default' : 'outline',
                       size: 'sm',
                       className: 'rounded-xl h-9 text-xs font-semibold gap-1.5',
                     })}
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Report a New Issue</span>
+                    <span>Report Issue</span>
                   </Link>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           ) : (
             <div className="divide-y divide-border/40">
@@ -323,6 +474,7 @@ export function OwnerBugReportsClient({
                   report.pageUrl
                 );
                 const originSummary = formatOriginSummary(origin);
+                const detailHref = `/${resolvedRolePrefix}/bug-reports/${report.id}`;
 
                 return (
                   <div
@@ -368,7 +520,12 @@ export function OwnerBugReportsClient({
                         </div>
 
                         <h3 className="text-sm font-bold text-foreground truncate">
-                          {report.title}
+                          <Link
+                            href={detailHref}
+                            className="hover:text-primary hover:underline transition-colors"
+                          >
+                            {report.title}
+                          </Link>
                         </h3>
 
                         <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
@@ -389,7 +546,7 @@ export function OwnerBugReportsClient({
                                 </span>
                               ) : (
                                 <span className="font-medium text-foreground">
-                                  Sent as Anonymous
+                                  You (Sent as Anonymous)
                                 </span>
                               )
                             ) : report.user ? (
@@ -416,14 +573,20 @@ export function OwnerBugReportsClient({
 
                           <span>•</span>
 
-                          <span>
-                            {new Date(report.createdAt).toLocaleDateString('en-IN', {
-                              day: 'numeric',
-                              month: 'short',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </span>
+                          <span>{formatIstListTimestamp(report.createdAt)} IST</span>
+
+                          {report.replies.length > 0 && (
+                            <>
+                              <span>•</span>
+                              <span className="inline-flex items-center gap-1 font-medium text-primary">
+                                <MessageSquare className="w-3 h-3" />
+                                <span>
+                                  {report.replies.length}{' '}
+                                  {report.replies.length === 1 ? 'update' : 'updates'}
+                                </span>
+                              </span>
+                            </>
+                          )}
 
                           {report.pageUrl && !originSummary && (
                             <>
@@ -440,14 +603,14 @@ export function OwnerBugReportsClient({
 
                     <div className="shrink-0 self-end sm:self-center">
                       <Link
-                        href={`/${resolvedRolePrefix}/bug-reports/${report.id}`}
+                        href={detailHref}
                         className={buttonVariants({
                           variant: 'outline',
                           size: 'sm',
                           className: 'rounded-xl h-9 text-xs font-semibold gap-1.5',
                         })}
                       >
-                        <span>View Details</span>
+                        <span>View Report</span>
                         <ExternalLink className="w-3 h-3" />
                       </Link>
                     </div>

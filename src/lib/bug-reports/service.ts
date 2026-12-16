@@ -433,13 +433,20 @@ export async function getBugReports(
 
   if (filter.search && filter.search.trim()) {
     const s = filter.search.trim();
-    whereClause.OR = [
+    const searchClauses: Record<string, unknown>[] = [
       { reportNumber: { contains: s, mode: 'insensitive' } },
       { title: { contains: s, mode: 'insensitive' } },
       { description: { contains: s, mode: 'insensitive' } },
       { reporterName: { contains: s, mode: 'insensitive' } },
       { reporterEmail: { contains: s, mode: 'insensitive' } },
     ];
+    if (!filter.userId) {
+      searchClauses.push(
+        { user: { is: { name: { contains: s, mode: 'insensitive' } } } },
+        { user: { is: { email: { contains: s, mode: 'insensitive' } } } }
+      );
+    }
+    whereClause.OR = searchClauses;
   }
 
   const baseStatsWhere = filter.userId ? { userId: filter.userId } : {};

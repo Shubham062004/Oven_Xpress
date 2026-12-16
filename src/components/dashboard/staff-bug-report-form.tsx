@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Bug,
@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils';
 
 interface StaffBugReportFormProps {
   rolePrefix: string;
-  reporterContext: {
+  reporterContext?: {
     name: string;
     role: string;
     branchName: string | null;
@@ -51,6 +51,8 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const activeReaderRef = useRef<FileReader | null>(null);
+  const submitLockRef = useRef(false);
 
   const [honeypot, setHoneypot] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -64,6 +66,28 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
 
   const isPersonalIssue = category === 'PERSONAL_ISSUE';
 
+  useEffect(() => {
+    return () => {
+      if (activeReaderRef.current && activeReaderRef.current.readyState === FileReader.LOADING) {
+        activeReaderRef.current.abort();
+      }
+      activeReaderRef.current = null;
+    };
+  }, []);
+
+  const clearFile = () => {
+    if (activeReaderRef.current && activeReaderRef.current.readyState === FileReader.LOADING) {
+      activeReaderRef.current.abort();
+    }
+    activeReaderRef.current = null;
+    setFile(null);
+    setPreviewUrl(null);
+    setFileError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
   const handleCategoryChange = (value: string | null) => {
     if (!value) return;
     const nextCategory = value as BugReportCategory;
@@ -72,9 +96,7 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
 
     if (nextCategory === 'PERSONAL_ISSUE') {
       setTitle('');
-      setFile(null);
-      setPreviewUrl(null);
-      setFileError(null);
+      clearFile();
     } else {
       setIsAnonymous(false);
     }
@@ -85,36 +107,49 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
     const selected = e.target.files?.[0];
     if (!selected) return;
 
-    const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-    if (!allowedTypes.includes(selected.type)) {
+    const allowedTypes = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
+    const hasAllowedExt = /\.(png|jpe?g|webp)$/i.test(selected.name);
+    if (!allowedTypes.has(selected.type) && !(selected.type === '' && hasAllowedExt)) {
+      clearFile();
       setFileError('Please select a PNG, JPG, or WEBP image.');
       return;
     }
 
     if (selected.size > 5 * 1024 * 1024) {
+      clearFile();
       setFileError('Screenshot size must be under 5MB.');
       return;
     }
 
+    if (activeReaderRef.current && activeReaderRef.current.readyState === FileReader.LOADING) {
+      activeReaderRef.current.abort();
+    }
+
     setFile(selected);
     const reader = new FileReader();
-    reader.onloadend = () => {
-      setPreviewUrl(reader.result as string);
-    };
-    reader.readAsDataURL(selected);
-  };
+    activeReaderRef.current = reader;
 
-  const clearFile = () => {
-    setFile(null);
-    setPreviewUrl(null);
-    setFileError(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
+    reader.onloadend = () => {
+      if (activeReaderRef.current !== reader) return;
+      activeReaderRef.current = null;
+      if (typeof reader.result === 'string') {
+        setPreviewUrl(reader.result);
+      }
+    };
+
+    reader.onerror = () => {
+      if (activeReaderRef.current !== reader) return;
+      activeReaderRef.current = null;
+      clearFile();
+      setFileError('Could not read the selected image file.');
+    };
+
+    reader.readAsDataURL(selected);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current || isSubmitting) return;
     setError(null);
 
     if (!category) {
@@ -128,32 +163,42 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
       return;
     }
 
+    const trimmedTitle = title.trim();
+    if (!isPersonalIssue && trimmedTitle.length > 0 && trimmedTitle.length < 3) {
+      setError('Short title must be at least 3 characters, or leave it blank to auto-generate.');
+      return;
+    }
+
+    submitLockRef.current = true;
     setIsSubmitting(true);
     try {
       const formData = new FormData();
       formData.append('category', category);
       formData.append('description', trimmedDesc);
-      formData.append('originPath', window.location.pathname);
-      formData.append('pageUrl', window.location.href);
+      if (typeof window !== 'undefined') {
+        formData.append('originPath', window.location.pathname);
+        formData.append('pageUrl', window.location.href);
+      }
       formData.append(HONEYPOT_FIELD_NAME, honeypot);
 
       if (isPersonalIssue) {
         formData.append('isAnonymous', isAnonymous ? 'true' : 'false');
       } else {
-        if (title.trim()) {
-          formData.append('title', title.trim());
+        if (trimmedTitle) {
+          formData.append('title', trimmedTitle);
         }
         if (file) {
           formData.append('screenshot', file);
         }
+        if (typeof window !== 'undefined') {
+          const clientDiag = {
+            viewport: `${window.innerWidth}x${window.innerHeight}`,
+            screen: `${window.screen.width}x${window.screen.height}`,
+            platform: navigator.platform || 'unknown',
+          };
+          formData.append('deviceInfo', JSON.stringify(clientDiag));
+        }
       }
-
-      const clientDiag = {
-        viewport: `${window.innerWidth}x${window.innerHeight}`,
-        screen: `${window.screen.width}x${window.screen.height}`,
-        platform: navigator.platform || 'unknown',
-      };
-      formData.append('deviceInfo', JSON.stringify(clientDiag));
 
       const res = await submitBugReportAction(formData);
       if (res.success && res.data) {
@@ -169,6 +214,7 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
     } catch {
       setError('Something went wrong while submitting. Please try again.');
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -235,7 +281,10 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
         <CardContent className="pt-5">
           <form onSubmit={handleSubmit} className="space-y-5">
             {error && (
-              <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive font-medium flex items-center gap-2">
+              <div
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive font-medium flex items-center gap-2"
+              >
                 <ShieldAlert className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -246,8 +295,12 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
               <Label htmlFor="staff-bug-category" className="text-xs sm:text-sm font-semibold">
                 Select Category <span className="text-destructive">*</span>
               </Label>
-              <Select value={category} onValueChange={handleCategoryChange}>
-                <SelectTrigger id="staff-bug-category" className="h-11 rounded-xl w-full">
+              <Select value={category || null} onValueChange={handleCategoryChange}>
+                <SelectTrigger
+                  id="staff-bug-category"
+                  aria-label="Issue Category"
+                  className="h-11 rounded-xl w-full"
+                >
                   <SelectValue placeholder="Choose a category..." />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
@@ -291,7 +344,10 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
                   <Textarea
                     id="personal-issue-paragraph"
                     value={description}
-                    onChange={(e) => setDescription(e.target.value)}
+                    onChange={(e) => {
+                      setDescription(e.target.value);
+                      if (error) setError(null);
+                    }}
                     placeholder="Write clearly about your personal, shift, workplace, or team concern..."
                     rows={7}
                     maxLength={5000}
@@ -301,10 +357,10 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
                 </div>
 
                 {/* Anonymous toggle row directly below the paragraph */}
-                <div className="flex items-center justify-between rounded-xl border border-border/80 bg-muted/20 px-4 py-3">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/20 px-4 py-3">
                   <Label
                     htmlFor="personal-issue-anonymous"
-                    className="text-xs sm:text-sm font-medium text-foreground cursor-pointer select-none"
+                    className="flex-1 text-xs sm:text-sm font-medium text-foreground cursor-pointer select-none py-0.5"
                   >
                     Send as Anonymous
                   </Label>
@@ -316,7 +372,7 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
                     aria-label="Send as Anonymous"
                     onClick={() => setIsAnonymous((prev) => !prev)}
                     className={cn(
-                      'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+                      'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
                       isAnonymous ? 'bg-primary' : 'bg-muted-foreground/30'
                     )}
                   >
@@ -348,8 +404,11 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
                   <Input
                     id="staff-bug-title"
                     value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Optional short headline (auto-generated if empty)"
+                    onChange={(e) => {
+                      setTitle(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="Optional short headline (min 3 chars, auto-generated if empty)"
                     maxLength={120}
                     className="h-10 rounded-xl text-xs sm:text-sm"
                   />
@@ -370,7 +429,10 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
                   <Textarea
                     id="staff-bug-description"
                     value={description}
-                    onChange={(e) => setDescription(e.target.value)}
+                    onChange={(e) => {
+                      setDescription(e.target.value);
+                      if (error) setError(null);
+                    }}
                     placeholder="Briefly describe what happened and how we can reproduce it..."
                     rows={5}
                     maxLength={5000}
