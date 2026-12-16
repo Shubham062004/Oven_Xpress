@@ -12,6 +12,7 @@ import {
   Star,
   MessageSquare,
   ShoppingBag,
+  MapPin,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -25,24 +26,24 @@ interface RecentActivityFeedProps {
 function getActivityIcon(type: RecentActivityType) {
   switch (type) {
     case 'ORDER_PLACED':
-      return { icon: ShoppingBag, color: 'text-orange-500 bg-orange-500/10' };
+      return { icon: ShoppingBag, color: 'text-primary bg-primary/12' };
     case 'ORDER_COMPLETED':
-      return { icon: CheckCircle2, color: 'text-emerald-500 bg-emerald-500/10' };
+      return { icon: CheckCircle2, color: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/12' };
     case 'PAYMENT_RECEIVED':
-      return { icon: CreditCard, color: 'text-blue-500 bg-blue-500/10' };
+      return { icon: CreditCard, color: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/12' };
     case 'PURCHASE_RECEIVED':
-      return { icon: Package, color: 'text-indigo-500 bg-indigo-500/10' };
+      return { icon: Package, color: 'text-primary bg-primary/12' };
     case 'WASTAGE_RECORDED':
     case 'STOCK_ADJUSTED':
-      return { icon: AlertTriangle, color: 'text-amber-500 bg-amber-500/10' };
+      return { icon: AlertTriangle, color: 'text-amber-600 dark:text-amber-400 bg-amber-500/12' };
     case 'EXPENSE_APPROVED':
-      return { icon: FileCheck, color: 'text-violet-500 bg-violet-500/10' };
+      return { icon: FileCheck, color: 'text-muted-foreground bg-secondary' };
     case 'REVIEW_SUBMITTED':
-      return { icon: Star, color: 'text-yellow-500 bg-yellow-500/10' };
+      return { icon: Star, color: 'text-amber-600 dark:text-amber-400 bg-amber-500/12' };
     case 'CUSTOMER_ISSUE':
-      return { icon: MessageSquare, color: 'text-rose-500 bg-rose-500/10' };
+      return { icon: MessageSquare, color: 'text-red-600 dark:text-red-400 bg-red-500/12' };
     default:
-      return { icon: Clock, color: 'text-muted-foreground bg-muted/40' };
+      return { icon: Clock, color: 'text-muted-foreground bg-secondary' };
   }
 }
 
@@ -61,16 +62,16 @@ export function RecentActivityFeed({ activities, isPending }: RecentActivityFeed
   };
 
   return (
-    <Card className="border border-border/60 shadow-sm min-w-0 w-full">
+    <Card className="border-border bg-card min-w-0 w-full">
       <CardHeader className="pb-3 flex flex-row items-center justify-between">
         <div className="flex items-center gap-2 min-w-0">
           <Clock className="w-4 h-4 text-primary shrink-0" />
           <CardTitle className="text-base font-semibold text-foreground truncate">
-            Live Activity Stream
+            Recent Activity
           </CardTitle>
         </div>
         <Badge variant="outline" className="text-xs shrink-0">
-          Recent Events
+          Latest
         </Badge>
       </CardHeader>
 
@@ -103,8 +104,9 @@ export function RecentActivityFeed({ activities, isPending }: RecentActivityFeed
                         {act.description}
                       </div>
                       {act.branchName && (
-                        <div className="text-[10px] text-primary/80 font-medium mt-1 truncate">
-                          📍 {act.branchName}
+                        <div className="flex items-center gap-1 text-[10px] text-primary font-medium mt-1 truncate">
+                          <MapPin className="size-3 shrink-0" />
+                          <span className="truncate">{act.branchName}</span>
                         </div>
                       )}
                     </div>

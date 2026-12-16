@@ -45,6 +45,7 @@ import { PERMISSIONS } from '@/lib/permissions/definitions';
 
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { SEMANTIC_BADGE_STYLES } from '@/components/ui/status-badge';
 import {
   Card,
   CardContent,
@@ -171,21 +172,23 @@ export function OrderDetailClient({ initialOrder }: OrderDetailClientProps) {
   const getStatusBadge = (status: OrderStatus) => {
     switch (status) {
       case OrderStatus.PENDING:
-        return <Badge variant="secondary" className="bg-yellow-500/15 text-yellow-700 dark:text-yellow-400">PENDING</Badge>;
+        return <Badge variant="outline" className={SEMANTIC_BADGE_STYLES.warning}>PENDING</Badge>;
       case OrderStatus.CONFIRMED:
-        return <Badge variant="secondary" className="bg-blue-500/15 text-blue-700 dark:text-blue-400">CONFIRMED</Badge>;
+        return <Badge variant="outline" className={SEMANTIC_BADGE_STYLES.neutral}>CONFIRMED</Badge>;
       case OrderStatus.PREPARING:
-        return <Badge variant="secondary" className="bg-purple-500/15 text-purple-700 dark:text-purple-400">PREPARING</Badge>;
+        return <Badge variant="outline" className={SEMANTIC_BADGE_STYLES.primary}>PREPARING</Badge>;
       case OrderStatus.READY:
-        return <Badge variant="secondary" className="bg-amber-500/15 text-amber-700 dark:text-amber-400">READY</Badge>;
+        return <Badge variant="outline" className={SEMANTIC_BADGE_STYLES.success}>READY</Badge>;
       case OrderStatus.COMPLETED:
-        return <Badge variant="secondary" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">COMPLETED</Badge>;
+        return <Badge variant="outline" className="bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35">COMPLETED</Badge>;
       case OrderStatus.CANCELLED:
-        return <Badge variant="destructive">CANCELLED</Badge>;
+        return <Badge variant="outline" className={SEMANTIC_BADGE_STYLES.destructive}>CANCELLED</Badge>;
       case OrderStatus.REFUNDED:
-        return <Badge variant="outline" className="text-muted-foreground">REFUNDED</Badge>;
+        return <Badge variant="outline" className={SEMANTIC_BADGE_STYLES.neutral}>REFUNDED</Badge>;
     }
   };
+
+  const rolePrefix = user?.role ? `/${user.role.toLowerCase()}` : '';
 
   // Timeline step calculation
   const currentStepIndex = LIFECYCLE_STEPS.findIndex((s) => s.status === order.status);
@@ -196,7 +199,7 @@ export function OrderDetailClient({ initialOrder }: OrderDetailClientProps) {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <Link
-            href="/orders"
+            href={`${rolePrefix}/orders`}
             className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground mb-2"
           >
             <ArrowLeft className="h-4 w-4" />

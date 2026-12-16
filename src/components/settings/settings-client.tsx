@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useState, useTransition, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
   Building2,
+  Globe,
   Store,
   ShoppingBag,
   Boxes,
@@ -48,6 +50,13 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 interface SettingsClientProps {
   initialSettings: ResolvedSettingItem[];
@@ -90,7 +99,9 @@ export function SettingsClient({
   initialBranchId,
   userPreferences: initialPrefs,
 }: SettingsClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
+  const rolePrefix = getRolePrefix(pathname, userRole);
   const [isPending, startTransition] = useTransition();
 
   const [activeCategory, setActiveCategory] = useState<SettingCategory | 'PREFERENCES'>('BUSINESS');
@@ -143,7 +154,7 @@ export function SettingsClient({
     setSelectedBranchId(newBranchId);
     startTransition(() => {
       const query = newBranchId ? `?branchId=${newBranchId}` : '';
-      router.push(`/settings${query}`);
+      router.push(`${rolePrefix}/settings${query}`);
     });
   };
 
@@ -286,25 +297,38 @@ export function SettingsClient({
           {/* Branch Scope Selector */}
           <div className="flex items-center gap-2">
             <span className="text-xs font-medium text-muted-foreground">Scope:</span>
-            <select
-              aria-label="Configuration Scope"
+            <Select
               value={selectedBranchId || 'GLOBAL'}
-              onChange={(e) => handleBranchChange(e.target.value)}
-              className="h-9 rounded-md border border-border bg-background px-3 py-1 text-sm font-medium shadow-xs focus:border-ring focus:outline-hidden"
+              onValueChange={(v) => v && handleBranchChange(v)}
               disabled={isPending}
             >
-              {isAllBranches && <option value="GLOBAL">🌐 Global System Settings</option>}
-              {authorizedBranches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  🏢 Branch: {b.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger aria-label="Configuration Scope" className="w-56 h-9 text-sm font-medium">
+                <SelectValue>
+                  {selectedBranchId
+                    ? `Branch: ${authorizedBranches.find((b) => b.id === selectedBranchId)?.name || 'Branch'}`
+                    : 'Global System Settings'}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {isAllBranches && (
+                  <SelectItem value="GLOBAL">
+                    <Globe className="size-3.5 text-primary" />
+                    <span>Global System Settings</span>
+                  </SelectItem>
+                )}
+                {authorizedBranches.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>
+                    <Building2 className="size-3.5 text-muted-foreground" />
+                    <span>Branch: {b.name}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           {/* Audit Trail Shortcut */}
           <Link
-            href="/audit-logs?entityType=SYSTEM_SETTING"
+            href={`${rolePrefix}/audit-logs?entityType=SYSTEM_SETTING`}
             className={buttonVariants({ variant: 'outline', size: 'sm', className: 'gap-1.5 h-9' })}
           >
             <History className="size-3.5" />
@@ -362,7 +386,7 @@ export function SettingsClient({
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   {overrideCount > 0 && selectedBranchId && (
-                    <span className={`text-xs px-1.5 py-0.2 rounded-full font-bold ${isActive ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'}`}>
+                    <span className={`text-xs px-1.5 py-0.5 rounded-full font-bold ${isActive ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-primary/15 text-primary'}`}>
                       {overrideCount}
                     </span>
                   )}
@@ -399,7 +423,7 @@ export function SettingsClient({
               User Account
             </div>
             <Link
-              href="/profile"
+              href={`${rolePrefix}/profile`}
               className="w-full flex items-center justify-between px-3 py-2.5 rounded-md text-sm font-medium transition-colors text-left text-foreground hover:bg-accent hover:text-accent-foreground"
             >
               <div className="flex items-center gap-2.5">
@@ -408,7 +432,7 @@ export function SettingsClient({
               </div>
             </Link>
             <Link
-              href="/profile/password"
+              href={`${rolePrefix}/profile/password`}
               className="w-full flex items-center justify-between px-3 py-2.5 rounded-md text-sm font-medium transition-colors text-left text-foreground hover:bg-accent hover:text-accent-foreground"
             >
               <div className="flex items-center gap-2.5">
@@ -482,18 +506,33 @@ export function SettingsClient({
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-foreground">Default Dashboard Date Range</label>
                   <p className="text-xs text-muted-foreground">Pre-selected timeframe for analytical metrics and reports.</p>
-                  <select
-                    aria-label="Default Date Range"
+                  <Select
                     value={userPrefs.defaultDateRange}
-                    onChange={(e) => setUserPrefs((prev) => ({ ...prev, defaultDateRange: e.target.value }))}
-                    className="h-9 max-w-xs rounded-md border border-border bg-background px-3 py-1 text-sm font-medium shadow-xs"
+                    onValueChange={(v) =>
+                      v && setUserPrefs((prev) => ({ ...prev, defaultDateRange: v }))
+                    }
                   >
-                    <option value="today">Today</option>
-                    <option value="yesterday">Yesterday</option>
-                    <option value="7d">Last 7 Days</option>
-                    <option value="30d">Last 30 Days</option>
-                    <option value="90d">Last 90 Days</option>
-                  </select>
+                    <SelectTrigger aria-label="Default Date Range" className="w-full max-w-xs h-9 text-sm font-medium">
+                      <SelectValue>
+                        {
+                          {
+                            today: 'Today',
+                            yesterday: 'Yesterday',
+                            '7d': 'Last 7 Days',
+                            '30d': 'Last 30 Days',
+                            '90d': 'Last 90 Days',
+                          }[userPrefs.defaultDateRange] || userPrefs.defaultDateRange
+                        }
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="today">Today</SelectItem>
+                      <SelectItem value="yesterday">Yesterday</SelectItem>
+                      <SelectItem value="7d">Last 7 Days</SelectItem>
+                      <SelectItem value="30d">Last 30 Days</SelectItem>
+                      <SelectItem value="90d">Last 90 Days</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 {/* Preferred Branch */}
@@ -501,19 +540,32 @@ export function SettingsClient({
                   <div className="space-y-1.5">
                     <label className="text-sm font-medium text-foreground">Preferred Default Branch</label>
                     <p className="text-xs text-muted-foreground">Pre-selects this branch when visiting branch-aware screens.</p>
-                    <select
-                      aria-label="Preferred Default Branch"
-                      value={userPrefs.preferredBranchId || ''}
-                      onChange={(e) => setUserPrefs((prev) => ({ ...prev, preferredBranchId: e.target.value || null }))}
-                      className="h-9 max-w-sm rounded-md border border-border bg-background px-3 py-1 text-sm font-medium shadow-xs"
+                    <Select
+                      value={userPrefs.preferredBranchId || '__none__'}
+                      onValueChange={(v) =>
+                        setUserPrefs((prev) => ({
+                          ...prev,
+                          preferredBranchId: !v || v === '__none__' ? null : v,
+                        }))
+                      }
                     >
-                      <option value="">No preference (All branches)</option>
-                      {authorizedBranches.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger aria-label="Preferred Default Branch" className="w-full max-w-sm h-9 text-sm font-medium">
+                        <SelectValue>
+                          {userPrefs.preferredBranchId
+                            ? authorizedBranches.find((b) => b.id === userPrefs.preferredBranchId)?.name ||
+                              'No preference (All branches)'
+                            : 'No preference (All branches)'}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">No preference (All branches)</SelectItem>
+                        {authorizedBranches.map((b) => (
+                          <SelectItem key={b.id} value={b.id}>
+                            {b.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 )}
 
@@ -588,17 +640,22 @@ export function SettingsClient({
                         <label htmlFor="cap-slot-len" className="text-xs font-medium text-foreground">
                           Slot Length (minutes)
                         </label>
-                        <select
-                          id="cap-slot-len"
+                        <Select
                           disabled={!canUpdate || isSavingCapacity}
-                          value={slotLengthMinutes}
-                          onChange={(e) => setSlotLengthMinutes(parseInt(e.target.value, 10) || 15)}
-                          className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm font-medium"
+                          value={String(slotLengthMinutes)}
+                          onValueChange={(v) => v && setSlotLengthMinutes(parseInt(v, 10) || 15)}
                         >
-                          {[10, 15, 20, 30, 60].map((m) => (
-                            <option key={m} value={m}>{m} minutes</option>
-                          ))}
-                        </select>
+                          <SelectTrigger id="cap-slot-len" className="h-9 w-full text-sm font-medium">
+                            <SelectValue>{slotLengthMinutes} minutes</SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {[10, 15, 20, 30, 60].map((m) => (
+                              <SelectItem key={m} value={String(m)}>
+                                {m} minutes
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                         <p className="text-[11px] text-muted-foreground">Pre-order slot window</p>
                       </div>
                     </div>
@@ -721,24 +778,32 @@ export function SettingsClient({
                                   </span>
                                 </div>
                               ) : setting.options ? (
-                                <select
-                                  aria-label={setting.name}
+                                <Select
                                   value={String(formValues[setting.key] ?? '')}
                                   disabled={!canEditThisSetting || isPending}
-                                  onChange={(e) =>
+                                  onValueChange={(val) =>
+                                    val !== null &&
                                     setFormValues((prev) => ({
                                       ...prev,
-                                      [setting.key]: e.target.value,
+                                      [setting.key]: val,
                                     }))
                                   }
-                                  className="h-9 w-full rounded-md border border-border bg-background px-3 py-1 text-sm shadow-xs focus:border-ring focus:outline-hidden disabled:opacity-50"
                                 >
-                                  {setting.options.map((opt) => (
-                                    <option key={opt.value} value={opt.value}>
-                                      {opt.label}
-                                    </option>
-                                  ))}
-                                </select>
+                                  <SelectTrigger aria-label={setting.name} className="h-9 w-full text-sm">
+                                    <SelectValue>
+                                      {setting.options.find(
+                                        (opt) => opt.value === String(formValues[setting.key] ?? '')
+                                      )?.label || String(formValues[setting.key] ?? '')}
+                                    </SelectValue>
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {setting.options.map((opt) => (
+                                      <SelectItem key={opt.value} value={opt.value}>
+                                        {opt.label}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
                               ) : setting.dataType === 'NUMBER' ? (
                                 <div className="flex items-center gap-2">
                                   <Input
@@ -854,7 +919,7 @@ export function SettingsClient({
             )}
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter>
             <Button
               variant="outline"
               size="sm"

@@ -77,7 +77,7 @@ export function CompensationReportClient({
       params.set(key, value);
     }
     params.set('page', '1');
-    router.push(`/reports/compensation?${params.toString()}`);
+    router.push(`?${params.toString()}`);
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -102,7 +102,7 @@ export function CompensationReportClient({
       title: 'Performance & Bonuses',
       value: formatCurrency(summary.totalBonus + summary.totalIncentive),
       subtitle: `Bonus: ${formatCurrency(summary.totalBonus)} • Incentives: ${formatCurrency(summary.totalIncentive)}`,
-      icon: <Gift className="w-4 h-4 text-purple-500" />,
+      icon: <Gift className="w-4 h-4 text-primary" />,
     },
     {
       title: 'Total Net Payout',
@@ -247,10 +247,10 @@ export function CompensationReportClient({
                       <TableCell className="text-xs text-right font-medium">
                         {formatCurrency(row.baseSalary)}
                       </TableCell>
-                      <TableCell className="text-xs text-right font-medium text-purple-600 dark:text-purple-400">
+                      <TableCell className="text-xs text-right font-medium text-primary">
                         {row.bonus > 0 ? formatCurrency(row.bonus) : '—'}
                       </TableCell>
-                      <TableCell className="text-xs text-right font-medium text-blue-600 dark:text-blue-400">
+                      <TableCell className="text-xs text-right font-medium text-emerald-600 dark:text-emerald-400">
                         {row.incentive > 0 ? formatCurrency(row.incentive) : '—'}
                       </TableCell>
                       <TableCell className="text-xs text-right font-medium">

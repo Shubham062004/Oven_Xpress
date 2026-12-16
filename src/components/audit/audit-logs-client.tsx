@@ -2,7 +2,8 @@
 
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   ShieldAlert,
   Search,
@@ -80,7 +81,9 @@ export function AuditLogsClient({
   currentSearch = '',
   canExport = true,
 }: AuditLogsClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
+  const rolePrefix = getRolePrefix(pathname);
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
 
@@ -101,7 +104,7 @@ export function AuditLogsClient({
     });
     params.set('page', '1');
     startTransition(() => {
-      router.push(`/audit-logs?${params.toString()}`);
+      router.push(`${rolePrefix}/audit-logs?${params.toString()}`);
     });
   };
 
@@ -115,7 +118,7 @@ export function AuditLogsClient({
     setCustomStart('');
     setCustomEnd('');
     startTransition(() => {
-      router.push('/audit-logs');
+      router.push(`${rolePrefix}/audit-logs`);
     });
   };
 
@@ -123,7 +126,7 @@ export function AuditLogsClient({
     const params = new URLSearchParams(searchParams?.toString() || '');
     params.set('page', String(newPage));
     startTransition(() => {
-      router.push(`/audit-logs?${params.toString()}`);
+      router.push(`${rolePrefix}/audit-logs?${params.toString()}`);
     });
   };
 
@@ -132,7 +135,7 @@ export function AuditLogsClient({
     params.set('page', '1');
     params.set('limit', String(newPageSize));
     startTransition(() => {
-      router.push(`/audit-logs?${params.toString()}`);
+      router.push(`${rolePrefix}/audit-logs?${params.toString()}`);
     });
   };
 
@@ -174,7 +177,7 @@ export function AuditLogsClient({
 
   const getActionBadgeColor = (action: string) => {
     if (action.startsWith('AUTH_')) {
-      return 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 border-purple-200 dark:border-purple-800';
+      return 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30';
     }
     if (action.includes('CREATE') || action.includes('APPROVE') || action.includes('RECEIVE')) {
       return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
@@ -497,7 +500,7 @@ export function AuditLogsClient({
       </Card>
 
       {/* Audit Log Table */}
-      <div className="rounded-lg border border-border/60 bg-card overflow-hidden shadow-xs">
+      <Card flush>
         <Table>
           <TableHeader className="bg-muted/40">
             <TableRow>
@@ -591,7 +594,7 @@ export function AuditLogsClient({
 
                     <TableCell className="text-right text-xs py-3 print:hidden">
                       <Link
-                        href={`/audit-logs/${row.id}`}
+                        href={`${rolePrefix}/audit-logs/${row.id}`}
                         className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary/80 transition-colors p-1"
                         title="Inspect full audit record"
                       >
@@ -619,7 +622,7 @@ export function AuditLogsClient({
           itemLabel="log records"
           className="print:hidden"
         />
-      </div>
+      </Card>
     </div>
   );
 }

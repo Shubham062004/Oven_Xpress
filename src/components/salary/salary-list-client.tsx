@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   Banknote,
   Plus,
@@ -40,6 +41,13 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { SalaryPeriodDialog } from '@/components/salary/salary-period-dialog';
 import { SalaryRevisionDialog } from '@/components/salary/salary-revision-dialog';
 import { BonusCreateDialog } from '@/components/salary/bonus-create-dialog';
@@ -64,8 +72,10 @@ export function SalaryListClient({
   currentStatus,
   currentSearch = '',
 }: SalaryListClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const authUser = useAuth();
+  const rolePrefix = getRolePrefix(pathname, authUser?.role);
   const [isPending, startTransition] = useTransition();
 
   const [search, setSearch] = useState(currentSearch);
@@ -95,7 +105,7 @@ export function SalaryListClient({
     }
 
     startTransition(() => {
-      router.push(`/salary?${params.toString()}`);
+      router.push(`${rolePrefix}/salary?${params.toString()}`);
     });
   };
 
@@ -104,7 +114,7 @@ export function SalaryListClient({
     setBranchFilter('');
     setStatusFilter('');
     startTransition(() => {
-      router.push('/salary');
+      router.push(`${rolePrefix}/salary`);
     });
   };
 
@@ -119,7 +129,7 @@ export function SalaryListClient({
     }
 
     startTransition(() => {
-      router.push(`/salary?${params.toString()}`);
+      router.push(`${rolePrefix}/salary?${params.toString()}`);
     });
   };
 
@@ -132,17 +142,14 @@ export function SalaryListClient({
     params.set('pageSize', newPageSize.toString());
 
     startTransition(() => {
-      router.push(`/salary?${params.toString()}`);
+      router.push(`${rolePrefix}/salary?${params.toString()}`);
     });
   };
 
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <PageHeader
-        title="Compensation & Salary Management"
-        description="Employee salary ledger, period compensation review, bonuses, and increment revisions."
-      >
+      <PageHeader title="Salary & Compensation">
         <div className="flex flex-wrap items-center gap-2">
           {canCreateIncrement && (
             <Button
@@ -184,21 +191,21 @@ export function SalaryListClient({
       {/* Navigation Sub-Links */}
       <div className="flex flex-wrap items-center gap-2 border-b pb-3">
         <Link
-          href="/salary"
+          href={`${rolePrefix}/salary`}
           className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm"
         >
           <Banknote className="size-3.5" />
           Salary Records
         </Link>
         <Link
-          href="/salary/increments"
+          href={`${rolePrefix}/salary/increments`}
           className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <TrendingUp className="size-3.5" />
           Increments & Revisions
         </Link>
         <Link
-          href="/salary/bonuses"
+          href={`${rolePrefix}/salary/bonuses`}
           className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <Gift className="size-3.5" />
@@ -314,39 +321,61 @@ export function SalaryListClient({
 
             {/* Branch Filter */}
             {branches.length > 1 && (
-              <select
-                value={branchFilter}
-                onChange={(e) => {
-                  setBranchFilter(e.target.value);
-                  applyFilters(e.target.value, statusFilter, search);
+              <Select
+                value={branchFilter || '__all__'}
+                onValueChange={(v) => {
+                  const next = !v || v === '__all__' ? '' : v;
+                  setBranchFilter(next);
+                  applyFilters(next, statusFilter, search);
                 }}
-                className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
               >
-                <option value="">All Branches</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} ({b.city})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full sm:w-48 h-9 text-xs">
+                  <SelectValue placeholder="All Branches">
+                    {branchFilter
+                      ? (() => {
+                          const b = branches.find((br) => br.id === branchFilter);
+                          return b ? `${b.name} (${b.city})` : 'All Branches';
+                        })()
+                      : 'All Branches'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All Branches</SelectItem>
+                  {branches.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.name} ({b.city})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
 
             {/* Status Filter */}
-            <select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                applyFilters(branchFilter, e.target.value, search);
+            <Select
+              value={statusFilter || '__all__'}
+              onValueChange={(v) => {
+                const next = !v || v === '__all__' ? '' : v;
+                setStatusFilter(next);
+                applyFilters(branchFilter, next, search);
               }}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
-              <option value="">All Statuses</option>
-              {Object.entries(SALARY_RECORD_STATUS_META).map(([val, meta]) => (
-                <option key={val} value={val}>
-                  {meta.label}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="w-full sm:w-44 h-9 text-xs">
+                <SelectValue placeholder="All Statuses">
+                  {statusFilter
+                    ? SALARY_RECORD_STATUS_META[statusFilter as SalaryRecordStatus]?.label ||
+                      statusFilter
+                    : 'All Statuses'}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Statuses</SelectItem>
+                {Object.entries(SALARY_RECORD_STATUS_META).map(([val, meta]) => (
+                  <SelectItem key={val} value={val}>
+                    {meta.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="flex items-center gap-2">
@@ -374,7 +403,7 @@ export function SalaryListClient({
       </Card>
 
       {/* Records Table / Mobile Cards */}
-      <Card className="overflow-hidden">
+      <Card flush className="overflow-hidden">
         {/* Desktop Table View */}
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -406,7 +435,7 @@ export function SalaryListClient({
                     >
                       <td className="px-4 py-3 font-mono text-xs font-semibold text-foreground">
                         <Link
-                          href={`/salary/${record.id}`}
+                          href={`${rolePrefix}/salary/${record.id}`}
                           className="hover:text-primary hover:underline"
                         >
                           {record.salaryNumber}
@@ -476,7 +505,7 @@ export function SalaryListClient({
 
                       <td className="px-4 py-3 text-right">
                         <Link
-                          href={`/salary/${record.id}`}
+                          href={`${rolePrefix}/salary/${record.id}`}
                           className={buttonVariants({
                             variant: 'ghost',
                             size: 'sm',
@@ -520,7 +549,7 @@ export function SalaryListClient({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <Link
-                        href={`/salary/${record.id}`}
+                        href={`${rolePrefix}/salary/${record.id}`}
                         className="font-mono text-xs font-bold text-foreground hover:text-primary hover:underline"
                       >
                         {record.salaryNumber}
@@ -561,7 +590,7 @@ export function SalaryListClient({
 
                   <div className="flex justify-end pt-1">
                     <Link
-                      href={`/salary/${record.id}`}
+                      href={`${rolePrefix}/salary/${record.id}`}
                       className={buttonVariants({
                         variant: 'outline',
                         size: 'sm',

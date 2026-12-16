@@ -292,7 +292,7 @@ function SupplierFormInner({ supplier, onClose, onSuccess }: InnerFormProps) {
         )}
       </div>
 
-      <DialogFooter className="gap-2 sm:gap-0 pt-3">
+      <DialogFooter>
         <Button
           type="button"
           variant="outline"

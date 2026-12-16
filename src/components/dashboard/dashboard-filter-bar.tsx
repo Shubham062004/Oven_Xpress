@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { toast } from 'sonner';
 import {
   Calendar,
   Building2,
@@ -10,6 +11,13 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import type { DashboardDatePreset } from '@/lib/reports/dashboard-types';
 
 interface DashboardFilterBarProps {
@@ -71,7 +79,7 @@ export function DashboardFilterBar({
   const handleCustomApply = () => {
     if (!customFrom || !customTo) return;
     if (customFrom > customTo) {
-      alert('Start date must be before or equal to end date.');
+      toast.error('Start date must be before or equal to end date.');
       return;
     }
     onFilterChange({
@@ -101,10 +109,10 @@ export function DashboardFilterBar({
   };
 
   return (
-    <div className="bg-card/70 backdrop-blur border border-border/60 rounded-2xl p-3 sm:p-4 shadow-xs space-y-3 sm:space-y-4 min-w-0 w-full">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 min-w-0">
-        {/* Date Preset Segmented Control (Smooth horizontal scroll on phone) */}
-        <div className="flex items-center gap-1.5 p-1 bg-muted/40 border border-border/40 rounded-xl overflow-x-auto no-scrollbar scroll-smooth w-full lg:w-auto min-w-0">
+    <div className="bg-card border border-border rounded-xl p-3 sm:p-4 space-y-3 min-w-0 w-full">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 min-w-0">
+        {/* Date Preset Segmented Control */}
+        <div className="flex items-center gap-1 p-1 bg-secondary border border-border rounded-lg overflow-x-auto no-scrollbar scroll-smooth w-full lg:w-auto min-w-0">
           {PRESET_OPTIONS.map((opt) => {
             const isActive = preset === opt.value;
             return (
@@ -113,10 +121,10 @@ export function DashboardFilterBar({
                 type="button"
                 onClick={() => handlePresetSelect(opt.value)}
                 disabled={isPending}
-                className={`shrink-0 px-3 py-1.5 min-h-9 sm:min-h-8 text-xs font-medium rounded-lg transition-all ${
+                className={`shrink-0 px-3 py-1.5 min-h-8 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-primary text-primary-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-card'
                 }`}
               >
                 {opt.label}
@@ -126,25 +134,30 @@ export function DashboardFilterBar({
         </div>
 
         {/* Branch Filter & Utility Actions */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full lg:w-auto min-w-0">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto min-w-0">
           {/* Branch Selector */}
           {!isBranchRestricted && branches.length > 1 && (
             <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
-              <Building2 className="w-4 h-4 text-muted-foreground shrink-0" />
-              <select
-                aria-label="Filter by branch"
+              <Select
                 value={selectedBranchId}
-                onChange={(e) => handleBranchSelect(e.target.value)}
+                onValueChange={(val) => val && handleBranchSelect(val)}
                 disabled={isPending}
-                className="w-full sm:w-auto max-w-full text-xs bg-background border border-border/70 rounded-xl px-3 py-2 sm:py-1.5 min-h-11 sm:min-h-8 font-medium focus:ring-1 focus:ring-primary focus:outline-none cursor-pointer truncate"
               >
-                <option value="all">All Accessible Branches ({branches.length})</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} ({b.code})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full sm:w-56 h-9 sm:h-8 text-xs bg-secondary border-border">
+                  <div className="flex items-center gap-1.5 truncate">
+                    <Building2 className="size-3.5 text-muted-foreground shrink-0" />
+                    <SelectValue placeholder="All branches" />
+                  </div>
+                </SelectTrigger>
+                <SelectContent align="end">
+                  <SelectItem value="all">All Branches ({branches.length})</SelectItem>
+                  {branches.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.name} ({b.code})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           )}
 

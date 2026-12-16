@@ -54,14 +54,23 @@ export function PaymentCreateDialog({
   const [isPending, setIsPending] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [showConfirm, setShowConfirm] = useState<boolean>(false);
+  const [prevOpen, setPrevOpen] = useState<boolean>(open);
+  const [prevOrderId, setPrevOrderId] = useState<string>(orderId);
 
-  // When dialog opens, reset amount to remaining balance if appropriate
-  const handleOpenChange = (newOpen: boolean) => {
-    if (newOpen) {
+  if (open !== prevOpen || orderId !== prevOrderId) {
+    setPrevOpen(open);
+    setPrevOrderId(orderId);
+    if (open) {
+      setMethod(PaymentMethod.CASH);
       setAmount(remainingAmount > 0 ? remainingAmount.toFixed(2) : '0.00');
+      setReferenceNumber('');
+      setNotes('');
       setError(null);
       setShowConfirm(false);
     }
+  }
+
+  const handleOpenChange = (newOpen: boolean) => {
     onOpenChange(newOpen);
   };
 
@@ -284,7 +293,7 @@ export function PaymentCreateDialog({
               </div>
             )}
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
@@ -348,7 +357,7 @@ export function PaymentCreateDialog({
               </div>
             )}
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"

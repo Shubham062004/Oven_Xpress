@@ -6,7 +6,7 @@ import {
   Search,
   Layers,
   ArrowUpDown,
-  DollarSign,
+  IndianRupee,
   Package,
   TrendingUp,
 } from 'lucide-react';
@@ -219,7 +219,7 @@ export function ProductSalesClient({
           title="Item Discounts"
           value={formatCurrency(totalDiscounts)}
           subtitle="Applied at order/item level"
-          icon={<DollarSign className="w-4 h-4" />}
+          icon={<IndianRupee className="w-4 h-4" />}
           variant="warning"
           loading={isPending}
         />

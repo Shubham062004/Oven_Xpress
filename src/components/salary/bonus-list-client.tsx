@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   Gift,
   TrendingUp,
@@ -45,6 +46,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { BonusCreateDialog } from '@/components/salary/bonus-create-dialog';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 
@@ -65,8 +73,10 @@ export function BonusListClient({
   currentStatus,
   currentSearch = '',
 }: BonusListClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const authUser = useAuth();
+  const rolePrefix = getRolePrefix(pathname, authUser?.role);
   const [isPending, startTransition] = useTransition();
 
   const [search, setSearch] = useState(currentSearch);
@@ -95,7 +105,7 @@ export function BonusListClient({
     }
 
     startTransition(() => {
-      router.push(`/salary/bonuses?${params.toString()}`);
+      router.push(`${rolePrefix}/salary/bonuses?${params.toString()}`);
     });
   };
 
@@ -104,7 +114,7 @@ export function BonusListClient({
     setBranchFilter('');
     setStatusFilter('');
     startTransition(() => {
-      router.push('/salary/bonuses');
+      router.push(`${rolePrefix}/salary/bonuses`);
     });
   };
 
@@ -119,7 +129,7 @@ export function BonusListClient({
     }
 
     startTransition(() => {
-      router.push(`/salary/bonuses?${params.toString()}`);
+      router.push(`${rolePrefix}/salary/bonuses?${params.toString()}`);
     });
   };
 
@@ -132,7 +142,7 @@ export function BonusListClient({
     params.set('pageSize', newPageSize.toString());
 
     startTransition(() => {
-      router.push(`/salary/bonuses?${params.toString()}`);
+      router.push(`${rolePrefix}/salary/bonuses?${params.toString()}`);
     });
   };
 
@@ -205,21 +215,21 @@ export function BonusListClient({
       {/* Navigation Sub-Links */}
       <div className="flex flex-wrap items-center gap-2 border-b pb-3">
         <Link
-          href="/salary"
+          href={`${rolePrefix}/salary`}
           className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <Banknote className="size-3.5" />
           Salary Records
         </Link>
         <Link
-          href="/salary/increments"
+          href={`${rolePrefix}/salary/increments`}
           className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <TrendingUp className="size-3.5" />
           Increments & Revisions
         </Link>
         <Link
-          href="/salary/bonuses"
+          href={`${rolePrefix}/salary/bonuses`}
           className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm"
         >
           <Gift className="size-3.5" />
@@ -247,39 +257,60 @@ export function BonusListClient({
 
             {/* Branch Filter */}
             {branches.length > 1 && (
-              <select
-                value={branchFilter}
-                onChange={(e) => {
-                  setBranchFilter(e.target.value);
-                  applyFilters(e.target.value, statusFilter, search);
+              <Select
+                value={branchFilter || '__all__'}
+                onValueChange={(v) => {
+                  const next = !v || v === '__all__' ? '' : v;
+                  setBranchFilter(next);
+                  applyFilters(next, statusFilter, search);
                 }}
-                className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
               >
-                <option value="">All Branches</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} ({b.city})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full sm:w-48 h-9 text-xs">
+                  <SelectValue placeholder="All Branches">
+                    {branchFilter
+                      ? (() => {
+                          const b = branches.find((br) => br.id === branchFilter);
+                          return b ? `${b.name} (${b.city})` : 'All Branches';
+                        })()
+                      : 'All Branches'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All Branches</SelectItem>
+                  {branches.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.name} ({b.city})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
 
             {/* Status Filter */}
-            <select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                applyFilters(branchFilter, e.target.value, search);
+            <Select
+              value={statusFilter || '__all__'}
+              onValueChange={(v) => {
+                const next = !v || v === '__all__' ? '' : v;
+                setStatusFilter(next);
+                applyFilters(branchFilter, next, search);
               }}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
-              <option value="">All Statuses</option>
-              {Object.entries(BONUS_STATUS_META).map(([val, meta]) => (
-                <option key={val} value={val}>
-                  {meta.label}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="w-full sm:w-44 h-9 text-xs">
+                <SelectValue placeholder="All Statuses">
+                  {statusFilter
+                    ? BONUS_STATUS_META[statusFilter as BonusStatus]?.label || statusFilter
+                    : 'All Statuses'}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Statuses</SelectItem>
+                {Object.entries(BONUS_STATUS_META).map(([val, meta]) => (
+                  <SelectItem key={val} value={val}>
+                    {meta.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="flex items-center gap-2">
@@ -307,7 +338,7 @@ export function BonusListClient({
       </Card>
 
       {/* Bonuses Table / Mobile Cards */}
-      <Card className="overflow-hidden">
+      <Card flush className="overflow-hidden">
         {/* Desktop Table View */}
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -386,7 +417,7 @@ export function BonusListClient({
                                 size="sm"
                                 onClick={() => handleApprove(bonus.id)}
                                 disabled={isPending}
-                                className="h-8 w-8 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                                className="h-8 w-8 p-0 text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-500/10"
                                 title="Approve Bonus"
                               >
                                 <Check className="size-4" />
@@ -399,7 +430,7 @@ export function BonusListClient({
                                   setRejectReason('');
                                 }}
                                 disabled={isPending}
-                                className="h-8 w-8 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                className="h-8 w-8 p-0 text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10"
                                 title="Reject Bonus"
                               >
                                 <X className="size-4" />
@@ -510,7 +541,7 @@ export function BonusListClient({
                             size="sm"
                             onClick={() => handleApprove(bonus.id)}
                             disabled={isPending}
-                            className="min-h-9 px-3 text-xs text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 border-emerald-500/30 gap-1"
+                            className="min-h-9 px-3 text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-500/10 border-emerald-500/30 gap-1"
                           >
                             <Check className="size-3.5" />
                             Approve
@@ -523,7 +554,7 @@ export function BonusListClient({
                               setRejectReason('');
                             }}
                             disabled={isPending}
-                            className="min-h-9 px-3 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-500/30 gap-1"
+                            className="min-h-9 px-3 text-xs text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10 border-rose-500/30 gap-1"
                           >
                             <X className="size-3.5" />
                             Reject

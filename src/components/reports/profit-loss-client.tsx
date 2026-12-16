@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from 'react';
 import {
-  DollarSign,
+  IndianRupee,
   AlertCircle,
   Building2,
   Users,
@@ -179,7 +179,7 @@ export function ProfitLossClient({
           title="Net Revenue"
           value={formatCurrency(pl.netRevenue)}
           subtitle={`Gross: ${formatCurrency(pl.grossSales)}`}
-          icon={<DollarSign className="w-4 h-4" />}
+          icon={<IndianRupee className="w-4 h-4" />}
           variant="primary"
           loading={isPending}
         />

@@ -344,7 +344,8 @@ export function KitchenBoardClient({
     canDirectlyCancelOrderRole(user?.role) &&
     (hasPermission(user, PERMISSIONS.ORDER_CANCEL) ||
       hasPermission(user, PERMISSIONS.ORDER_STATUS));
-  const exitHref = isStaffView ? '/staff' : '/orders';
+  const rolePrefix = `/${(user?.role || 'staff').toLowerCase()}`;
+  const exitHref = isStaffView ? '/staff' : `${rolePrefix}/orders`;
   const exitTitle =
     isStaffView ? 'Back to Staff Dashboard' : 'Exit to Orders Dashboard';
 
@@ -1131,7 +1132,7 @@ export function KitchenBoardClient({
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col select-none">
       {/* ── Two-Tier Operational KDS Command Header ─────────────────────────── */}
-      <header className="sticky top-0 z-30 bg-card/95 backdrop-blur-md border-b border-border/80 shadow-xs">
+      <header className="sticky top-0 z-30 bg-sidebar/95 backdrop-blur-sm border-b border-border">
         {/* Top Row: Station Identity & Global Utilities */}
         <div className="px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           {/* Left: Branding, Mode Pill & Branch */}
@@ -1141,7 +1142,7 @@ export function KitchenBoardClient({
               className="flex items-center gap-2.5 text-foreground hover:opacity-85 transition-opacity min-w-0"
               title={exitTitle}
             >
-              <div className="relative size-9 rounded-xl overflow-hidden bg-white/95 dark:bg-zinc-900 border border-border/80 shadow-xs shrink-0 flex items-center justify-center">
+              <div className="relative size-9 rounded-lg overflow-hidden bg-white/95 dark:bg-card border border-border shrink-0 flex items-center justify-center">
                 <Image
                   src="/logo.png"
                   alt="Oven Xpress"
@@ -1164,7 +1165,7 @@ export function KitchenBoardClient({
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase border ${
                       isStaffView
                         ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                        : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30'
+                        : 'bg-primary/15 text-primary border-primary/30'
                     }`}
                   >
                     {isStaffView ? 'Station Unit View' : 'Supervisor Bulk View'}
@@ -1379,7 +1380,7 @@ export function KitchenBoardClient({
               onClick={() => setActiveColumnView('UPCOMING')}
               className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 activeColumnView === 'UPCOMING'
-                  ? 'bg-sky-600 text-white shadow-xs'
+                  ? 'bg-secondary border border-border text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -1387,8 +1388,8 @@ export function KitchenBoardClient({
               <Badge
                 className={`h-4 sm:h-5 px-1.5 text-[10px] sm:text-[11px] font-bold tabular-nums border-0 ${
                   activeColumnView === 'UPCOMING'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-sky-500/20 text-sky-700 dark:text-sky-300'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-secondary text-muted-foreground'
                 }`}
               >
                 {visibleBoard.stats.upcomingOrdersCount}
@@ -1596,16 +1597,16 @@ export function KitchenBoardClient({
       <main className="flex-1 p-3 sm:p-4 overflow-x-auto space-y-4">
         {/* BRANCH MANAGER / OWNER: BULK ITEMS SUMMARY STRIP */}
         {!isStaffView && managerBulkSummary.length > 0 && (
-          <section className="rounded-xl border border-indigo-500/25 bg-indigo-500/5 p-3 space-y-2">
+          <section className="rounded-xl border border-border bg-card p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
+                <span className="h-2.5 w-2.5 rounded-full bg-primary" />
                 <h2 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                  Bulk Kitchen Summary (All Active Orders)
+                  Bulk Kitchen Summary
                 </h2>
               </div>
               <span className="text-[11px] text-muted-foreground">
-                Items turn green as staff approve each unit
+                Turns green when all units are approved
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -1645,35 +1646,29 @@ export function KitchenBoardClient({
         {/* UPCOMING SCHEDULED ORDERS SECTION (auto-promotes to New Orders at scheduledFor - prep - 5m) */}
         {(activeColumnView === 'UPCOMING' ||
           (activeColumnView === 'ALL' && visibleBoard.upcomingOrders.length > 0)) && (
-          <section className="rounded-2xl border border-sky-500/30 bg-sky-500/[0.06] overflow-hidden shadow-xs">
-            <div className="px-4 py-3 bg-card/50 border-b border-sky-500/20 flex items-center justify-between gap-2">
+          <section className="rounded-xl border border-border bg-card overflow-hidden">
+            <div className="px-4 py-3 bg-secondary/60 border-b border-border flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/25 shrink-0">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25 shrink-0">
                   <CalendarClock className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
                   <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-foreground">
-                    Scheduled Upcoming Orders
+                    Scheduled Orders
                   </h2>
-                  <p className="text-[11px] text-muted-foreground hidden sm:block">
-                    Automatically enters New Orders before each prep window with chime
-                  </p>
                 </div>
               </div>
-              <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 font-mono font-bold text-xs tabular-nums">
+              <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-mono font-bold text-xs tabular-nums">
                 {visibleBoard.upcomingOrders.length}
               </Badge>
             </div>
 
             {visibleBoard.upcomingOrders.length === 0 ? (
               <div className="py-10 px-4 text-center space-y-2">
-                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-500">
+                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-secondary border border-border text-muted-foreground">
                   <CalendarClock className="h-5 w-5" />
                 </div>
                 <p className="text-xs font-bold text-foreground">No Scheduled Orders Queued</p>
-                <p className="text-[11px] text-muted-foreground">
-                  Pre-ordered pickup/delivery tickets will appear here ahead of their kitchen slot.
-                </p>
               </div>
             ) : (
               <div className="p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1689,9 +1684,9 @@ export function KitchenBoardClient({
                   return (
                     <Card
                       key={order.id}
-                      className="rounded-2xl border-l-4 border-l-sky-500 shadow-xs bg-card overflow-hidden"
+                      className="rounded-xl border border-border border-l-4 border-l-amber-500 bg-secondary/40 overflow-hidden py-0 gap-0"
                     >
-                      <CardHeader className="p-3.5 pb-2.5 bg-muted/25 border-b border-dashed border-border/60 space-y-1.5">
+                      <CardHeader className="p-3.5 pb-2.5 bg-secondary/70 border-b border-dashed border-border space-y-1.5">
                         <div className="flex items-center justify-between gap-1">
                           <button
                             type="button"
@@ -1712,7 +1707,7 @@ export function KitchenBoardClient({
                             >
                               <Printer className="h-3.5 w-3.5" />
                             </Button>
-                            <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[11px] font-mono font-bold">
+                            <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-mono font-bold">
                               {scheduledDisplay} IST
                             </Badge>
                           </div>
@@ -1729,13 +1724,13 @@ export function KitchenBoardClient({
                       <CardContent className="p-3.5 text-xs space-y-1.5">
                         {order.items.map((item) => (
                           <div key={item.id} className="font-semibold text-foreground">
-                            <span className="text-sky-600 dark:text-sky-400 font-black mr-1.5">
+                            <span className="text-primary font-black mr-1.5">
                               {item.quantity}×
                             </span>
                             {item.itemName}
                           </div>
                         ))}
-                        <p className="text-[11px] text-muted-foreground pt-1 border-t border-border/40">
+                        <p className="text-[11px] text-muted-foreground pt-1 border-t border-border">
                           Enters New Orders {order.targetPrepMinutes + 5}m before slot
                         </p>
                       </CardContent>
@@ -1750,7 +1745,7 @@ export function KitchenBoardClient({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 w-full items-start">
           {/* COLUMN 1: NEW / CONFIRMED ORDERS */}
           {(activeColumnView === 'ALL' || activeColumnView === 'NEW') && (
-            <section className="flex flex-col rounded-2xl border border-border/75 bg-muted/15 dark:bg-zinc-900/35 md:min-h-[calc(100vh-14.5rem)] overflow-hidden shadow-xs">
+            <section className="flex flex-col rounded-xl border border-border bg-card/50 md:min-h-[calc(100vh-14.5rem)] overflow-hidden">
               <div className="px-4 py-3 bg-card/70 border-b border-border/60 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="h-2.5 w-2.5 rounded-full bg-amber-500 shrink-0 ring-4 ring-amber-500/15" />
@@ -2013,7 +2008,7 @@ export function KitchenBoardClient({
 
           {/* COLUMN 2: PREPARING ORDERS */}
           {(activeColumnView === 'ALL' || activeColumnView === 'PREPARING') && (
-            <section className="flex flex-col rounded-2xl border border-border/75 bg-muted/15 dark:bg-zinc-900/35 md:min-h-[calc(100vh-14.5rem)] overflow-hidden shadow-xs">
+            <section className="flex flex-col rounded-xl border border-border bg-card/50 md:min-h-[calc(100vh-14.5rem)] overflow-hidden">
               <div className="px-4 py-3 bg-card/70 border-b border-border/60 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="h-2.5 w-2.5 rounded-full bg-primary shrink-0 ring-4 ring-primary/15" />
@@ -2228,7 +2223,7 @@ export function KitchenBoardClient({
 
           {/* COLUMN 3: READY ORDERS */}
           {(activeColumnView === 'ALL' || activeColumnView === 'READY') && (
-            <section className="flex flex-col rounded-2xl border border-border/75 bg-muted/15 dark:bg-zinc-900/35 md:min-h-[calc(100vh-14.5rem)] overflow-hidden shadow-xs">
+            <section className="flex flex-col rounded-xl border border-border bg-card/50 md:min-h-[calc(100vh-14.5rem)] overflow-hidden">
               <div className="px-4 py-3 bg-card/70 border-b border-border/60 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shrink-0 ring-4 ring-emerald-500/15" />

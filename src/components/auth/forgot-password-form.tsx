@@ -72,7 +72,7 @@ export function ForgotPasswordForm() {
                 required
                 value={emailValue}
                 onChange={(e) => setEmailValue(e.target.value)}
-                // placeholder="example@ovenxpress.com"
+                placeholder="name@example.com"
                 className="pl-9"
                 aria-describedby={state?.fieldErrors?.email ? 'email-error' : undefined}
               />

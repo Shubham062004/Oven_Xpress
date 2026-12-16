@@ -84,6 +84,7 @@ export function MenuItemDetailClient({
   };
 
   const availableBranchesCount = item.branchAvailability.filter((b) => b.isAvailable).length;
+  const rolePrefix = user?.role ? `/${user.role.toLowerCase()}` : '';
 
   return (
     <div className="space-y-6">
@@ -91,7 +92,7 @@ export function MenuItemDetailClient({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <Link
-            href="/menu"
+            href={`${rolePrefix}/menu`}
             className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'h-8 px-2' })}
           >
             <ChevronLeft className="mr-1 h-4 w-4" />
@@ -288,7 +289,7 @@ export function MenuItemDetailClient({
           <Card className="p-5 border border-border shadow-xs">
             <div className="flex items-center justify-between border-b border-border/60 pb-3">
               <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400">
+                <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/12 text-primary">
                   <Building2 className="h-4 w-4" />
                 </div>
                 <div>

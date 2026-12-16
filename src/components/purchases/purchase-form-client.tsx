@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   ShoppingBag,
   ArrowLeft,
@@ -88,7 +89,9 @@ export function PurchaseFormClient({
   userBranchId,
   isManager,
 }: PurchaseFormClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
+  const rolePrefix = getRolePrefix(pathname);
   const searchParams = useSearchParams();
   const preselectedSupplierId = searchParams.get('supplierId') || '';
 
@@ -273,7 +276,7 @@ export function PurchaseFormClient({
         }
 
         toast.success(`Purchase order ${res.data.purchaseNumber} created successfully!`);
-        router.push(`/purchases/${res.data.id}`);
+        router.push(`${rolePrefix}/purchases/${res.data.id}`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'An unexpected error occurred';
         setError(msg);
@@ -287,7 +290,7 @@ export function PurchaseFormClient({
       {/* Back Link & Header */}
       <div className="space-y-2">
         <Link
-          href="/purchases"
+          href={`${rolePrefix}/purchases`}
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft className="size-3.5" />
@@ -598,7 +601,7 @@ export function PurchaseFormClient({
           <Button
             type="button"
             variant="outline"
-            onClick={() => router.push('/purchases')}
+            onClick={() => router.push(`${rolePrefix}/purchases`)}
             disabled={isPending}
           >
             Cancel

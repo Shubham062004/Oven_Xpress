@@ -3,6 +3,7 @@
 import React, { useState, useTransition, useRef, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
+import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DashboardFilterBar } from './dashboard-filter-bar';
@@ -207,7 +208,7 @@ export function OwnerDashboardClient({ initialData }: OwnerDashboardClientProps)
         `oven-xpress-dashboard-${data.preset}-${data.selectedBranchId}-${Date.now()}.csv`
       );
     } else {
-      alert(res.error);
+      toast.error(res.error);
     }
   };
 
@@ -215,37 +216,33 @@ export function OwnerDashboardClient({ initialData }: OwnerDashboardClientProps)
 
   return (
     <div className="space-y-6 min-w-0 w-full">
-      {/* ─── Page Hero Banner ──────────────────────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 sm:gap-4 pb-4 border-b border-border/40">
+      {/* ─── Header ────────────────────────────────────────────────────────── */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-4 border-b border-border">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-foreground">
-              Welcome back, {data.userName}
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+              {data.userName}
             </h1>
-            <Badge variant="outline" className="text-[10px] sm:text-xs uppercase font-mono py-0.5">
+            <Badge variant="outline" className="text-[10px] sm:text-xs uppercase font-mono">
               {data.userRole}
             </Badge>
           </div>
-          <p className="text-xs text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span>Central Business Command & Operational State</span>
-            <span className="hidden sm:inline">•</span>
-            <span className="font-medium text-foreground">
-              Period: {data.preset === 'today' ? 'Today' : formattedPeriod}
-            </span>
+          <p className="text-xs text-muted-foreground mt-1">
+            Period: <span className="font-medium text-foreground">{data.preset === 'today' ? 'Today' : formattedPeriod}</span>
           </p>
         </div>
 
         <div className="flex items-center gap-2 self-start md:self-auto">
-          {data.isBranchRestricted && (
-            <Badge variant="secondary" className="text-xs py-1 px-2.5">
-              Assigned Branch Scope
-            </Badge>
-          )}
-          {!data.isBranchRestricted && (
-            <Badge variant="outline" className="text-xs py-1 px-2.5 bg-primary/5 text-primary border-primary/20">
-              Cross-Branch Rollup
-            </Badge>
-          )}
+          <Badge
+            variant="outline"
+            className={
+              data.isBranchRestricted
+                ? 'text-xs py-1 px-2.5 border-border bg-secondary text-secondary-foreground'
+                : 'text-xs py-1 px-2.5 border-primary/30 bg-primary/10 text-primary'
+            }
+          >
+            {data.isBranchRestricted ? 'Assigned Branch' : 'All Branches'}
+          </Badge>
         </div>
       </div>
 
@@ -323,14 +320,9 @@ export function OwnerDashboardClient({ initialData }: OwnerDashboardClientProps)
 
       {/* ─── Section 4: Operational Summaries ──────────────────────────────── */}
       <div className="space-y-3 pt-2">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold tracking-tight text-foreground uppercase">
-            Operations & Health Indicators
-          </h2>
-          <span className="text-xs text-muted-foreground">
-            Inventory, Attendance, Orders, Payments & Queue
-          </span>
-        </div>
+        <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+          Operations Overview
+        </h2>
 
         <OperationsSummaryGrid
           orderOverview={data.orderOverview}
@@ -342,6 +334,7 @@ export function OwnerDashboardClient({ initialData }: OwnerDashboardClientProps)
           customerFeedback={data.customerFeedback}
           canViewFinancials={data.canViewFinancials}
           isPending={isPending}
+          rolePrefix={`/${data.userRole.toLowerCase()}`}
         />
       </div>
     </div>

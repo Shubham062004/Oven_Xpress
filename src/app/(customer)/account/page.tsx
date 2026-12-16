@@ -131,16 +131,20 @@ export default async function CustomerAccountPage() {
             </div>
           )}
           <div className="space-y-1">
-            <h1 className="text-xl sm:text-2xl font-black text-foreground">
-              {dbUser?.name} 
-            <Link
-            href="/account/profile"
-            className="px-3.5 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs hover:opacity-95 transition-opacity"
-          >
-            <Edit3 className="size-3.5" />
-            {/* <span>Profile & Settings</span> */}
-          </Link>
-            </h1>
+            <div className="flex items-center justify-center sm:justify-start gap-2.5">
+              <h1 className="text-xl sm:text-2xl font-black text-foreground">
+                {dbUser?.name}
+              </h1>
+              <Link
+                href="/account/profile"
+                aria-label="Edit profile"
+                title="Edit profile"
+                className="px-2.5 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1 shadow-xs hover:opacity-95 transition-opacity"
+              >
+                <Edit3 className="size-3.5" />
+                <span>Edit</span>
+              </Link>
+            </div>
             <p className="text-xs text-muted-foreground flex items-center justify-center sm:justify-start gap-1.5">
               <Mail className="size-3.5" />
               <span>{dbUser?.email}</span>
@@ -164,6 +168,14 @@ export default async function CustomerAccountPage() {
           >
             <Heart className="size-3.5 text-amber-500 fill-amber-500/20" />
             <span>Wishlist</span>
+          </Link>
+
+          <Link
+            href="/account/reports"
+            className="px-3.5 py-2 rounded-xl border border-border/80 bg-card hover:bg-muted text-xs font-semibold text-foreground flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <Receipt className="size-3.5 text-primary" />
+            <span>My Reports</span>
           </Link>
 
           <Link
@@ -282,31 +294,6 @@ export default async function CustomerAccountPage() {
           )}
         </div>
       </div>
-
-      {/* Support & Bug Reporting */}
-      {/* <div className="bg-card rounded-2xl border border-border/70 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="size-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
-            <Bug className="size-5" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-foreground">
-              Technical Issue or System Glitch?
-            </h3>
-            <p className="text-xs text-muted-foreground">
-              Report checkout issues, visual bugs, or broken pages directly to our engineering team.
-            </p>
-          </div>
-        </div>
-
-        <Link
-          href="/report-bug"
-          className="px-4 py-2 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold transition-colors inline-flex items-center gap-1.5 shrink-0"
-        >
-          <span>Report a Bug</span>
-          <ChevronRight className="size-3.5" />
-        </Link>
-      </div> */}
     </div>
   );
 }

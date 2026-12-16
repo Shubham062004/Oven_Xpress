@@ -138,7 +138,7 @@ export function ExpenseCancelDialog({
           </p>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t">
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"

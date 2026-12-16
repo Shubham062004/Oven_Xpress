@@ -53,7 +53,7 @@ export function RazorpayMockModal({
           </div>
 
           <DialogDescription className="text-xs text-muted-foreground leading-relaxed pt-1">
-            Real Razorpay keys are not yet configured in <code className="px-1 py-0.5 bg-muted rounded font-mono text-[11px]">.env</code>. You can simulate checkout verification right now, or provide <code className="px-1 py-0.5 bg-muted rounded font-mono text-[11px]">RAZORPAY_KEY_ID</code> to trigger the live popup.
+            Test simulation mode is active. Simulate a payment outcome below to complete checkout verification.
           </DialogDescription>
         </DialogHeader>
 

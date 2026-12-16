@@ -2,7 +2,8 @@
 
 import { useState, useTransition, useCallback, useMemo } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 import {
   Package,
@@ -72,6 +73,7 @@ interface InventoryDashboardClientProps {
 }
 
 export function InventoryDashboardClient({ initialData }: InventoryDashboardClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const user = useAuth();
   const [, startTransition] = useTransition();
@@ -526,12 +528,12 @@ export function InventoryDashboardClient({ initialData }: InventoryDashboardClie
               }
             />
           ) : (
-            <>
+            <Card flush>
               {/* Desktop Table */}
-              <div className="hidden rounded-lg border border-border bg-card shadow-sm lg:block overflow-hidden">
+              <div className="hidden lg:block overflow-hidden">
                 <Table>
                   <TableHeader>
-                    <TableRow className="bg-muted/40 hover:bg-muted/40">
+                    <TableRow className="bg-secondary/60 hover:bg-secondary/60">
                       <TableHead>Ingredient</TableHead>
                       <TableHead>Branch</TableHead>
                       <TableHead className="text-right">Current Stock</TableHead>
@@ -546,7 +548,7 @@ export function InventoryDashboardClient({ initialData }: InventoryDashboardClie
                       <TableRow key={item.id} className="hover:bg-muted/30">
                         <TableCell className="font-semibold text-foreground">
                           <Link
-                            href={`/inventory/${item.id}`}
+                            href={`${getRolePrefix(pathname, user?.role)}/inventory/${item.id}`}
                             className="hover:underline flex items-center gap-1.5"
                           >
                             {item.ingredientName}
@@ -615,7 +617,7 @@ export function InventoryDashboardClient({ initialData }: InventoryDashboardClie
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">
                             <Link
-                              href={`/inventory/${item.id}`}
+                              href={`${getRolePrefix(pathname, user?.role)}/inventory/${item.id}`}
                               className={buttonVariants({
                                 variant: 'ghost',
                                 size: 'sm',
@@ -640,7 +642,7 @@ export function InventoryDashboardClient({ initialData }: InventoryDashboardClie
                                     onClick={() => openAdjustForItem(item)}
                                     className="gap-2 text-xs"
                                   >
-                                    <SlidersHorizontal className="h-3.5 w-3.5 text-blue-500" />
+                                    <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
                                     Adjust Count
                                   </DropdownMenuItem>
                                 )}
@@ -658,7 +660,7 @@ export function InventoryDashboardClient({ initialData }: InventoryDashboardClie
                                     onClick={() => openTransferForItem(item)}
                                     className="gap-2 text-xs"
                                   >
-                                    <ArrowRightLeft className="h-3.5 w-3.5 text-indigo-500" />
+                                    <ArrowRightLeft className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                                     Transfer Out
                                   </DropdownMenuItem>
                                 )}
@@ -667,7 +669,7 @@ export function InventoryDashboardClient({ initialData }: InventoryDashboardClie
                                     onClick={() => openReconcileForItem(item)}
                                     className="gap-2 text-xs"
                                   >
-                                    <Scale className="h-3.5 w-3.5 text-purple-500" />
+                                    <Scale className="h-3.5 w-3.5 text-muted-foreground" />
                                     Reconcile Shelf
                                   </DropdownMenuItem>
                                 )}
@@ -747,7 +749,7 @@ export function InventoryDashboardClient({ initialData }: InventoryDashboardClie
 
                     <div className="mt-3 flex items-center justify-between border-t border-border/50 pt-2">
                       <Link
-                        href={`/inventory/${item.id}`}
+                        href={`${getRolePrefix(pathname, user?.role)}/inventory/${item.id}`}
                         className={buttonVariants({
                           variant: 'outline',
                           size: 'sm',
@@ -798,7 +800,7 @@ export function InventoryDashboardClient({ initialData }: InventoryDashboardClie
                 }}
                 itemLabel="inventory items"
               />
-            </>
+            </Card>
           )}
         </>
       )}
@@ -813,8 +815,8 @@ export function InventoryDashboardClient({ initialData }: InventoryDashboardClie
               description="Inventory transactions such as receipts, wastage, and transfers will appear in this immutable audit ledger."
             />
           ) : (
-            <>
-              <div className="rounded-lg border border-border bg-card shadow-sm overflow-x-auto">
+            <Card flush>
+              <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/40 hover:bg-muted/40">
@@ -903,7 +905,7 @@ export function InventoryDashboardClient({ initialData }: InventoryDashboardClie
                 }}
                 itemLabel="transactions"
               />
-            </>
+            </Card>
           )}
         </>
       )}

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { formatCurrency } from '@/lib/utils/currency';
 import {
   UtensilsCrossed,
@@ -38,6 +39,12 @@ export function MenuOverview({
   onOpenCreateIngredient,
   canCreate,
 }: MenuOverviewProps) {
+  const pathname = usePathname();
+  const rolePrefix = pathname?.startsWith('/manager')
+    ? '/manager'
+    : pathname?.startsWith('/owner')
+      ? '/owner'
+      : '';
   const recentItems = items.slice(0, 5);
 
   return (
@@ -79,7 +86,7 @@ export function MenuOverview({
             <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
               Categories
             </span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/12 text-primary">
               <Layers className="h-4 w-4" />
             </div>
           </div>
@@ -159,14 +166,11 @@ export function MenuOverview({
 
       {/* Quick Action Shortcuts Banner */}
       {canCreate && (
-        <Card className="p-4 border border-border bg-muted/20 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <Card className="p-4 border border-border bg-secondary/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h4 className="font-semibold text-sm text-foreground">
-              Quick Menu Catalog Actions
+              Quick Actions
             </h4>
-            <p className="text-xs text-muted-foreground">
-              Quickly create dishes, organize menu groups, or register raw materials for recipes.
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {onOpenCreateItem && (
@@ -267,7 +271,7 @@ export function MenuOverview({
               >
                 <div>
                   <Link
-                    href={`/menu/items/${item.id}`}
+                    href={`${rolePrefix}/menu/items/${item.id}`}
                     className="font-medium text-sm text-foreground hover:underline"
                   >
                     {item.name}

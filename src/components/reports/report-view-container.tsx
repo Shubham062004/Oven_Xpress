@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
+import { getRolePrefix } from '@/config/navigation';
 import { downloadCSV } from '@/lib/reports/constants';
 import type { PaginationMeta, DateRangePreset } from '@/lib/reports/types';
 
@@ -168,7 +169,7 @@ export function ReportViewContainer({
       : PRESETS.find((p) => p.id === selectedPreset)?.label || 'Today';
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto p-4 md:p-8">
+    <div className="space-y-6">
       {/* ─── PRINT ONLY AUDIT HEADER ─── */}
       <div className="hidden print:block mb-6 border-b border-gray-400 pb-4">
         <div className="flex justify-between items-start">
@@ -194,7 +195,7 @@ export function ReportViewContainer({
         <div>
           <div className="flex items-center gap-2 mb-1.5">
             <Link
-              href="/reports"
+              href={`${getRolePrefix(pathname)}/reports`}
               className="inline-flex items-center text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
               <ArrowLeft className="h-3.5 w-3.5 mr-1" />

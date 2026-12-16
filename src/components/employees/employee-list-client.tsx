@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useTransition, useCallback, useRef, useEffect, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   Search,
   Plus,
@@ -107,8 +108,10 @@ export function EmployeeListClient({
   initialStats,
   branches,
 }: EmployeeListClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const user = useAuth();
+  const rolePrefix = getRolePrefix(pathname, user?.role);
   const [isPending, startTransition] = useTransition();
 
   // Data state
@@ -341,7 +344,7 @@ export function EmployeeListClient({
   };
 
   const handleRowClick = (emp: EmployeeItem) => {
-    router.push(`/employees/${emp.id}`);
+    router.push(`${rolePrefix}/employees/${emp.id}`);
   };
 
   const handleFormSuccess = (createdCredentials?: {
@@ -624,7 +627,7 @@ export function EmployeeListClient({
 
       {/* Desktop / Tablet Data Table with Clickable Sort Headers & Visibility Controls */}
       {sortedEmployees.length > 0 && (
-        <div className="hidden rounded-lg border md:block overflow-x-auto">
+        <Card flush className="hidden md:block">
           <Table>
             <TableHeader>
               <TableRow>
@@ -963,7 +966,7 @@ export function EmployeeListClient({
             isLoading={isPending}
             itemLabel="employees"
           />
-        </div>
+        </Card>
       )}
 
       {/* Mobile Cards Layout */}
@@ -1100,7 +1103,7 @@ export function EmployeeListClient({
           })}
 
           {/* Mobile Pagination Card */}
-          <div className="rounded-xl border bg-card shadow-xs">
+          <Card flush>
             <DataTablePagination
               currentPage={activePage}
               totalPages={totalPages}
@@ -1112,7 +1115,7 @@ export function EmployeeListClient({
               isLoading={isPending}
               itemLabel="employees"
             />
-          </div>
+          </Card>
         </div>
       )}
 

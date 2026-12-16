@@ -33,6 +33,8 @@ import type {
 } from '@/lib/payments/types';
 
 import { PageHeader } from '@/components/ui/page-header';
+import { formatDateIST } from '@/lib/reports/ist-date-utils';
+import { useAuth } from '@/providers/auth-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -89,8 +91,10 @@ export function PaymentReconciliationClient({
   userBranchId,
 }: PaymentReconciliationClientProps) {
   const router = useRouter();
+  const user = useAuth();
+  const rolePrefix = user?.role ? `/${user.role.toLowerCase()}` : '';
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = formatDateIST(new Date());
 
   const [selectedBranch, setSelectedBranch] = useState<string>(defaultBranchId);
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
@@ -263,15 +267,14 @@ export function PaymentReconciliationClient({
       {/* Header */}
       <div>
         <Link
-          href="/payments"
+          href={`${rolePrefix}/payments`}
           className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground mb-2"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to Payments
         </Link>
         <PageHeader
-          title="Daily Tender & Cash Reconciliation"
-          description="Compare point-of-sale tender records with physical cash drawer counts. Objective differences are audited without automated error assumptions."
+          title="Daily Reconciliation"
         />
       </div>
 
@@ -382,9 +385,11 @@ export function PaymentReconciliationClient({
                   </TableHeader>
                   <TableBody>
                     <TableRow>
-                      <TableCell className="font-semibold flex items-center gap-2">
-                        <Banknote className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                        Cash (Point-of-Sale)
+                      <TableCell className="font-semibold">
+                        <span className="inline-flex items-center gap-2">
+                          <Banknote className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <span>Cash (Point-of-Sale)</span>
+                        </span>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         Physical Drawer ({data.cashPaymentCount} txn{data.cashPaymentCount === 1 ? '' : 's'})
@@ -395,9 +400,11 @@ export function PaymentReconciliationClient({
                     </TableRow>
 
                     <TableRow>
-                      <TableCell className="font-semibold flex items-center gap-2">
-                        <Smartphone className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                        UPI Digital Payments
+                      <TableCell className="font-semibold">
+                        <span className="inline-flex items-center gap-2">
+                          <Smartphone className="h-4 w-4 text-primary shrink-0" />
+                          <span>UPI Digital Payments</span>
+                        </span>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         Digital / Settlement
@@ -408,9 +415,11 @@ export function PaymentReconciliationClient({
                     </TableRow>
 
                     <TableRow>
-                      <TableCell className="font-semibold flex items-center gap-2">
-                        <CreditCard className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-                        Credit / Debit Card
+                      <TableCell className="font-semibold">
+                        <span className="inline-flex items-center gap-2">
+                          <CreditCard className="h-4 w-4 text-foreground shrink-0" />
+                          <span>Credit / Debit Card</span>
+                        </span>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         POS Terminal
@@ -421,9 +430,11 @@ export function PaymentReconciliationClient({
                     </TableRow>
 
                     <TableRow>
-                      <TableCell className="font-semibold flex items-center gap-2">
-                        <Globe className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                        Online Gateway
+                      <TableCell className="font-semibold">
+                        <span className="inline-flex items-center gap-2">
+                          <Globe className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <span>Online Gateway</span>
+                        </span>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         Web / App Gateway
@@ -435,9 +446,11 @@ export function PaymentReconciliationClient({
 
                     {data.systemOther > 0 && (
                       <TableRow>
-                        <TableCell className="font-semibold flex items-center gap-2">
-                          <HelpCircle className="h-4 w-4 text-muted-foreground" />
-                          Other / Voucher
+                        <TableCell className="font-semibold">
+                          <span className="inline-flex items-center gap-2">
+                            <HelpCircle className="h-4 w-4 text-muted-foreground shrink-0" />
+                            <span>Other / Voucher</span>
+                          </span>
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground">
                           Voucher / Token
@@ -449,15 +462,17 @@ export function PaymentReconciliationClient({
                     )}
 
                     {data.totalRefunds > 0 && (
-                      <TableRow className="bg-purple-500/5">
-                        <TableCell className="font-semibold flex items-center gap-2 text-purple-700 dark:text-purple-300">
-                          <RotateCcw className="h-4 w-4" />
-                          Total Refunds Recorded
+                      <TableRow className="bg-amber-500/5">
+                        <TableCell className="font-semibold text-amber-700 dark:text-amber-400">
+                          <span className="inline-flex items-center gap-2">
+                            <RotateCcw className="h-4 w-4 shrink-0" />
+                            <span>Total Refunds Recorded</span>
+                          </span>
                         </TableCell>
-                        <TableCell className="text-xs text-purple-600 dark:text-purple-400">
+                        <TableCell className="text-xs text-amber-700 dark:text-amber-400">
                           Reversals on {selectedDate}
                         </TableCell>
-                        <TableCell className="text-right font-bold text-base text-purple-700 dark:text-purple-300">
+                        <TableCell className="text-right font-bold text-base text-amber-700 dark:text-amber-400">
                           -₹{data.totalRefunds.toFixed(2)}
                         </TableCell>
                       </TableRow>
@@ -705,7 +720,7 @@ export function PaymentReconciliationClient({
             )}
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"

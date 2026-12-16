@@ -562,17 +562,24 @@ export function BranchFormDialog({
               </div>
               <div className="space-y-1">
                 <Label htmlFor="branch-slotLen" className="text-[11px]">Slot Length (min)</Label>
-                <select
-                  id="branch-slotLen"
-                  value={formData.slotLengthMinutes}
-                  onChange={(e) => updateField('slotLengthMinutes', parseInt(e.target.value, 10) || 15)}
+                <Select
+                  value={String(formData.slotLengthMinutes)}
+                  onValueChange={(val) =>
+                    updateField('slotLengthMinutes', parseInt(val || '15', 10) || 15)
+                  }
                   disabled={isPending}
-                  className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                 >
-                  {[10, 15, 20, 30, 60].map((m) => (
-                    <option key={m} value={m}>{m} mins</option>
-                  ))}
-                </select>
+                  <SelectTrigger id="branch-slotLen" className="h-8 w-full text-xs">
+                    <SelectValue placeholder="Slot length" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[10, 15, 20, 30, 60].map((m) => (
+                      <SelectItem key={m} value={String(m)}>
+                        {m} mins
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 

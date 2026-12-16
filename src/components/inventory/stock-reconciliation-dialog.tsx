@@ -115,13 +115,13 @@ export function StockReconciliationDialog({
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <div className="p-2 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400">
+            <div className="p-2 rounded-lg bg-primary/12 text-primary">
               <Scale className="h-5 w-5" />
             </div>
             <div>
               <DialogTitle>Physical Stock Reconciliation</DialogTitle>
               <DialogDescription>
-                Align system numbers with actual shelf counts. Discrepancies generate audited adjustments.
+                Align system numbers with shelf counts.
               </DialogDescription>
             </div>
           </div>
@@ -268,7 +268,7 @@ export function StockReconciliationDialog({
             </div>
           )}
 
-          <DialogFooter className="gap-2 sm:gap-0 pt-2">
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
@@ -277,7 +277,7 @@ export function StockReconciliationDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={isPending} className="gap-1.5 bg-purple-600 hover:bg-purple-700">
+            <Button type="submit" disabled={isPending} className="gap-1.5">
               {isPending ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />

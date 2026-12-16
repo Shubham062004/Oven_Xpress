@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -67,8 +68,10 @@ export function EmployeeDetailClient({
   employee,
   branches,
 }: EmployeeDetailClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const authUser = useAuth();
+  const rolePrefix = getRolePrefix(pathname, authUser?.role);
 
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
@@ -151,7 +154,7 @@ export function EmployeeDetailClient({
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => router.push('/employees')}
+          onClick={() => router.push(`${rolePrefix}/employees`)}
           className="text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="mr-1.5 size-4" />
@@ -399,7 +402,7 @@ export function EmployeeDetailClient({
                       variant="ghost"
                       size="sm"
                       onClick={() => setBonusDialogOpen(true)}
-                      className="h-7 gap-1 text-xs text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/20"
+                      className="h-7 gap-1 text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-500/10"
                     >
                       <Gift className="size-3" />
                       Bonus

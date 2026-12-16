@@ -73,7 +73,7 @@ export function ReviewsReportClient({
       params.set(key, value);
     }
     params.set('page', '1');
-    router.push(`/reports/reviews?${params.toString()}`);
+    router.push(`?${params.toString()}`);
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -142,6 +142,13 @@ export function ReviewsReportClient({
           <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20">
             <Clock className="w-3 h-3 mr-1" />
             Pending Review
+          </Badge>
+        );
+      case 'RESOLVED':
+        return (
+          <Badge className="bg-stone-500/15 text-stone-700 dark:text-stone-300 border-stone-500/30">
+            <CheckCircle2 className="w-3 h-3 mr-1" />
+            Resolved
           </Badge>
         );
       case 'HIDDEN':
@@ -222,9 +229,10 @@ export function ReviewsReportClient({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Statuses</SelectItem>
-              <SelectItem value="APPROVED">Published</SelectItem>
+              <SelectItem value="PUBLISHED">Published</SelectItem>
               <SelectItem value="PENDING">Pending</SelectItem>
-              <SelectItem value="REJECTED">Hidden</SelectItem>
+              <SelectItem value="HIDDEN">Hidden</SelectItem>
+              <SelectItem value="RESOLVED">Resolved</SelectItem>
             </SelectContent>
           </Select>
         </div>

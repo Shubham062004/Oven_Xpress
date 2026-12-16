@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { CHART_AXIS_STROKE, CHART_GRID_STROKE } from '@/components/ui/status-badge';
 import type { SalesTrendPoint } from '@/lib/reports/dashboard-types';
 import { formatCurrency, formatNumber } from '@/lib/reports/constants';
 
@@ -59,7 +60,7 @@ export function SalesTrendSection({
   const hasData = totalOrders > 0;
 
   return (
-    <Card className="border border-border/60 shadow-xs min-w-0 w-full overflow-hidden">
+    <Card className="border-border bg-card min-w-0 w-full overflow-hidden">
       <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -91,18 +92,18 @@ export function SalesTrendSection({
                 <AreaChart data={data} margin={{ top: 10, right: 8, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="dashboardSalesGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#f97316" stopOpacity={0.4} />
-                    <stop offset="95%" stopColor="#f97316" stopOpacity={0.0} />
+                    <stop offset="5%" stopColor="#f4511e" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#f4511e" stopOpacity={0.0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid
                   strokeDasharray="3 3"
                   vertical={false}
-                  stroke="hsl(var(--border) / 0.4)"
+                  stroke={CHART_GRID_STROKE}
                 />
                 <XAxis
                   dataKey="label"
-                  tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+                  tick={{ fontSize: 11, fill: CHART_AXIS_STROKE }}
                   axisLine={false}
                   tickLine={false}
                 />
@@ -110,7 +111,7 @@ export function SalesTrendSection({
                   yAxisId="sales"
                   orientation="left"
                   hide={!canViewFinancials}
-                  tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+                  tick={{ fontSize: 11, fill: CHART_AXIS_STROKE }}
                   axisLine={false}
                   tickLine={false}
                   tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
@@ -118,7 +119,7 @@ export function SalesTrendSection({
                 <YAxis
                   yAxisId="orders"
                   orientation={canViewFinancials ? 'right' : 'left'}
-                  tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+                  tick={{ fontSize: 11, fill: CHART_AXIS_STROKE }}
                   axisLine={false}
                   tickLine={false}
                 />
@@ -149,7 +150,7 @@ export function SalesTrendSection({
                     type="monotone"
                     dataKey="netSales"
                     name="Net Sales"
-                    stroke="#f97316"
+                    stroke="#f4511e"
                     strokeWidth={2.5}
                     fillOpacity={1}
                     fill="url(#dashboardSalesGrad)"
@@ -159,8 +160,8 @@ export function SalesTrendSection({
                   yAxisId="orders"
                   dataKey="orderCount"
                   name="Orders"
-                  fill="#3b82f6"
-                  opacity={0.3}
+                  fill="#a8a29e"
+                  opacity={0.35}
                   radius={[4, 4, 0, 0]}
                   barSize={12}
                 />

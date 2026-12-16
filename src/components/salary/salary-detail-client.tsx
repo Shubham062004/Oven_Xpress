@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   ArrowLeft,
   Banknote,
@@ -55,8 +56,10 @@ interface SalaryDetailClientProps {
 }
 
 export function SalaryDetailClient({ record }: SalaryDetailClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const authUser = useAuth();
+  const rolePrefix = getRolePrefix(pathname, authUser?.role);
   const [isPending, startTransition] = useTransition();
 
   const [isApproveDialogOpen, setIsApproveDialogOpen] = useState(false);
@@ -112,7 +115,7 @@ export function SalaryDetailClient({ record }: SalaryDetailClientProps) {
       {/* Back Button & Top Navigation */}
       <div className="flex items-center justify-between">
         <Link
-          href="/salary"
+          href={`${rolePrefix}/salary`}
           className={buttonVariants({
             variant: 'ghost',
             size: 'sm',
@@ -140,7 +143,7 @@ export function SalaryDetailClient({ record }: SalaryDetailClientProps) {
               variant="outline"
               size="sm"
               onClick={() => setIsCancelDialogOpen(true)}
-              className="gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/20"
+              className="gap-1.5 text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10"
             >
               <Ban className="size-4" />
               Cancel Record

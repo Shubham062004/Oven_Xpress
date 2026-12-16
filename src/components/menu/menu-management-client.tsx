@@ -164,8 +164,7 @@ export function MenuManagementClient({
     <div className="space-y-6">
       {/* Top Header */}
       <PageHeader
-        title="Menu & Recipe Management"
-        description="Centralized menu catalog, raw ingredient Bill of Materials (BOM), and branch-specific pricing."
+        title="Menu & Recipes"
       >
         <div className="flex items-center gap-2">
           {canToggleBranchStock && branches.length > 0 && (

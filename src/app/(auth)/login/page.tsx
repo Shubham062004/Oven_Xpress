@@ -12,7 +12,7 @@ export const metadata = {
 export default function LoginPage() {
   return (
     <AuthSplitShell title="Welcome back" alignHeader="center">
-      <Card className="border-border/70 shadow-xl bg-card/95 backdrop-blur">
+      <Card className="border-border bg-card shadow-sm">
         <CardHeader className="space-y-1 pb-2 text-center">
           <CardTitle className="text-lg font-semibold text-center">Sign In</CardTitle>
         </CardHeader>

@@ -31,11 +31,11 @@ export default function RegisterPage() {
         </>
       }
     >
-      <Card className="border-border/70 shadow-xl bg-card/95 backdrop-blur">
+      <Card className="border-border bg-card shadow-sm">
         <CardHeader className="space-y-1 pb-2">
           <CardTitle className="text-lg font-semibold">Customer Registration</CardTitle>
           <CardDescription className="text-xs">
-            Enter your details below to create an account
+            Fill in your contact details to get started
           </CardDescription>
         </CardHeader>
         <CardContent>

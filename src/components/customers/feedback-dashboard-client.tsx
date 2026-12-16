@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   Star,
   AlertCircle,
@@ -30,6 +31,13 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { IssueDialog } from '@/components/customers/issue-dialog';
 import { IssueActionDialog } from '@/components/customers/issue-action-dialog';
 
@@ -46,8 +54,10 @@ export function FeedbackDashboardClient({
   branches,
   currentBranchId = '',
 }: FeedbackDashboardClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const authUser = useAuth();
+  const rolePrefix = getRolePrefix(pathname, authUser?.role);
   const [isPending, startTransition] = useTransition();
 
   const [selectedBranchId, setSelectedBranchId] = useState(currentBranchId);
@@ -77,31 +87,36 @@ export function FeedbackDashboardClient({
     startTransition(() => {
       const params = new URLSearchParams();
       if (branchId) params.set('branchId', branchId);
-      router.push(`/feedback?${params.toString()}`);
+      router.push(`${rolePrefix}/feedback?${params.toString()}`);
     });
   };
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Customer Feedback & Operational Quality"
-        description="Comprehensive sentiment, customer ratings distribution, review trends, and incident resolution tracking."
-      >
+      <PageHeader title="Customer Feedback">
         <div className="flex items-center gap-2">
           {branches.length > 1 && (
-            <select
-              value={selectedBranchId}
-              onChange={(e) => handleBranchChange(e.target.value)}
+            <Select
+              value={selectedBranchId || '__all__'}
+              onValueChange={(v) => handleBranchChange(!v || v === '__all__' ? '' : v)}
               disabled={isPending}
-              className="h-9 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
-              <option value="">All Permitted Branches</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="w-48 h-9 text-xs">
+                <SelectValue placeholder="All Permitted Branches">
+                  {selectedBranchId
+                    ? branches.find((b) => b.id === selectedBranchId)?.name || 'All Branches'
+                    : 'All Permitted Branches'}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Permitted Branches</SelectItem>
+                {branches.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>
+                    {b.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
 
           {canLogIssue && (
@@ -120,21 +135,21 @@ export function FeedbackDashboardClient({
       {/* Navigation Sub-Links */}
       <div className="flex flex-wrap items-center gap-2 border-b pb-3">
         <Link
-          href="/customers"
+          href={`${rolePrefix}/customers`}
           className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <Users className="size-3.5" />
           Customer Directory
         </Link>
         <Link
-          href="/reviews"
+          href={`${rolePrefix}/reviews`}
           className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <Star className="size-3.5" />
           Reviews & Moderation
         </Link>
         <Link
-          href="/feedback"
+          href={`${rolePrefix}/feedback`}
           className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm"
         >
           <MessageSquare className="size-3.5" />
@@ -257,7 +272,7 @@ export function FeedbackDashboardClient({
               Recent Customer Reviews
             </CardTitle>
             <Link
-              href="/reviews"
+              href={`${rolePrefix}/reviews`}
               className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
             >
               View all reviews <ChevronRight className="size-3" />

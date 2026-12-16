@@ -10,7 +10,7 @@ export default function OwnerDashboardLoading() {
             <Skeleton className="h-7 w-64 rounded-lg" />
             <Skeleton className="h-5 w-16 rounded-full" />
           </div>
-          <Skeleton className="h-4 w-96 rounded-md" />
+          <Skeleton className="h-4 w-full max-w-sm rounded-md" />
         </div>
         <div className="flex items-center gap-2.5">
           <Skeleton className="h-9 w-32 rounded-lg" />
@@ -24,7 +24,7 @@ export default function OwnerDashboardLoading() {
           <Skeleton className="size-8 rounded-full" />
           <div className="space-y-1.5">
             <Skeleton className="h-4 w-48 rounded-md" />
-            <Skeleton className="h-3 w-72 rounded-md" />
+            <Skeleton className="h-3 w-full max-w-[280px] rounded-md" />
           </div>
         </div>
         <Skeleton className="h-8 w-24 rounded-lg" />

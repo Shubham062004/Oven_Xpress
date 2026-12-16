@@ -26,6 +26,7 @@ import { assignBranchAndWork } from '@/lib/employees/actions';
 import { APPROVED_DESIGNATIONS } from '@/lib/validations/employee';
 
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
@@ -79,6 +80,10 @@ export function BranchEmployeesDialog({
   // Change work inline state: employeeId -> selected designation
   const [editingWorkId, setEditingWorkId] = useState<string | null>(null);
   const [newWorkRole, setNewWorkRole] = useState<string>('Kitchen');
+  const [unassignTarget, setUnassignTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
 
   const loadData = useCallback(() => {
     if (!branch) return;
@@ -190,12 +195,16 @@ export function BranchEmployeesDialog({
 
   // Handle removing employee from this branch
   const handleRemoveFromBranch = (employeeId: string, employeeName: string) => {
-    if (!confirm(`Are you sure you want to unassign ${employeeName} from this branch?`)) {
-      return;
-    }
+    setUnassignTarget({ id: employeeId, name: employeeName });
+  };
+
+  const confirmRemoveFromBranch = () => {
+    if (!unassignTarget || !branch) return;
+    const { id } = unassignTarget;
+    setUnassignTarget(null);
 
     startTransition(async () => {
-      const res = await unassignEmployeeFromBranch(employeeId, branch.id);
+      const res = await unassignEmployeeFromBranch(id, branch.id);
       if (res.success) {
         toast.success(res.data?.message || 'Employee unassigned from branch.');
         loadData();
@@ -497,6 +506,23 @@ export function BranchEmployeesDialog({
           )}
         </div>
       </DialogContent>
+
+      <ConfirmDialog
+        open={Boolean(unassignTarget)}
+        onOpenChange={(next) => {
+          if (!next) setUnassignTarget(null);
+        }}
+        title="Unassign Staff Member?"
+        description={
+          unassignTarget
+            ? `Remove ${unassignTarget.name} from ${branch?.name ?? 'this branch'}?`
+            : undefined
+        }
+        confirmLabel="Unassign"
+        variant="destructive"
+        isLoading={isPending}
+        onConfirm={confirmRemoveFromBranch}
+      />
     </Dialog>
   );
 }

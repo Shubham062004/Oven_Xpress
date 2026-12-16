@@ -516,7 +516,7 @@ export function NotificationCenterClient({
           >
             Unread
             {data.stats.unread > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-600 text-white font-bold">
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-rose-600 text-white font-bold">
                 {data.stats.unread}
               </span>
             )}

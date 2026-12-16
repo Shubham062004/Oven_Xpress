@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useTransition } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
@@ -29,6 +31,7 @@ import {
   evaluateAlertsAction,
 } from '@/lib/notifications/actions';
 import { reviewLeaveRequestAction } from '@/lib/attendance/leave-actions';
+import { SEMANTIC_BADGE_STYLES } from '@/components/ui/status-badge';
 import type { NotificationItem } from '@/lib/notifications/types';
 
 interface DashboardAlertWidgetProps {
@@ -90,6 +93,7 @@ export function DashboardAlertWidget({
   initialNotifications,
   initialStats,
 }: DashboardAlertWidgetProps) {
+  const rolePrefix = getRolePrefix(usePathname());
   const router = useRouter();
   const [notifications, setNotifications] = useState<NotificationItem[]>(
     initialNotifications ?? []
@@ -220,26 +224,26 @@ export function DashboardAlertWidget({
   const displayNotifications = notifications;
 
   return (
-    <Card className="rounded-2xl border border-border/80 shadow-xs overflow-hidden min-w-0 w-full">
-      <CardHeader className="p-3 sm:p-4 border-b border-border/40 bg-muted/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+    <Card className="rounded-xl border-border bg-card overflow-hidden min-w-0 w-full py-0 gap-0">
+      <CardHeader className="p-3 sm:p-4 border-b border-border bg-secondary/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="size-8 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
+          <div className="size-8 rounded-lg bg-primary/12 flex items-center justify-center text-primary shrink-0">
             <AlertTriangle className="size-4" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <CardTitle className="text-sm sm:text-base font-semibold text-foreground truncate">
-                Alerts & Notifications
+                Alerts &amp; Notifications
               </CardTitle>
               {/* Badges visible on mobile too */}
               <div className="flex items-center gap-1.5 flex-wrap">
                 {stats.critical > 0 && (
-                  <Badge variant="secondary" className="text-[10px] sm:text-xs py-0 px-1.5 bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30">
+                  <Badge variant="secondary" className={`text-[10px] sm:text-xs py-0 px-1.5 border ${SEMANTIC_BADGE_STYLES.destructive}`}>
                     {stats.critical} Critical
                   </Badge>
                 )}
                 {stats.warning > 0 && (
-                  <Badge variant="secondary" className="text-[10px] sm:text-xs py-0 px-1.5 bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+                  <Badge variant="secondary" className={`text-[10px] sm:text-xs py-0 px-1.5 border ${SEMANTIC_BADGE_STYLES.warning}`}>
                     {stats.warning} Warning
                   </Badge>
                 )}
@@ -250,9 +254,6 @@ export function DashboardAlertWidget({
                 )}
               </div>
             </div>
-            <p className="text-[11px] sm:text-xs text-muted-foreground truncate">
-              Real-time operational alerts requiring attention
-            </p>
           </div>
         </div>
 
@@ -269,7 +270,7 @@ export function DashboardAlertWidget({
           </Button>
 
           <Link
-            href="/notifications"
+            href={`${rolePrefix}/notifications`}
             className={buttonVariants({
               variant: 'ghost',
               size: 'sm',
@@ -306,10 +307,10 @@ export function DashboardAlertWidget({
                 const isCritical = item.severity === 'CRITICAL';
                 const isWarning = item.severity === 'WARNING';
                 const badgeClass = isCritical
-                  ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30'
+                  ? SEMANTIC_BADGE_STYLES.destructive
                   : isWarning
-                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30'
-                  : 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30';
+                  ? SEMANTIC_BADGE_STYLES.warning
+                  : SEMANTIC_BADGE_STYLES.neutral;
 
                 // On mobile, hide items beyond index 1 unless expanded
                 const hideOnMobile = !isMobileExpanded && index >= 2;
@@ -340,7 +341,7 @@ export function DashboardAlertWidget({
                             {item.severity}
                           </Badge>
                           {item.branchName && (
-                            <span className="text-[9px] sm:text-[10px] text-muted-foreground bg-muted px-1.5 py-0.2 rounded border border-border/50 truncate max-w-28 sm:max-w-40">
+                            <span className="text-[9px] sm:text-[10px] text-muted-foreground bg-secondary px-1.5 py-0.5 rounded border border-border truncate max-w-28 sm:max-w-40">
                               {item.branchName}
                             </span>
                           )}
@@ -396,7 +397,15 @@ export function DashboardAlertWidget({
                       </div>
                     ) : item.orderCancellationMeta?.canReview ? (
                       <Link
-                        href={item.actionUrl || '/notifications'}
+                        href={
+  item.actionUrl
+    ? item.actionUrl.startsWith('/owner/') ||
+      item.actionUrl.startsWith('/manager/') ||
+      item.actionUrl.startsWith('/staff/')
+      ? item.actionUrl
+      : `${rolePrefix}${item.actionUrl.startsWith('/') ? item.actionUrl : '/' + item.actionUrl}`
+    : `${rolePrefix}/notifications`
+}
                         className={buttonVariants({
                           variant: 'destructive',
                           size: 'sm',

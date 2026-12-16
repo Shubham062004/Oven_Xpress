@@ -67,11 +67,21 @@ export function TableManagementDialog({
   useEffect(() => {
     let active = true;
     if (open && branchId) {
-      void getBranchTables(branchId).then((res) => {
-        if (active && res.success && res.data) {
-          setTables(res.data);
-        }
-      });
+      void getBranchTables(branchId)
+        .then((res) => {
+          if (!active) return;
+          if (res.success && res.data) {
+            setTables(res.data);
+          } else {
+            toast.error(res.error || 'Failed to load tables');
+          }
+        })
+        .catch(() => {
+          if (active) toast.error('Failed to load tables');
+        })
+        .finally(() => {
+          if (active) setIsLoading(false);
+        });
     }
     return () => {
       active = false;

@@ -136,13 +136,13 @@ export function StockTransferDialog({
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+            <div className="p-2 rounded-lg bg-primary/12 text-primary">
               <ArrowRightLeft className="h-5 w-5" />
             </div>
             <div>
               <DialogTitle>Branch Stock Transfer</DialogTitle>
               <DialogDescription>
-                Move ingredients between branches with atomic linked transaction records.
+                Transfer ingredients between branches.
               </DialogDescription>
             </div>
           </div>
@@ -287,7 +287,7 @@ export function StockTransferDialog({
             />
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0 pt-2">
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
@@ -296,7 +296,7 @@ export function StockTransferDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={isPending} className="gap-1.5 bg-indigo-600 hover:bg-indigo-700">
+            <Button type="submit" disabled={isPending} className="gap-1.5">
               {isPending ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />

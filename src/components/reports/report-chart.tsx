@@ -17,6 +17,7 @@ import {
   Legend,
 } from 'recharts';
 import { formatCurrency, formatHour } from '@/lib/reports/constants';
+import { CHART_AXIS_STROKE, CHART_GRID_STROKE } from '@/components/ui/status-badge';
 
 const emptySubscribe = () => () => {};
 function useMounted() {
@@ -28,12 +29,12 @@ function useMounted() {
 }
 
 const PALETTE = [
-  '#f97316', // primary / orange
+  '#f4511e', // primary / orange
   '#3b82f6', // blue
   '#10b981', // emerald
-  '#8b5cf6', // violet
-  '#ec4899', // pink
-  '#eab308', // amber
+  '#f59e0b', // amber
+  '#78716c', // stone
+  '#eab308', // yellow
   '#06b6d4', // cyan
 ];
 
@@ -69,10 +70,10 @@ export function RevenueTrendChart({ data, height = 280 }: RevenueTrendChartProps
               <stop offset="95%" stopColor="#f97316" stopOpacity={0.0} />
             </linearGradient>
           </defs>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border) / 0.4)" />
+          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_GRID_STROKE} />
           <XAxis
             dataKey="date"
-            tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+            tick={{ fontSize: 11, fill: CHART_AXIS_STROKE }}
             axisLine={false}
             tickLine={false}
             tickFormatter={(val) => {
@@ -81,7 +82,7 @@ export function RevenueTrendChart({ data, height = 280 }: RevenueTrendChartProps
             }}
           />
           <YAxis
-            tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+            tick={{ fontSize: 11, fill: CHART_AXIS_STROKE }}
             axisLine={false}
             tickLine={false}
             tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
@@ -143,16 +144,16 @@ export function HourlyBarChart({ data, height = 240 }: HourlyBarChartProps) {
     <div style={{ height, width: '100%' }}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border) / 0.4)" />
+          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_GRID_STROKE} />
           <XAxis
             dataKey="hour"
-            tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
+            tick={{ fontSize: 10, fill: CHART_AXIS_STROKE }}
             axisLine={false}
             tickLine={false}
             tickFormatter={(h) => formatHour(Number(h))}
           />
           <YAxis
-            tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+            tick={{ fontSize: 11, fill: CHART_AXIS_STROKE }}
             axisLine={false}
             tickLine={false}
           />
@@ -175,7 +176,7 @@ export function HourlyBarChart({ data, height = 240 }: HourlyBarChartProps) {
               return null;
             }}
           />
-          <Bar dataKey="orderCount" fill="#3b82f6" radius={[6, 6, 0, 0]} />
+          <Bar dataKey="orderCount" fill="#f4511e" radius={[6, 6, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>

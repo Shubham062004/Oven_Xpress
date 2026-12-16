@@ -2,6 +2,8 @@
 
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   FileSpreadsheet,
   TrendingUp,
@@ -195,6 +197,7 @@ interface ReportHubClientProps {
 
 export function ReportHubClient({ userPermissions, isOwner }: ReportHubClientProps) {
   const isSuper = Boolean(isOwner);
+  const rolePrefix = getRolePrefix(usePathname(), isSuper ? 'OWNER' : undefined);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
@@ -228,7 +231,7 @@ export function ReportHubClient({ userPermissions, isOwner }: ReportHubClientPro
   }, [permittedReports]);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto p-4 md:p-8">
+    <div className="space-y-6">
       {/* ─── Header ─── */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
@@ -305,7 +308,7 @@ export function ReportHubClient({ userPermissions, isOwner }: ReportHubClientPro
           {filteredReports.map((report) => {
             const Icon = report.icon;
             return (
-              <Link key={report.id} href={report.href} className="group block focus:outline-hidden">
+              <Link key={report.id} href={`${rolePrefix}${report.href}`} className="group block focus:outline-hidden">
                 <Card className="h-full border border-border/60 hover:border-primary/50 transition-all shadow-xs hover:shadow-md flex flex-col justify-between p-5 group-hover:bg-accent/5">
                   <div>
                     <div className="flex items-start justify-between gap-3 mb-3">

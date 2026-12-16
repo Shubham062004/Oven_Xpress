@@ -361,7 +361,7 @@ export function UserListClient({
       </div>
 
       {/* Desktop Table View */}
-      <div className="hidden rounded-md border border-border sm:block overflow-x-auto">
+      <Card flush className="hidden sm:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -506,7 +506,7 @@ export function UserListClient({
             )}
           </TableBody>
         </Table>
-      </div>
+      </Card>
 
       {/* Mobile Cards View */}
       <div className="space-y-3 sm:hidden">
@@ -603,18 +603,20 @@ export function UserListClient({
       </div>
 
       {/* Pagination */}
-      <DataTablePagination
-        currentPage={activePage}
-        totalPages={totalPages}
-        pageSize={pageSize}
-        totalItems={filteredUsers.length}
-        onPageChange={setCurrentPage}
-        onPageSizeChange={(newSize) => {
-          setPageSize(newSize);
-          setCurrentPage(1);
-        }}
-        itemLabel="users"
-      />
+      <Card flush>
+        <DataTablePagination
+          currentPage={activePage}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          totalItems={filteredUsers.length}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(newSize) => {
+            setPageSize(newSize);
+            setCurrentPage(1);
+          }}
+          itemLabel="users"
+        />
+      </Card>
 
       {/* Delete Single User Confirmation Dialog */}
       <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>

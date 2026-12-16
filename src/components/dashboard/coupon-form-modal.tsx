@@ -487,7 +487,7 @@ function CouponFormContent({
                 editingCoupon &&
                 editingCoupon.discountType !== 'FREE_ITEM' &&
                 editingCoupon.discountValue <= 0 && (
-                  <Badge className="bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[10px]">
+                  <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-[10px]">
                     Needs Value
                   </Badge>
                 )}
@@ -507,7 +507,7 @@ function CouponFormContent({
         {!isEditMode && recoveryContext && (
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-amber-400">
+              <span className="font-bold text-amber-700 dark:text-amber-400">
                 Customer Recovery • Order {recoveryContext.orderNumber}
               </span>
               <span className="font-semibold text-foreground">
@@ -571,7 +571,7 @@ function CouponFormContent({
             </p>
           </div>
           <div className="shrink-0 text-right">
-            <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 text-xs font-extrabold whitespace-nowrap">
+            <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25 text-xs font-extrabold whitespace-nowrap">
               {previewDiscountText}
             </span>
           </div>
@@ -643,7 +643,7 @@ function CouponFormContent({
             })}
           </div>
           {discountType === 'BILL_FIXED' && (
-            <p className="text-[11px] text-emerald-400/90 font-medium">
+            <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
               Applies to the complete bill — items, GST, packaging &amp; delivery charges.
             </p>
           )}

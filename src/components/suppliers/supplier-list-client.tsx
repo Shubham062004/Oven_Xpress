@@ -19,6 +19,8 @@ import {
 import { toast } from 'sonner';
 import { SupplierStatus } from '@prisma/client';
 
+import { usePathname } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import { useAuth } from '@/providers/auth-provider';
 import { hasPermission } from '@/lib/permissions/check';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
@@ -73,7 +75,9 @@ export function SupplierListClient({
   initialSuppliers,
   initialStats,
 }: SupplierListClientProps) {
+  const pathname = usePathname();
   const user = useAuth();
+  const rolePrefix = getRolePrefix(pathname, user?.role);
   const [isPending, startTransition] = useTransition();
 
   const [suppliers, setSuppliers] = useState<SupplierListItem[]>(initialSuppliers);
@@ -166,10 +170,7 @@ export function SupplierListClient({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <PageHeader
-        title="Suppliers Directory"
-        description="Manage master vendor profiles, contact details, and procurement history across all branches."
-      >
+      <PageHeader title="Suppliers">
         {canCreate && (
           <Button onClick={() => setCreateDialogOpen(true)} className="gap-2 shadow-sm">
             <Plus className="size-4" />
@@ -234,7 +235,7 @@ export function SupplierListClient({
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               Total Purchase Orders
             </CardTitle>
-            <div className="p-2 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400">
+            <div className="p-2 rounded-md bg-primary/10 text-primary">
               <ShoppingBag className="size-4" />
             </div>
           </CardHeader>
@@ -272,7 +273,7 @@ export function SupplierListClient({
       </div>
 
       {/* Table Section */}
-      <Card className="border-border/60 shadow-xs overflow-hidden">
+      <Card flush className="border-border/60">
         {isPending ? (
           <div className="p-6">
             <TableSkeleton rows={5} columns={6} />
@@ -319,7 +320,7 @@ export function SupplierListClient({
                       <TableCell>
                         <div className="font-medium text-foreground">
                           <Link
-                            href={`/suppliers/${sup.id}`}
+                            href={`${rolePrefix}/suppliers/${sup.id}`}
                             className="hover:underline hover:text-primary transition-colors flex items-center gap-1.5"
                           >
                             <Truck className="size-3.5 text-muted-foreground" />
@@ -400,7 +401,7 @@ export function SupplierListClient({
                             }
                           />
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem render={<Link href={`/suppliers/${sup.id}`} />}>
+                            <DropdownMenuItem render={<Link href={`${rolePrefix}/suppliers/${sup.id}`} />}>
                               <Eye className="mr-2 size-4" />
                               View Details
                             </DropdownMenuItem>
@@ -446,7 +447,7 @@ export function SupplierListClient({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <Link
-                        href={`/suppliers/${sup.id}`}
+                        href={`${rolePrefix}/suppliers/${sup.id}`}
                         className="font-medium text-base hover:text-primary transition-colors flex items-center gap-1.5"
                       >
                         <Truck className="size-4 text-muted-foreground" />
@@ -498,7 +499,7 @@ export function SupplierListClient({
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Link
-                        href={`/suppliers/${sup.id}`}
+                        href={`${rolePrefix}/suppliers/${sup.id}`}
                         className={buttonVariants({
                           variant: 'ghost',
                           size: 'sm',

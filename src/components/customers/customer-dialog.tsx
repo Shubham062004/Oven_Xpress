@@ -17,6 +17,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { createCustomer, updateCustomer } from '@/lib/customers/actions';
 import type { CustomerListItem, CustomerStatus } from '@/lib/customers/types';
 
@@ -201,16 +208,23 @@ export function CustomerDialog({
                 <Label htmlFor="status" className="text-xs font-semibold">
                   Account Status
                 </Label>
-                <select
-                  id="status"
+                <Select
                   value={status}
-                  onChange={(e) => setStatus(e.target.value as CustomerStatus)}
+                  onValueChange={(v) => v && setStatus(v as CustomerStatus)}
                   disabled={isPending}
-                  className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
                 >
-                  <option value="ACTIVE">ACTIVE - Ordering Enabled</option>
-                  <option value="INACTIVE">INACTIVE - Account Deactivated</option>
-                </select>
+                  <SelectTrigger id="status" className="w-full h-9 text-sm">
+                    <SelectValue>
+                      {status === 'ACTIVE'
+                        ? 'ACTIVE - Ordering Enabled'
+                        : 'INACTIVE - Account Deactivated'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ACTIVE">ACTIVE - Ordering Enabled</SelectItem>
+                    <SelectItem value="INACTIVE">INACTIVE - Account Deactivated</SelectItem>
+                  </SelectContent>
+                </Select>
                 <p className="text-[11px] text-muted-foreground">
                   Deactivating a customer will not delete past orders, payments, reviews, or logged issues.
                 </p>
@@ -218,7 +232,7 @@ export function CustomerDialog({
             )}
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"

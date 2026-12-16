@@ -69,19 +69,15 @@ export function BranchDeleteDialog({
             <AlertTriangle className="size-5 shrink-0" />
             <DialogTitle>Delete Branch</DialogTitle>
           </div>
-          <DialogDescription className="space-y-2 pt-2 text-left text-sm text-muted-foreground">
-            <p>
-              Are you sure you want to delete{' '}
-              <strong className="font-semibold text-foreground">{branch.name}</strong>{' '}
-              (<span className="font-mono text-xs">{branch.code}</span>)?
-            </p>
-            <p className="text-xs leading-relaxed text-muted-foreground/90">
-              Deleting a branch may affect associated operational records. Historical orders,
-              payments, inventory movements, attendance and audit records are strictly
-              preserved for business integrity. Active branches with historical operations will
-              be safely deactivated rather than permanently removed.
-            </p>
+          <DialogDescription>
+            Are you sure you want to delete{' '}
+            <strong className="font-semibold text-foreground">{branch.name}</strong>{' '}
+            (<span className="font-mono text-xs">{branch.code}</span>)?
           </DialogDescription>
+          <p className="pt-1 text-left text-xs leading-relaxed text-muted-foreground">
+            Historical orders, payments, inventory movements, attendance, and audit records are
+            preserved. Active branches with history will be deactivated instead of removed.
+          </p>
         </DialogHeader>
 
         {errorMessage && (
@@ -93,7 +89,7 @@ export function BranchDeleteDialog({
           </div>
         )}
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}

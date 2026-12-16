@@ -75,7 +75,7 @@ export function AttendanceReportClient({
       params.set(key, value);
     }
     params.set('page', '1');
-    router.push(`/reports/attendance?${params.toString()}`);
+    router.push(`?${params.toString()}`);
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {

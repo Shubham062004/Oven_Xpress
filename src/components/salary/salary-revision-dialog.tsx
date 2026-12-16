@@ -22,6 +22,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 interface SalaryRevisionDialogProps {
   open: boolean;
@@ -146,18 +153,28 @@ export function SalaryRevisionDialog({
               <Label htmlFor="revision-employee" className="text-sm font-semibold">
                 Employee
               </Label>
-              <select
-                id="revision-employee"
+              <Select
                 value={selectedEmployeeId}
-                onChange={(e) => setSelectedEmployeeId(e.target.value)}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                onValueChange={(v) => setSelectedEmployeeId(v ?? '')}
               >
-                {employees.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.firstName} {emp.lastName} ({emp.employeeCode}) – {emp.designation}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="revision-employee" className="w-full h-9 text-sm">
+                  <SelectValue placeholder="Select employee">
+                    {(() => {
+                      const emp = employees.find((e) => e.id === selectedEmployeeId);
+                      return emp
+                        ? `${emp.firstName} ${emp.lastName} (${emp.employeeCode}) – ${emp.designation}`
+                        : 'Select employee';
+                    })()}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {employees.map((emp) => (
+                    <SelectItem key={emp.id} value={emp.id}>
+                      {emp.firstName} {emp.lastName} ({emp.employeeCode}) – {emp.designation}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {/* Current vs New Salary Box */}

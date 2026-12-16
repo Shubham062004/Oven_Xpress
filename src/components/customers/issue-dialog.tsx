@@ -16,6 +16,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { createCustomerIssue, getAssignableStaff } from '@/lib/customers/actions';
 import type { IssueType, IssuePriority } from '@/lib/customers/types';
 
@@ -164,22 +171,29 @@ export function IssueDialog({
               <Label className="flex items-center gap-1.5 text-xs font-semibold">
                 <Building2 className="size-3.5 text-muted-foreground" /> Responsible Branch *
               </Label>
-              <select
+              <Select
                 value={selectedBranchId}
-                onChange={(e) => {
-                  setSelectedBranchId(e.target.value);
-                  setAssignedTo('');
+                onValueChange={(v) => {
+                  if (v) {
+                    setSelectedBranchId(v);
+                    setAssignedTo('');
+                  }
                 }}
                 disabled={!!defaultBranchId || isPending}
-                className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:opacity-75"
-                required
               >
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full h-9 text-sm">
+                  <SelectValue placeholder="Select branch">
+                    {branches.find((b) => b.id === selectedBranchId)?.name || 'Select branch'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {branches.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {/* Type and Priority */}
@@ -188,39 +202,70 @@ export function IssueDialog({
                 <Label className="flex items-center gap-1.5 text-xs font-semibold">
                   <Tag className="size-3.5 text-muted-foreground" /> Issue Category *
                 </Label>
-                <select
+                <Select
                   value={type}
-                  onChange={(e) => setType(e.target.value as IssueType)}
+                  onValueChange={(v) => v && setType(v as IssueType)}
                   disabled={isPending}
-                  className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
                 >
-                  <option value="FOOD_QUALITY">Food Quality</option>
-                  <option value="WRONG_ORDER">Wrong Order</option>
-                  <option value="MISSING_ITEM">Missing Item</option>
-                  <option value="LATE_ORDER">Late Order / Delay</option>
-                  <option value="PAYMENT">Payment Discrepancy</option>
-                  <option value="STAFF_SERVICE">Staff Service</option>
-                  <option value="CLEANLINESS">Cleanliness</option>
-                  <option value="DELIVERY">Delivery Problem</option>
-                  <option value="OTHER">Other Inquiry</option>
-                </select>
+                  <SelectTrigger className="w-full h-9 text-sm">
+                    <SelectValue>
+                      {
+                        {
+                          FOOD_QUALITY: 'Food Quality',
+                          WRONG_ORDER: 'Wrong Order',
+                          MISSING_ITEM: 'Missing Item',
+                          LATE_ORDER: 'Late Order / Delay',
+                          PAYMENT: 'Payment Discrepancy',
+                          STAFF_SERVICE: 'Staff Service',
+                          CLEANLINESS: 'Cleanliness',
+                          DELIVERY: 'Delivery Problem',
+                          OTHER: 'Other Inquiry',
+                        }[type]
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="FOOD_QUALITY">Food Quality</SelectItem>
+                    <SelectItem value="WRONG_ORDER">Wrong Order</SelectItem>
+                    <SelectItem value="MISSING_ITEM">Missing Item</SelectItem>
+                    <SelectItem value="LATE_ORDER">Late Order / Delay</SelectItem>
+                    <SelectItem value="PAYMENT">Payment Discrepancy</SelectItem>
+                    <SelectItem value="STAFF_SERVICE">Staff Service</SelectItem>
+                    <SelectItem value="CLEANLINESS">Cleanliness</SelectItem>
+                    <SelectItem value="DELIVERY">Delivery Problem</SelectItem>
+                    <SelectItem value="OTHER">Other Inquiry</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="grid gap-2">
                 <Label className="flex items-center gap-1.5 text-xs font-semibold">
                   Priority Level *
                 </Label>
-                <select
+                <Select
                   value={priority}
-                  onChange={(e) => setPriority(e.target.value as IssuePriority)}
+                  onValueChange={(v) => v && setPriority(v as IssuePriority)}
                   disabled={isPending}
-                  className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
                 >
-                  <option value="LOW">Low - General Feedback</option>
-                  <option value="MEDIUM">Medium - Attention Needed</option>
-                  <option value="HIGH">High - Urgent Resolution</option>
-                  <option value="URGENT">Urgent - Critical Escalation</option>
-                </select>
+                  <SelectTrigger className="w-full h-9 text-sm">
+                    <SelectValue>
+                      {
+                        {
+                          LOW: 'Low - General Feedback',
+                          MEDIUM: 'Medium - Attention Needed',
+                          HIGH: 'High - Urgent Resolution',
+                          URGENT: 'Urgent - Critical Escalation',
+                        }[priority]
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="LOW">Low - General Feedback</SelectItem>
+                    <SelectItem value="MEDIUM">Medium - Attention Needed</SelectItem>
+                    <SelectItem value="HIGH">High - Urgent Resolution</SelectItem>
+                    <SelectItem value="URGENT">Urgent - Critical Escalation</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
@@ -245,26 +290,39 @@ export function IssueDialog({
               <Label className="flex items-center gap-1.5 text-xs font-semibold">
                 <User className="size-3.5 text-muted-foreground" /> Assign to Branch Staff (Optional)
               </Label>
-              <select
-                value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
+              <Select
+                value={assignedTo || '__unassigned__'}
+                onValueChange={(v) => setAssignedTo(!v || v === '__unassigned__' ? '' : v)}
                 disabled={isPending}
-                className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
               >
-                <option value="">Unassigned (Queue for Branch Supervisor)</option>
-                {staffList.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.name} — {emp.designation}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full h-9 text-sm">
+                  <SelectValue>
+                    {assignedTo
+                      ? (() => {
+                          const emp = staffList.find((e) => e.id === assignedTo);
+                          return emp
+                            ? `${emp.name} — ${emp.designation}`
+                            : 'Unassigned (Queue for Branch Supervisor)';
+                        })()
+                      : 'Unassigned (Queue for Branch Supervisor)'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__unassigned__">Unassigned (Queue for Branch Supervisor)</SelectItem>
+                  {staffList.map((emp) => (
+                    <SelectItem key={emp.id} value={emp.id}>
+                      {emp.name} — {emp.designation}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <p className="text-[11px] text-muted-foreground">
                 Branch security prohibits cross-branch assignment. Only active employees belonging to the selected branch are listed.
               </p>
             </div>
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"

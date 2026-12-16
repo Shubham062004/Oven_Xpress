@@ -29,6 +29,7 @@ import {
 } from '@/lib/payments/constants';
 
 import { PageHeader } from '@/components/ui/page-header';
+import { formatDateIST, shiftISTDateStr } from '@/lib/reports/ist-date-utils';
 import { EmptyState } from '@/components/ui/empty-state';
 import { TableSkeleton } from '@/components/ui/loading-skeleton';
 import { buttonVariants } from '@/components/ui/button';
@@ -101,30 +102,24 @@ export function PaymentListClient({
 
   const canReconcile = hasPermission(user, PERMISSIONS.PAYMENT_RECONCILE);
   const isBranchRestricted = !!userBranchId;
+  const rolePrefix = user?.role ? `/${user.role.toLowerCase()}` : '';
 
-  // Compute date strings based on quick date range selection
+  // Compute IST calendar date strings based on quick date range selection
   const getDateRangeBounds = (range: string): { startDate?: string; endDate?: string } => {
-    const today = new Date();
-    const todayStr = today.toISOString().split('T')[0];
+    const todayStr = formatDateIST(new Date());
 
     switch (range) {
       case 'today':
         return { startDate: todayStr, endDate: todayStr };
       case 'yesterday': {
-        const y = new Date(today);
-        y.setDate(today.getDate() - 1);
-        const yStr = y.toISOString().split('T')[0];
+        const yStr = shiftISTDateStr(todayStr, -1);
         return { startDate: yStr, endDate: yStr };
       }
       case '7days': {
-        const d7 = new Date(today);
-        d7.setDate(today.getDate() - 7);
-        return { startDate: d7.toISOString().split('T')[0], endDate: todayStr };
+        return { startDate: shiftISTDateStr(todayStr, -7), endDate: todayStr };
       }
       case '30days': {
-        const d30 = new Date(today);
-        d30.setDate(today.getDate() - 30);
-        return { startDate: d30.toISOString().split('T')[0], endDate: todayStr };
+        return { startDate: shiftISTDateStr(todayStr, -30), endDate: todayStr };
       }
       default:
         return {};
@@ -216,14 +211,13 @@ export function PaymentListClient({
     <div className="space-y-6 min-w-0 w-full">
       {/* Header */}
       <PageHeader
-        title="Payment Management"
-        description="Audit-grade payment ledger, tender transactions, refunds, and daily cash reconciliation."
+        title="Payments"
       >
         <div className="flex items-center gap-2">
           {canReconcile && (
             <Link
-              href="/payments/reconciliation"
-              className={buttonVariants({ variant: 'outline', className: 'gap-2 shadow-xs' })}
+              href={`${rolePrefix}/payments/reconciliation`}
+              className={buttonVariants({ variant: 'outline', className: 'gap-2' })}
             >
               <FileSpreadsheet className="h-4 w-4 text-primary" />
               Daily Reconciliation
@@ -271,15 +265,15 @@ export function PaymentListClient({
         </Card>
 
         {/* UPI */}
-        <Card className="border shadow-xs min-w-0">
+        <Card className="border-border min-w-0">
           <CardHeader className="p-3 pb-1">
             <CardTitle className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5 truncate">
-              <Smartphone className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+              <Smartphone className="h-3.5 w-3.5 text-primary shrink-0" />
               <span className="truncate">UPI</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="p-3 pt-0 min-w-0">
-            <div className="text-lg sm:text-xl font-bold text-blue-600 dark:text-blue-400 truncate" title={`₹${stats.upi.amount.toFixed(2)}`}>
+            <div className="text-lg sm:text-xl font-bold text-primary truncate" title={`₹${stats.upi.amount.toFixed(2)}`}>
               ₹{stats.upi.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
             <p className="text-[11px] text-muted-foreground truncate">
@@ -289,15 +283,15 @@ export function PaymentListClient({
         </Card>
 
         {/* Card */}
-        <Card className="border shadow-xs min-w-0">
+        <Card className="border-border min-w-0">
           <CardHeader className="p-3 pb-1">
             <CardTitle className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5 truncate">
-              <CreditCard className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <CreditCard className="h-3.5 w-3.5 text-foreground shrink-0" />
               <span className="truncate">Card</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="p-3 pt-0 min-w-0">
-            <div className="text-lg sm:text-xl font-bold text-indigo-600 dark:text-indigo-400 truncate" title={`₹${stats.card.amount.toFixed(2)}`}>
+            <div className="text-lg sm:text-xl font-bold text-foreground truncate" title={`₹${stats.card.amount.toFixed(2)}`}>
               ₹{stats.card.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
             <p className="text-[11px] text-muted-foreground truncate">
@@ -307,7 +301,7 @@ export function PaymentListClient({
         </Card>
 
         {/* Online / Other */}
-        <Card className="border shadow-xs min-w-0">
+        <Card className="border-border min-w-0">
           <CardHeader className="p-3 pb-1">
             <CardTitle className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5 truncate">
               <Globe className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
@@ -325,15 +319,15 @@ export function PaymentListClient({
         </Card>
 
         {/* Refunded */}
-        <Card className="border shadow-xs min-w-0">
+        <Card className="border-border min-w-0">
           <CardHeader className="p-3 pb-1">
-            <CardTitle className="text-[11px] font-semibold text-purple-600 dark:text-purple-400 uppercase tracking-wider flex items-center gap-1.5 truncate">
+            <CardTitle className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5 truncate">
               <RotateCcw className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">Refunded</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="p-3 pt-0 min-w-0">
-            <div className="text-lg sm:text-xl font-bold text-purple-600 dark:text-purple-400 truncate" title={`₹${stats.refunded.amount.toFixed(2)}`}>
+            <div className="text-lg sm:text-xl font-bold text-amber-600 dark:text-amber-400 truncate" title={`₹${stats.refunded.amount.toFixed(2)}`}>
               ₹{stats.refunded.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
             <p className="text-[11px] text-muted-foreground truncate">
@@ -503,7 +497,7 @@ export function PaymentListClient({
                           </TableCell>
                           <TableCell className="whitespace-nowrap">
                             <Link
-                              href={`/orders/${p.orderId}`}
+                              href={`${rolePrefix}/orders/${p.orderId}`}
                               className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
                             >
                               {p.orderNumber}
@@ -573,7 +567,7 @@ export function PaymentListClient({
                             {p.paymentNumber}
                           </span>
                           <Link
-                            href={`/orders/${p.orderId}`}
+                            href={`${rolePrefix}/orders/${p.orderId}`}
                             className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline mt-0.5 truncate max-w-full"
                           >
                             <span>Order: {p.orderNumber}</span>

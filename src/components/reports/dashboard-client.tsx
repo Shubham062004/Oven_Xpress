@@ -3,7 +3,7 @@
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import {
-  DollarSign,
+  IndianRupee,
   ShoppingCart,
   TrendingUp,
   AlertTriangle,
@@ -80,6 +80,7 @@ export function DashboardClient({
     });
   };
 
+  const rolePrefix = `/${(userRole || 'owner').toLowerCase()}`;
   const todayFormatted = new Date().toLocaleDateString('en-IN', {
     weekday: 'long',
     year: 'numeric',
@@ -89,19 +90,19 @@ export function DashboardClient({
 
   return (
     <div className="space-y-6">
-      {/* ─── Hero / Header ────────────────────────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-border/40">
+      {/* ─── Header ────────────────────────────────────────────────────────── */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-border">
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              Welcome, {userName}
+              {userName}
             </h1>
             <Badge variant="outline" className="text-xs uppercase">
               {userRole}
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {todayFormatted} • Operational Overview & Executive KPIs
+            {todayFormatted}
           </p>
         </div>
 
@@ -113,13 +114,13 @@ export function DashboardClient({
             isRestricted={isBranchRestricted}
           />
           <Link
-            href="/sales"
+            href={`${rolePrefix}/sales`}
             className={buttonVariants({
               size: 'sm',
-              className: 'h-9 px-3 text-xs gap-1.5 font-medium rounded-xl',
+              className: 'h-9 px-3 text-xs gap-1.5 font-medium rounded-lg',
             })}
           >
-            Full Sales Report <ArrowRight className="w-3.5 h-3.5" />
+            Sales Report <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
       </div>
@@ -131,8 +132,8 @@ export function DashboardClient({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {data.lowStockCount > 0 && (
             <Link
-              href="/inventory"
-              className="flex items-center justify-between p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/15 transition-colors group"
+              href={`${rolePrefix}/inventory`}
+              className="flex items-center justify-between p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 hover:bg-amber-500/15 transition-colors group"
             >
               <div className="flex items-center gap-2.5">
                 <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
@@ -148,16 +149,16 @@ export function DashboardClient({
 
           {data.pendingExpenseApprovals > 0 && (
             <Link
-              href="/expenses"
-              className="flex items-center justify-between p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500/15 transition-colors group"
+              href={`${rolePrefix}/expenses`}
+              className="flex items-center justify-between p-3 rounded-xl bg-red-500/10 border border-red-500/25 hover:bg-red-500/15 transition-colors group"
             >
               <div className="flex items-center gap-2.5">
-                <Clock className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                <Clock className="w-4 h-4 text-red-600 dark:text-red-400" />
                 <span className="text-xs font-semibold text-foreground">
                   Pending Expenses
                 </span>
               </div>
-              <Badge variant="secondary" className="text-xs font-bold bg-rose-500/20 text-rose-700 dark:text-rose-300">
+              <Badge variant="secondary" className="text-xs font-bold bg-red-500/20 text-red-700 dark:text-red-300">
                 {data.pendingExpenseApprovals} to review
               </Badge>
             </Link>
@@ -165,16 +166,16 @@ export function DashboardClient({
 
           {data.pendingSalaryReviews > 0 && (
             <Link
-              href="/salary/records"
-              className="flex items-center justify-between p-3 rounded-xl bg-sky-500/10 border border-sky-500/20 hover:bg-sky-500/15 transition-colors group"
+              href={`${rolePrefix}/salary`}
+              className="flex items-center justify-between p-3 rounded-xl bg-primary/10 border border-primary/25 hover:bg-primary/15 transition-colors group"
             >
               <div className="flex items-center gap-2.5">
-                <Clock className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                <Clock className="w-4 h-4 text-primary" />
                 <span className="text-xs font-semibold text-foreground">
                   Pending Salary Records
                 </span>
               </div>
-              <Badge variant="secondary" className="text-xs font-bold bg-sky-500/20 text-sky-700 dark:text-sky-300">
+              <Badge variant="secondary" className="text-xs font-bold bg-primary/15 text-primary">
                 {data.pendingSalaryReviews} pending
               </Badge>
             </Link>
@@ -188,7 +189,7 @@ export function DashboardClient({
           title="Today's Net Revenue"
           value={formatCurrency(data.todaySales)}
           subtitle="Realized sales today"
-          icon={<DollarSign className="w-4 h-4" />}
+          icon={<IndianRupee className="w-4 h-4" />}
           variant="primary"
           loading={isPending}
         />
@@ -227,15 +228,15 @@ export function DashboardClient({
       {/* ─── Operational Charts & Insights Grid ───────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Top Selling Items (Takes 1 col on desktop) */}
-        <Card className="rounded-2xl border border-border/60 bg-card/60 backdrop-blur-sm overflow-hidden shadow-xs">
-          <CardHeader className="p-5 border-b border-border/40 flex flex-row items-center justify-between">
+        <Card className="border-border bg-card overflow-hidden">
+          <CardHeader className="p-5 border-b border-border flex flex-row items-center justify-between">
             <div>
               <CardTitle className="text-base font-semibold tracking-tight flex items-center gap-1.5">
-                <Flame className="w-4 h-4 text-orange-500" /> Top Sellers Today
+                <Flame className="w-4 h-4 text-primary" /> Top Sellers Today
               </CardTitle>
             </div>
             <Link
-              href="/sales/products"
+              href={`${rolePrefix}/sales/products`}
               className={buttonVariants({
                 variant: 'ghost',
                 size: 'sm',
@@ -281,10 +282,10 @@ export function DashboardClient({
         </Card>
 
         {/* Order Types Split (Takes 1 col on desktop) */}
-        <Card className="rounded-2xl border border-border/60 bg-card/60 backdrop-blur-sm overflow-hidden shadow-xs">
-          <CardHeader className="p-5 border-b border-border/40">
+        <Card className="border-border bg-card overflow-hidden">
+          <CardHeader className="p-5 border-b border-border">
             <CardTitle className="text-base font-semibold tracking-tight flex items-center gap-1.5">
-              <UtensilsCrossed className="w-4 h-4 text-sky-500" /> Order Channels
+              <UtensilsCrossed className="w-4 h-4 text-primary" /> Order Channels
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4">
@@ -300,8 +301,8 @@ export function DashboardClient({
         </Card>
 
         {/* Payment Methods Split (Takes 1 col on desktop) */}
-        <Card className="rounded-2xl border border-border/60 bg-card/60 backdrop-blur-sm overflow-hidden shadow-xs">
-          <CardHeader className="p-5 border-b border-border/40">
+        <Card className="border-border bg-card overflow-hidden">
+          <CardHeader className="p-5 border-b border-border">
             <CardTitle className="text-base font-semibold tracking-tight flex items-center gap-1.5">
               <CreditCard className="w-4 h-4 text-emerald-500" /> Settlement Methods
             </CardTitle>
@@ -321,15 +322,15 @@ export function DashboardClient({
 
       {/* ─── Multi-Branch Overview (if user has permission) ───────────────── */}
       {canViewBranches && data.branchOverview.length > 0 && (
-        <Card className="rounded-2xl border border-border/60 bg-card/60 backdrop-blur-sm overflow-hidden shadow-xs">
-          <CardHeader className="p-5 border-b border-border/40 flex flex-row items-center justify-between">
+        <Card className="border-border bg-card overflow-hidden">
+          <CardHeader className="p-5 border-b border-border flex flex-row items-center justify-between">
             <div>
               <CardTitle className="text-base font-semibold tracking-tight flex items-center gap-1.5">
                 <Building2 className="w-4 h-4 text-primary" /> Branch Performance Today
               </CardTitle>
             </div>
             <Link
-              href="/reports/profit-loss"
+              href={`${rolePrefix}/reports/profit-loss`}
               className={buttonVariants({
                 variant: 'outline',
                 size: 'sm',

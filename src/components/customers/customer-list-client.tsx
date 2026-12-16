@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   Users,
   Search,
@@ -29,7 +30,15 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { CustomerDialog } from '@/components/customers/customer-dialog';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 
@@ -50,8 +59,10 @@ export function CustomerListClient({
   currentStatus,
   currentSearch = '',
 }: CustomerListClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const authUser = useAuth();
+  const rolePrefix = getRolePrefix(pathname, authUser?.role);
   const [isPending, startTransition] = useTransition();
 
   const [search, setSearch] = useState(currentSearch);
@@ -60,6 +71,7 @@ export function CustomerListClient({
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<CustomerListItem | null>(null);
+  const [statusToggleTarget, setStatusToggleTarget] = useState<CustomerListItem | null>(null);
 
   const canCreate = hasPermission(authUser, PERMISSIONS.CUSTOMER_CREATE);
   const canUpdate = hasPermission(authUser, PERMISSIONS.CUSTOMER_UPDATE);
@@ -79,7 +91,7 @@ export function CustomerListClient({
     }
 
     startTransition(() => {
-      router.push(`/customers?${params.toString()}`);
+      router.push(`${rolePrefix}/customers?${params.toString()}`);
     });
   };
 
@@ -88,7 +100,7 @@ export function CustomerListClient({
     setBranchFilter('');
     setStatusFilter('');
     startTransition(() => {
-      router.push('/customers');
+      router.push(`${rolePrefix}/customers`);
     });
   };
 
@@ -103,7 +115,7 @@ export function CustomerListClient({
     }
 
     startTransition(() => {
-      router.push(`/customers?${params.toString()}`);
+      router.push(`${rolePrefix}/customers?${params.toString()}`);
     });
   };
 
@@ -116,27 +128,26 @@ export function CustomerListClient({
     params.set('pageSize', newPageSize.toString());
 
     startTransition(() => {
-      router.push(`/customers?${params.toString()}`);
+      router.push(`${rolePrefix}/customers?${params.toString()}`);
     });
   };
 
   const handleToggleStatus = (customer: CustomerListItem) => {
-    const nextStatus = customer.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    setStatusToggleTarget(customer);
+  };
+
+  const confirmToggleStatus = () => {
+    if (!statusToggleTarget) return;
+    const target = statusToggleTarget;
+    const nextStatus = target.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
     const actionLabel = nextStatus === 'ACTIVE' ? 'activate' : 'deactivate';
 
-    if (
-      !confirm(
-        `Are you sure you want to ${actionLabel} ${customer.name}? All historical orders and feedback will remain intact.`
-      )
-    ) {
-      return;
-    }
-
     startTransition(async () => {
-      const res = await toggleCustomerStatus(customer.id);
+      const res = await toggleCustomerStatus(target.id);
 
       if (res.success) {
-        toast.success(`Customer ${customer.name} marked as ${nextStatus}`);
+        toast.success(`Customer ${target.name} marked as ${nextStatus}`);
+        setStatusToggleTarget(null);
         router.refresh();
       } else {
         toast.error(res.error || `Failed to ${actionLabel} customer`);
@@ -231,21 +242,21 @@ export function CustomerListClient({
       {/* Navigation Sub-Links */}
       <div className="flex flex-wrap items-center gap-2 border-b pb-3">
         <Link
-          href="/customers"
+          href={`${rolePrefix}/customers`}
           className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm"
         >
           <Users className="size-3.5" />
           Customer Directory
         </Link>
         <Link
-          href="/reviews"
+          href={`${rolePrefix}/reviews`}
           className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <Star className="size-3.5" />
           Reviews & Moderation
         </Link>
         <Link
-          href="/feedback"
+          href={`${rolePrefix}/feedback`}
           className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <Receipt className="size-3.5" />
@@ -273,36 +284,59 @@ export function CustomerListClient({
 
             {/* Branch Filter */}
             {branches.length > 1 && (
-              <select
-                value={branchFilter}
-                onChange={(e) => {
-                  setBranchFilter(e.target.value);
-                  applyFilters(e.target.value, statusFilter, search);
+              <Select
+                value={branchFilter || '__all__'}
+                onValueChange={(v) => {
+                  const next = !v || v === '__all__' ? '' : v;
+                  setBranchFilter(next);
+                  applyFilters(next, statusFilter, search);
                 }}
-                className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
               >
-                <option value="">All Branches</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} ({b.city})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full sm:w-48 h-9 text-xs">
+                  <SelectValue placeholder="All Branches">
+                    {branchFilter
+                      ? (() => {
+                          const b = branches.find((br) => br.id === branchFilter);
+                          return b ? `${b.name} (${b.city})` : 'All Branches';
+                        })()
+                      : 'All Branches'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All Branches</SelectItem>
+                  {branches.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.name} ({b.city})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
 
             {/* Status Filter */}
-            <select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                applyFilters(branchFilter, e.target.value, search);
+            <Select
+              value={statusFilter || '__all__'}
+              onValueChange={(v) => {
+                const next = !v || v === '__all__' ? '' : v;
+                setStatusFilter(next);
+                applyFilters(branchFilter, next, search);
               }}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
-              <option value="">All Statuses</option>
-              <option value="ACTIVE">Active Only</option>
-              <option value="INACTIVE">Inactive Only</option>
-            </select>
+              <SelectTrigger className="w-full sm:w-40 h-9 text-xs">
+                <SelectValue placeholder="All Statuses">
+                  {statusFilter === 'ACTIVE'
+                    ? 'Active Only'
+                    : statusFilter === 'INACTIVE'
+                      ? 'Inactive Only'
+                      : 'All Statuses'}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Statuses</SelectItem>
+                <SelectItem value="ACTIVE">Active Only</SelectItem>
+                <SelectItem value="INACTIVE">Inactive Only</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="flex items-center gap-2">
@@ -330,8 +364,7 @@ export function CustomerListClient({
       </Card>
 
       {/* Customers Table */}
-      <Card>
-        <CardContent className="p-0">
+      <Card flush>
           {/* Desktop Table View */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -363,7 +396,7 @@ export function CustomerListClient({
                     <tr key={cust.id} className="hover:bg-muted/30 transition-colors">
                       <td className="px-4 py-3 font-medium">
                         <Link
-                          href={`/customers/${cust.id}`}
+                          href={`${rolePrefix}/customers/${cust.id}`}
                           className="hover:text-primary hover:underline"
                         >
                           {cust.name}
@@ -405,7 +438,7 @@ export function CustomerListClient({
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <Link
-                            href={`/customers/${cust.id}`}
+                            href={`${rolePrefix}/customers/${cust.id}`}
                             className={buttonVariants({
                               variant: 'ghost',
                               size: 'sm',
@@ -481,7 +514,7 @@ export function CustomerListClient({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <Link
-                        href={`/customers/${cust.id}`}
+                        href={`${rolePrefix}/customers/${cust.id}`}
                         className="font-semibold text-sm hover:text-primary hover:underline text-foreground"
                       >
                         {cust.name}
@@ -531,7 +564,7 @@ export function CustomerListClient({
 
                   <div className="flex items-center justify-end gap-1.5 pt-1">
                     <Link
-                      href={`/customers/${cust.id}`}
+                      href={`${rolePrefix}/customers/${cust.id}`}
                       className={buttonVariants({
                         variant: 'ghost',
                         size: 'sm',
@@ -600,7 +633,6 @@ export function CustomerListClient({
               isLoading={isPending}
             />
           </div>
-        </CardContent>
       </Card>
 
       {/* Customer Create / Edit Dialog */}
@@ -608,6 +640,21 @@ export function CustomerListClient({
         open={isCreateOpen}
         onOpenChange={setIsCreateOpen}
         customer={editingCustomer}
+      />
+
+      <ConfirmDialog
+        open={!!statusToggleTarget}
+        onOpenChange={(o) => !o && setStatusToggleTarget(null)}
+        title={
+          statusToggleTarget?.status === 'ACTIVE'
+            ? `Deactivate ${statusToggleTarget.name}?`
+            : `Activate ${statusToggleTarget?.name ?? 'Customer'}?`
+        }
+        description="All historical orders and feedback remain intact."
+        confirmLabel={statusToggleTarget?.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+        variant={statusToggleTarget?.status === 'ACTIVE' ? 'destructive' : 'default'}
+        isLoading={isPending}
+        onConfirm={confirmToggleStatus}
       />
     </div>
   );

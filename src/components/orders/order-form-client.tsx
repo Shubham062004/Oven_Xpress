@@ -2,7 +2,7 @@
 
 import { useState, useTransition, useMemo } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Utensils,
   ShoppingBag,
@@ -34,6 +34,7 @@ import { isValidIndianMobile, sanitizePhoneInput } from '@/lib/utils/phone';
 
 import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
@@ -85,7 +86,14 @@ export function OrderFormClient({
   initialMenuItems,
 }: OrderFormClientProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const rolePrefix = pathname?.startsWith('/manager')
+    ? '/manager'
+    : pathname?.startsWith('/owner')
+      ? '/owner'
+      : '';
   const [isPending, startTransition] = useTransition();
+  const [pendingBranchId, setPendingBranchId] = useState<string | null>(null);
 
   // Selected branch
   const [branchId, setBranchId] = useState<string>(
@@ -125,16 +133,7 @@ export function OrderFormClient({
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
 
   // Handle branch change: fetch branch menu items & tables
-  const handleBranchChange = async (newBranchId: string) => {
-    if (newBranchId === branchId) return;
-
-    if (cart.length > 0) {
-      const confirmClear = window.confirm(
-        'Changing the branch will reset your cart because item pricing and availability are branch-specific. Do you want to continue?'
-      );
-      if (!confirmClear) return;
-    }
-
+  const executeBranchSwitch = async (newBranchId: string) => {
     setBranchId(newBranchId);
     setSelectedTableId('');
     setCart([]);
@@ -162,6 +161,15 @@ export function OrderFormClient({
     } finally {
       setIsLoadingBranchData(false);
     }
+  };
+
+  const handleBranchChange = (newBranchId: string) => {
+    if (newBranchId === branchId) return;
+    if (cart.length > 0) {
+      setPendingBranchId(newBranchId);
+      return;
+    }
+    void executeBranchSwitch(newBranchId);
   };
 
   // Adjust delivery charge default when switching order type
@@ -373,15 +381,14 @@ export function OrderFormClient({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <Link
-            href="/orders"
+            href={`${rolePrefix}/orders`}
             className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground mb-2"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to Orders
           </Link>
           <PageHeader
-            title="Create New Order"
-            description="Fast restaurant POS order creation for Dine-In, Takeaway, and Delivery."
+            title="New Order"
           />
         </div>
 
@@ -527,7 +534,7 @@ export function OrderFormClient({
                             {table.capacity} Seats
                           </span>
                           <span
-                            className={`text-[9px] uppercase tracking-wider font-semibold mt-1 px-1.5 py-0.2 rounded ${
+                            className={`text-[9px] uppercase tracking-wider font-semibold mt-1 px-1.5 py-0.5 rounded ${
                               isSelected
                                 ? 'bg-white/20 text-white'
                                 : table.status === TableStatus.AVAILABLE
@@ -824,18 +831,15 @@ export function OrderFormClient({
         </div>
 
         {/* Right Column: Order Cart / Summary (4 or 5 cols) */}
-        <div className="lg:col-span-5 sticky top-6 space-y-4">
-          <Card className="border shadow-md">
-            <CardHeader className="pb-3 border-b bg-muted/20">
+        <div className="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
+          <Card className="border-border bg-card">
+            <CardHeader className="pb-3 border-b border-border bg-secondary/40">
               <div className="flex items-center justify-between">
                 <div>
                   <CardTitle className="text-base font-semibold flex items-center gap-2">
                     <ShoppingBag className="h-4 w-4 text-primary" />
                     Current Order ({cart.reduce((s, i) => s + i.quantity, 0)} items)
                   </CardTitle>
-                  <CardDescription className="text-xs">
-                    Review and finalize items before placing the order.
-                  </CardDescription>
                 </div>
                 {cart.length > 0 && (
                   <Button
@@ -1043,6 +1047,23 @@ export function OrderFormClient({
           </Card>
         </div>
       </div>
+      <ConfirmDialog
+        open={Boolean(pendingBranchId)}
+        onOpenChange={(open) => {
+          if (!open) setPendingBranchId(null);
+        }}
+        title="Switch Branch?"
+        description="Changing the branch clears your current order items because pricing and availability are branch-specific."
+        confirmLabel="Clear & Switch"
+        variant="destructive"
+        onConfirm={() => {
+          const target = pendingBranchId;
+          setPendingBranchId(null);
+          if (target) {
+            void executeBranchSwitch(target);
+          }
+        }}
+      />
     </div>
   );
 }

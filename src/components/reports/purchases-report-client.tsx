@@ -76,7 +76,7 @@ export function PurchasesReportClient({
       params.set(key, value);
     }
     params.set('page', '1');
-    router.push(`/reports/purchases?${params.toString()}`);
+    router.push(`?${params.toString()}`);
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {

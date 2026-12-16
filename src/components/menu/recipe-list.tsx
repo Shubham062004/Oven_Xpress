@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { formatCurrency } from '@/lib/utils/currency';
 import {
   Search,
@@ -41,6 +42,12 @@ interface RecipeListProps {
 }
 
 export function RecipeList({ items, categories }: RecipeListProps) {
+  const pathname = usePathname();
+  const rolePrefix = pathname?.startsWith('/manager')
+    ? '/manager'
+    : pathname?.startsWith('/owner')
+      ? '/owner'
+      : '';
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [bomFilter, setBomFilter] = useState<'ALL' | 'CONFIGURED' | 'MISSING'>('ALL');
@@ -154,7 +161,7 @@ export function RecipeList({ items, categories }: RecipeListProps) {
                   <TableRow key={item.id} className="hover:bg-muted/30 transition-colors">
                     <TableCell>
                       <Link
-                        href={`/menu/items/${item.id}`}
+                        href={`${rolePrefix}/menu/items/${item.id}`}
                         className="font-semibold text-foreground hover:underline flex items-center gap-1.5 group"
                       >
                         {item.name}
@@ -203,7 +210,7 @@ export function RecipeList({ items, categories }: RecipeListProps) {
 
                     <TableCell className="text-right">
                       <Link
-                        href={`/menu/items/${item.id}`}
+                        href={`${rolePrefix}/menu/items/${item.id}`}
                         className={buttonVariants({
                           variant: 'outline',
                           size: 'sm',
@@ -227,7 +234,7 @@ export function RecipeList({ items, categories }: RecipeListProps) {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <Link
-                      href={`/menu/items/${item.id}`}
+                      href={`${rolePrefix}/menu/items/${item.id}`}
                       className="font-semibold text-foreground hover:underline"
                     >
                       {item.name}
@@ -258,7 +265,7 @@ export function RecipeList({ items, categories }: RecipeListProps) {
                     Base: {formatCurrency(item.price)}
                   </span>
                   <Link
-                    href={`/menu/items/${item.id}`}
+                    href={`${rolePrefix}/menu/items/${item.id}`}
                     className={buttonVariants({
                       variant: 'outline',
                       size: 'sm',

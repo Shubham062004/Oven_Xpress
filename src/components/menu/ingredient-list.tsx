@@ -239,8 +239,8 @@ export function IngredientList({
                             onClick={() => handleOpenStatusDialog(ing)}
                             className={`h-8 px-2 text-xs ${
                               ing.status === 'ACTIVE'
-                                ? 'text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:text-amber-400'
-                                : 'text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400'
+                                ? 'text-amber-600 hover:text-amber-500 hover:bg-amber-500/10 dark:text-amber-400'
+                                : 'text-emerald-600 hover:text-emerald-500 hover:bg-emerald-500/10 dark:text-emerald-400'
                             }`}
                             title={ing.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
                           >

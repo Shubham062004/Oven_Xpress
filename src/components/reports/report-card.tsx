@@ -44,9 +44,9 @@ const VARIANT_STYLES = {
     glow: 'hover:border-rose-500/40',
   },
   info: {
-    border: 'border-sky-500/20',
-    iconBg: 'bg-sky-500/10 text-sky-600 dark:text-sky-400',
-    glow: 'hover:border-sky-500/40',
+    border: 'border-amber-500/20',
+    iconBg: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+    glow: 'hover:border-amber-500/40',
   },
 };
 

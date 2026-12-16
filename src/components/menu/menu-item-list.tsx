@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { formatCurrency } from '@/lib/utils/currency';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 import {
@@ -68,6 +69,12 @@ export function MenuItemList({
   canDeactivate,
   onRefresh,
 }: MenuItemListProps) {
+  const pathname = usePathname();
+  const rolePrefix = pathname?.startsWith('/manager')
+    ? '/manager'
+    : pathname?.startsWith('/owner')
+      ? '/owner'
+      : '';
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
@@ -233,7 +240,7 @@ export function MenuItemList({
                     <TableCell>
                       <div>
                         <Link
-                          href={`/menu/items/${item.id}`}
+                          href={`${rolePrefix}/menu/items/${item.id}`}
                           className="font-semibold text-foreground hover:underline flex items-center gap-1.5 group"
                         >
                           {item.name}
@@ -307,7 +314,7 @@ export function MenuItemList({
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
                         <Link
-                          href={`/menu/items/${item.id}`}
+                          href={`${rolePrefix}/menu/items/${item.id}`}
                           className={buttonVariants({
                             variant: 'ghost',
                             size: 'sm',
@@ -333,8 +340,8 @@ export function MenuItemList({
                             onClick={() => handleOpenStatusDialog(item)}
                             className={`h-8 px-2 text-xs ${
                               item.status === 'ACTIVE'
-                                ? 'text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:text-amber-400'
-                                : 'text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400'
+                                ? 'text-amber-600 hover:text-amber-500 hover:bg-amber-500/10 dark:text-amber-400'
+                                : 'text-emerald-600 hover:text-emerald-500 hover:bg-emerald-500/10 dark:text-emerald-400'
                             }`}
                             title={item.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
                           >
@@ -357,7 +364,7 @@ export function MenuItemList({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <Link
-                        href={`/menu/items/${item.id}`}
+                        href={`${rolePrefix}/menu/items/${item.id}`}
                         className="font-semibold text-foreground hover:underline line-clamp-1"
                       >
                         {item.name}
@@ -408,7 +415,7 @@ export function MenuItemList({
 
                   <div className="flex items-center gap-1.5">
                     <Link
-                      href={`/menu/items/${item.id}`}
+                      href={`${rolePrefix}/menu/items/${item.id}`}
                       className={buttonVariants({
                         variant: 'outline',
                         size: 'sm',

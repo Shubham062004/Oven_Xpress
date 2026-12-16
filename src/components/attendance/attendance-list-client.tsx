@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useTransition, useCallback, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   Calendar,
   Clock,
@@ -138,8 +139,10 @@ export function AttendanceListClient({
   employees,
   todayDate,
 }: AttendanceListClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const user = useAuth();
+  const rolePrefix = getRolePrefix(pathname, user?.role);
   const [isPending, startTransition] = useTransition();
 
   // Attendance Data
@@ -437,7 +440,7 @@ export function AttendanceListClient({
                   refreshAttendance(e.target.value);
                 }
               }}
-              className="h-8 w-32 sm:w-34 rounded-none border-x border-y-0 border-border/40 bg-transparent px-2 text-xs font-medium focus-visible:ring-0 dark:bg-transparent cursor-pointer scheme-dark"
+              className="h-8 w-32 sm:w-34 rounded-none border-x border-y-0 border-border/40 bg-transparent px-2 text-xs font-medium focus-visible:ring-0 dark:bg-transparent cursor-pointer"
               disabled={isPending}
               aria-label="Attendance date"
             />
@@ -683,7 +686,7 @@ export function AttendanceListClient({
       ) : (
         <>
           {/* Desktop Table with Clickable Sort Headers (Shift column removed) */}
-          <div className="hidden md:block rounded-lg border bg-card shadow-xs overflow-hidden">
+          <Card flush className="hidden md:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -863,7 +866,7 @@ export function AttendanceListClient({
                             variant="ghost"
                             size="sm"
                             className="h-8 w-8 p-0"
-                            onClick={() => router.push(`/attendance/${record.id}`)}
+                            onClick={() => router.push(`${rolePrefix}/attendance/${record.id}`)}
                             title="View Details"
                             aria-label={`View details for ${record.employee.firstName} ${record.employee.lastName}`}
                           >
@@ -892,7 +895,7 @@ export function AttendanceListClient({
                 })}
               </TableBody>
             </Table>
-          </div>
+          </Card>
 
           {/* Mobile Card List (Shift row removed) */}
           <div className="space-y-3 md:hidden">
@@ -980,7 +983,7 @@ export function AttendanceListClient({
                       variant="ghost"
                       size="sm"
                       className="min-h-9 px-3 text-xs"
-                      onClick={() => router.push(`/attendance/${record.id}`)}
+                      onClick={() => router.push(`${rolePrefix}/attendance/${record.id}`)}
                     >
                       Details
                     </Button>
@@ -1003,18 +1006,20 @@ export function AttendanceListClient({
             })}
           </div>
 
-          <DataTablePagination
-            currentPage={activePage}
-            totalPages={totalPages}
-            pageSize={pageSize}
-            totalItems={sortedAttendance.length}
-            onPageChange={setCurrentPage}
-            onPageSizeChange={(newSize) => {
-              setPageSize(newSize);
-              setCurrentPage(1);
-            }}
-            itemLabel="records"
-          />
+          <Card flush>
+            <DataTablePagination
+              currentPage={activePage}
+              totalPages={totalPages}
+              pageSize={pageSize}
+              totalItems={sortedAttendance.length}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(newSize) => {
+                setPageSize(newSize);
+                setCurrentPage(1);
+              }}
+              itemLabel="records"
+            />
+          </Card>
         </>
       )}
 
@@ -1040,7 +1045,7 @@ export function AttendanceListClient({
         attendanceRecords={attendance}
         activeEmployees={employees}
         branches={branches}
-        onViewRecord={(recordId) => router.push(`/attendance/${recordId}`)}
+        onViewRecord={(recordId) => router.push(`${rolePrefix}/attendance/${recordId}`)}
       />
     </div>
   );

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef, useTransition, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   Building2,
   Plus,
@@ -75,6 +76,7 @@ export function BranchListClient({
   initialBranches,
   initialStats,
 }: BranchListClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const user = useAuth();
   const [isPending, startTransition] = useTransition();
@@ -183,7 +185,8 @@ export function BranchListClient({
   };
 
   const handleView = (branch: BranchWithManager) => {
-    router.push(`/branches/${branch.id}`);
+    const rolePrefix = getRolePrefix(pathname, user?.role);
+    router.push(`${rolePrefix}/branches/${branch.id}`);
   };
 
   const handleFormSuccess = (updatedBranch?: BranchWithManager) => {

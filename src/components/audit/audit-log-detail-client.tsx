@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -28,6 +30,7 @@ interface AuditLogDetailClientProps {
 }
 
 export function AuditLogDetailClient({ log }: AuditLogDetailClientProps) {
+  const rolePrefix = getRolePrefix(usePathname());
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   const handleCopy = (key: string, data: unknown) => {
@@ -38,7 +41,7 @@ export function AuditLogDetailClient({ log }: AuditLogDetailClientProps) {
 
   const getActionBadgeColor = (action: string) => {
     if (action.startsWith('AUTH_')) {
-      return 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 border-purple-200 dark:border-purple-800';
+      return 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30';
     }
     if (action.includes('CREATE') || action.includes('APPROVE') || action.includes('RECEIVE')) {
       return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
@@ -65,29 +68,29 @@ export function AuditLogDetailClient({ log }: AuditLogDetailClientProps) {
     if (!entityId) return null;
     switch (entityType) {
       case 'ORDER':
-        return `/orders/${entityId}`;
+        return `${rolePrefix}/orders/${entityId}`;
       case 'PURCHASE_ORDER':
-        return `/purchases/${entityId}`;
+        return `${rolePrefix}/purchases/${entityId}`;
       case 'EMPLOYEE':
-        return `/employees/${entityId}`;
+        return `${rolePrefix}/employees/${entityId}`;
       case 'BRANCH':
-        return `/branches/${entityId}`;
+        return `${rolePrefix}/branches/${entityId}`;
       case 'EXPENSE':
-        return `/expenses`;
+        return `${rolePrefix}/expenses`;
       case 'MENU_ITEM':
-        return `/menu`;
+        return `${rolePrefix}/menu`;
       case 'INVENTORY_ITEM':
       case 'STOCK_TRANSACTION':
-        return `/inventory`;
+        return `${rolePrefix}/inventory`;
       case 'ATTENDANCE':
-        return `/attendance`;
+        return `${rolePrefix}/attendance`;
       case 'SALARY':
       case 'SALARY_STRUCTURE':
       case 'SALARY_RECORD':
       case 'BONUS':
-        return `/salary`;
+        return `${rolePrefix}/salary`;
       case 'CUSTOMER':
-        return `/customers`;
+        return `${rolePrefix}/customers`;
       default:
         return null;
     }
@@ -105,7 +108,7 @@ export function AuditLogDetailClient({ log }: AuditLogDetailClientProps) {
       {/* Navigation and Title */}
       <div>
         <Link
-          href="/audit-logs"
+          href={`${rolePrefix}/audit-logs`}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors mb-3"
         >
           <ArrowLeft className="w-3.5 h-3.5" />

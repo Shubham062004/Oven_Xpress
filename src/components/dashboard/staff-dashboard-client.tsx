@@ -464,7 +464,7 @@ export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
       : liveTimings.phase === 'ON_LUNCH'
         ? 'bg-amber-500 animate-pulse'
         : liveTimings.phase === 'COMPLETED'
-          ? 'bg-indigo-500'
+          ? 'bg-primary'
           : 'bg-amber-500';
 
   const headerQuickPunch = !hasStaffBranch
@@ -504,7 +504,7 @@ export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
   return (
     <div className="space-y-6">
       {/* 1. Hero Shift Hub: Identity + Live Shift Control Dock (Check-In / Break / Check-Out) */}
-      <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-linear-to-br from-primary/10 via-card to-primary/5 p-4 sm:p-6 shadow-xs">
+      <div className="rounded-xl border border-border bg-card p-4 sm:p-5">
         <div className="relative z-10 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           {/* Left: Branch Pill, Greeting & Shift Metadata */}
           <div className="space-y-2 min-w-0">
@@ -575,8 +575,8 @@ export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
                 className={cn(
                   'rounded-lg border px-2.5 py-1.5 text-[11px] flex items-center justify-between sm:justify-start gap-1.5',
                   todayRec?.checkOutTime
-                    ? 'border-indigo-500/35 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
-                    : 'border-border/60 bg-background/60 text-muted-foreground'
+                    ? 'border-primary/35 bg-primary/10 text-primary'
+                    : 'border-border bg-secondary text-muted-foreground'
                 )}
               >
                 <span className="font-medium opacity-80">Out</span>
@@ -667,14 +667,14 @@ export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
                     }
                   }}
                   className={cn(
-                    'h-10 rounded-xl text-[11px] sm:text-xs font-bold gap-1.5 px-2 transition-all cursor-pointer',
+                    'h-10 rounded-lg text-[11px] sm:text-xs font-bold gap-1.5 px-2 transition-colors cursor-pointer',
                     liveTimings.phase === 'WORKING_MORNING'
-                      ? 'bg-amber-500 hover:bg-amber-400 text-stone-950 shadow-xs'
+                      ? 'bg-amber-500 hover:bg-amber-400 text-amber-950'
                       : liveTimings.phase === 'ON_LUNCH'
-                        ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs ring-2 ring-emerald-400/40'
+                        ? 'bg-emerald-600 hover:bg-emerald-500 text-white ring-2 ring-emerald-400/40'
                         : todayRec?.lunchInTime
                           ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/35 opacity-90'
-                          : 'bg-muted/50 text-muted-foreground border border-border/60'
+                          : 'bg-secondary text-muted-foreground border border-border'
                   )}
                 >
                   {liveTimings.phase === 'ON_LUNCH' ? (
@@ -715,13 +715,13 @@ export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
                     runPunchAction(markSelfCheckOutAction, 'Night check-out recorded.')
                   }
                   className={cn(
-                    'h-10 rounded-xl text-[11px] sm:text-xs font-bold gap-1.5 px-2 transition-all cursor-pointer',
+                    'h-10 rounded-lg text-[11px] sm:text-xs font-bold gap-1.5 px-2 transition-colors cursor-pointer',
                     liveTimings.phase === 'WORKING_MORNING' ||
                       liveTimings.phase === 'WORKING_EVENING'
-                      ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs'
+                      ? 'bg-primary hover:bg-primary/90 text-primary-foreground'
                       : todayRec?.checkOutTime
-                        ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/35 opacity-95'
-                        : 'bg-muted/50 text-muted-foreground border border-border/60'
+                        ? 'bg-primary/15 text-primary border border-primary/35 opacity-95'
+                        : 'bg-secondary text-muted-foreground border border-border'
                   )}
                 >
                   {todayRec?.checkOutTime ? (
@@ -879,14 +879,14 @@ export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
         </div>
 
         {/* KPI 4: Monthly Attendance & Hours (vs Last Month) */}
-        <div className="rounded-2xl border bg-card p-3 sm:p-4 shadow-xs min-w-0 space-y-1">
+        <div className="rounded-xl border border-border bg-card p-3 sm:p-4 min-w-0 space-y-1">
           <div className="flex items-center justify-between gap-1 text-muted-foreground">
             <span className="text-[11px] sm:text-xs font-medium truncate">
               Month ({data.currentMonthAttendance.label.split(' ')[0]})
             </span>
-            <Award className="size-3.5 sm:size-4 text-indigo-500 shrink-0" />
+            <Award className="size-3.5 sm:size-4 text-primary shrink-0" />
           </div>
-          <div className="font-mono text-lg sm:text-2xl font-bold text-indigo-600 dark:text-indigo-400 tabular-nums">
+          <div className="font-mono text-lg sm:text-2xl font-bold text-primary tabular-nums">
             {formatWorkedDuration(currM.totalWorkedMinutes) || '0m'}
           </div>
           <div className="flex flex-col gap-0.5">
@@ -1272,16 +1272,16 @@ export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
 
               <div
                 className={cn(
-                  'rounded-xl border p-3 transition-colors',
+                  'rounded-lg border p-3 transition-colors',
                   todayRec?.checkOutTime
-                    ? 'border-indigo-500/30 bg-indigo-500/5'
+                    ? 'border-primary/35 bg-primary/10'
                     : liveTimings.phase === 'WORKING_EVENING'
                       ? 'border-primary/40 bg-primary/5'
-                      : 'border-border/60 bg-muted/15'
+                      : 'border-border bg-secondary/50'
                 )}
               >
                 <span className="flex items-center gap-1 text-[11px] text-muted-foreground font-medium">
-                  <Moon className="size-3 text-indigo-500" />
+                  <Moon className="size-3 text-primary" />
                   4. Night Out
                 </span>
                 <span className="font-mono font-bold text-sm text-foreground mt-1 block">

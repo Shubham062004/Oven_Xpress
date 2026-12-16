@@ -350,7 +350,7 @@ export function MassFireDialog({
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0 pt-2">
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"

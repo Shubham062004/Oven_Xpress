@@ -226,7 +226,7 @@ export function OwnerBugReportsClient({
             </div>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                {isOwner ? 'Bugs Report' : 'My Issues'}
+                {isOwner ? 'Bug Reports' : 'My Issues'}
               </h1>
             </div>
           </div>
@@ -503,7 +503,7 @@ export function OwnerBugReportsClient({
                           </span>
                           {getStatusBadge(report.status)}
                           {origin.isAnonymous && (
-                            <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-500/30 font-semibold">
+                            <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-stone-500/15 text-stone-700 dark:text-stone-300 border border-stone-500/30 font-semibold">
                               <EyeOff className="w-3 h-3" />
                               <span>Sent as Anonymous</span>
                             </span>

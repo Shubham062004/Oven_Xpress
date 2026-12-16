@@ -71,7 +71,7 @@ export function WastageReportClient({
       params.set(key, value);
     }
     params.set('page', '1');
-    router.push(`/reports/wastage?${params.toString()}`);
+    router.push(`?${params.toString()}`);
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {

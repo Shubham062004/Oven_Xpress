@@ -3,7 +3,7 @@
 import React, { useEffect } from 'react';
 import Link from 'next/link';
 import {
-  DollarSign,
+  IndianRupee,
   ShoppingCart,
   Users,
   AlertTriangle,
@@ -57,45 +57,42 @@ export function ManagerDashboardClient({ data }: ManagerDashboardClientProps) {
   return (
     <div className="space-y-6">
       {/* 1. Branch Header */}
-      <div className="relative overflow-hidden rounded-2xl border bg-linear-to-r from-emerald-500/10 via-background to-teal-500/5 p-4 sm:p-6 md:p-8">
-        <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="rounded-xl border border-border bg-card p-4 sm:p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="outline" className="border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-semibold text-xs">
-                Branch Manager Console
+              <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary font-semibold text-xs">
+                Branch Manager
               </Badge>
               <span className="text-muted-foreground">•</span>
               <span className="text-xs text-muted-foreground">{data.branch.city}</span>
             </div>
-            <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-foreground">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
               {data.branch.name} ({data.branch.code})
             </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground">
-              Daily branch operations, shift allocation, and real-time sales ledger.
-            </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <Link
               href="/manager/orders"
               className={buttonVariants({
-                size: 'lg',
-                className: 'w-full sm:w-auto min-h-11 h-11 text-sm font-semibold justify-center gap-2 shadow-md',
+                size: 'default',
+                className: 'w-full sm:w-auto h-9 text-xs font-semibold justify-center gap-2',
               })}
             >
-              <ShoppingCart className="size-4" />
-              Live Order Book
+              <ShoppingCart className="size-3.5" />
+              Live Orders
             </Link>
             <Link
               href="/manager/inventory"
               className={buttonVariants({
                 variant: 'outline',
-                size: 'lg',
-                className: 'w-full sm:w-auto min-h-11 h-11 text-sm font-semibold justify-center gap-2',
+                size: 'default',
+                className: 'w-full sm:w-auto h-9 text-xs font-semibold justify-center gap-2',
               })}
             >
-              <Package className="size-4" />
-              Stock Check
+              <Package className="size-3.5" />
+              Inventory
             </Link>
           </div>
         </div>
@@ -103,36 +100,36 @@ export function ManagerDashboardClient({ data }: ManagerDashboardClientProps) {
 
       {/* 2. Operations KPI Cards */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-4 min-w-0 w-full">
-        <div className="rounded-xl border bg-card p-3.5 sm:p-4 shadow-xs min-w-0">
+        <div className="rounded-xl border border-border bg-card p-3.5 sm:p-4 min-w-0">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-[11px] sm:text-xs font-medium">Today&apos;s Sales</span>
-            <DollarSign className="size-4 text-emerald-500 shrink-0" />
+            <IndianRupee className="size-4 text-primary shrink-0" />
           </div>
           <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold text-foreground truncate">
             ₹{data.metrics.todayRevenue.toLocaleString()}
           </div>
           <div className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">
-            {data.metrics.todayOrdersCount} orders placed today
+            {data.metrics.todayOrdersCount} orders today
           </div>
         </div>
 
-        <div className="rounded-xl border bg-card p-3.5 sm:p-4 shadow-xs min-w-0">
+        <div className="rounded-xl border border-border bg-card p-3.5 sm:p-4 min-w-0">
           <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] sm:text-xs font-medium">Active Kitchen Orders</span>
+            <span className="text-[11px] sm:text-xs font-medium">Active Kitchen</span>
             <Clock className="size-4 text-amber-500 shrink-0" />
           </div>
           <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold text-amber-600 dark:text-amber-400">
             {data.metrics.activeOrdersCount}
           </div>
           <div className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">
-            Pending & in preparation
+            In queue or prep
           </div>
         </div>
 
-        <div className="rounded-xl border bg-card p-3.5 sm:p-4 shadow-xs min-w-0">
+        <div className="rounded-xl border border-border bg-card p-3.5 sm:p-4 min-w-0">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-[11px] sm:text-xs font-medium">Staff on Duty</span>
-            <Users className="size-4 text-blue-500 shrink-0" />
+            <Users className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           </div>
           <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold text-foreground">
             {data.metrics.staffClockedInCount}{' '}
@@ -141,100 +138,100 @@ export function ManagerDashboardClient({ data }: ManagerDashboardClientProps) {
             </span>
           </div>
           <div className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">
-            Clocked in staff today
+            Checked in today
           </div>
         </div>
 
-        <div className="rounded-xl border bg-card p-3.5 sm:p-4 shadow-xs min-w-0">
+        <div className="rounded-xl border border-border bg-card p-3.5 sm:p-4 min-w-0">
           <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] sm:text-xs font-medium">Low Stock Items</span>
-            <AlertTriangle className="size-4 text-rose-500 shrink-0" />
+            <span className="text-[11px] sm:text-xs font-medium">Low Stock</span>
+            <AlertTriangle className="size-4 text-red-500 shrink-0" />
           </div>
-          <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold text-rose-600 dark:text-rose-400">
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold text-red-600 dark:text-red-400">
             {data.metrics.lowStockItemsCount}
           </div>
           <div className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-muted-foreground truncate">
-            Items below reorder limit
+            Below reorder level
           </div>
         </div>
       </div>
 
       {/* 3. Quick Navigation */}
-      <div className="space-y-3 min-w-0 w-full">
-        <h2 className="text-sm sm:text-base font-semibold text-foreground">
-          Branch Management Shortcuts
+      <div className="space-y-2.5 min-w-0 w-full">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Quick Actions
         </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2.5">
           <Link
             href="/manager/orders"
-            className="group flex flex-col items-center justify-center rounded-xl border bg-card p-3 sm:p-3.5 text-center transition-all hover:border-primary/50 hover:bg-primary/5 min-h-18 sm:min-h-20 min-w-0"
+            className="group flex flex-col items-center justify-center rounded-xl border border-border bg-card p-3 text-center transition-colors hover:border-primary/40 hover:bg-secondary min-h-18 min-w-0"
           >
-            <ShoppingCart className="size-5 text-primary group-hover:scale-110 transition-transform" />
-            <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Orders</span>
+            <ShoppingCart className="size-4 text-primary" />
+            <span className="mt-1.5 text-xs font-medium truncate max-w-full">Orders</span>
           </Link>
           <Link
             href="/manager/kitchen"
-            className="group flex flex-col items-center justify-center rounded-xl border bg-card p-3 sm:p-3.5 text-center transition-all hover:border-orange-500/50 hover:bg-orange-500/5 min-h-18 sm:min-h-20 min-w-0"
+            className="group flex flex-col items-center justify-center rounded-xl border border-border bg-card p-3 text-center transition-colors hover:border-primary/40 hover:bg-secondary min-h-18 min-w-0"
           >
-            <ChefHat className="size-5 text-orange-500 group-hover:scale-110 transition-transform" />
-            <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Kitchen</span>
+            <ChefHat className="size-4 text-primary" />
+            <span className="mt-1.5 text-xs font-medium truncate max-w-full">Kitchen</span>
           </Link>
           <Link
             href="/manager/menu"
-            className="group flex flex-col items-center justify-center rounded-xl border bg-card p-3 sm:p-3.5 text-center transition-all hover:border-violet-500/50 hover:bg-violet-500/5 min-h-18 sm:min-h-20 min-w-0"
+            className="group flex flex-col items-center justify-center rounded-xl border border-border bg-card p-3 text-center transition-colors hover:border-primary/40 hover:bg-secondary min-h-18 min-w-0"
           >
-            <UtensilsCrossed className="size-5 text-violet-500 group-hover:scale-110 transition-transform" />
-            <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Menu</span>
+            <UtensilsCrossed className="size-4 text-muted-foreground group-hover:text-primary transition-colors" />
+            <span className="mt-1.5 text-xs font-medium truncate max-w-full">Menu</span>
           </Link>
           <Link
             href="/manager/notifications"
-            className="group flex flex-col items-center justify-center rounded-xl border bg-card p-3 sm:p-3.5 text-center transition-all hover:border-pink-500/50 hover:bg-pink-500/5 min-h-18 sm:min-h-20 min-w-0"
+            className="group flex flex-col items-center justify-center rounded-xl border border-border bg-card p-3 text-center transition-colors hover:border-primary/40 hover:bg-secondary min-h-18 min-w-0"
           >
-            <Bell className="size-5 text-pink-500 group-hover:scale-110 transition-transform" />
-            <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Alerts</span>
+            <Bell className="size-4 text-muted-foreground group-hover:text-primary transition-colors" />
+            <span className="mt-1.5 text-xs font-medium truncate max-w-full">Alerts</span>
           </Link>
           <Link
             href="/manager/inventory"
-            className="group flex flex-col items-center justify-center rounded-xl border bg-card p-3 sm:p-3.5 text-center transition-all hover:border-indigo-500/50 hover:bg-indigo-500/5 min-h-18 sm:min-h-20 min-w-0"
+            className="group flex flex-col items-center justify-center rounded-xl border border-border bg-card p-3 text-center transition-colors hover:border-primary/40 hover:bg-secondary min-h-18 min-w-0"
           >
-            <Package className="size-5 text-indigo-500 group-hover:scale-110 transition-transform" />
-            <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Inventory</span>
+            <Package className="size-4 text-muted-foreground group-hover:text-primary transition-colors" />
+            <span className="mt-1.5 text-xs font-medium truncate max-w-full">Inventory</span>
           </Link>
           <Link
             href="/manager/attendance"
-            className="group flex flex-col items-center justify-center rounded-xl border bg-card p-3 sm:p-3.5 text-center transition-all hover:border-emerald-500/50 hover:bg-emerald-500/5 min-h-18 sm:min-h-20 min-w-0"
+            className="group flex flex-col items-center justify-center rounded-xl border border-border bg-card p-3 text-center transition-colors hover:border-primary/40 hover:bg-secondary min-h-18 min-w-0"
           >
-            <CalendarCheck className="size-5 text-emerald-500 group-hover:scale-110 transition-transform" />
-            <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Attendance</span>
+            <CalendarCheck className="size-4 text-muted-foreground group-hover:text-primary transition-colors" />
+            <span className="mt-1.5 text-xs font-medium truncate max-w-full">Attendance</span>
           </Link>
           <Link
             href="/manager/employees"
-            className="group flex flex-col items-center justify-center rounded-xl border bg-card p-3 sm:p-3.5 text-center transition-all hover:border-amber-500/50 hover:bg-amber-500/5 min-h-18 sm:min-h-20 min-w-0"
+            className="group flex flex-col items-center justify-center rounded-xl border border-border bg-card p-3 text-center transition-colors hover:border-primary/40 hover:bg-secondary min-h-18 min-w-0"
           >
-            <Users className="size-5 text-amber-500 group-hover:scale-110 transition-transform" />
-            <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Staff</span>
+            <Users className="size-4 text-muted-foreground group-hover:text-primary transition-colors" />
+            <span className="mt-1.5 text-xs font-medium truncate max-w-full">Staff</span>
           </Link>
           <Link
             href="/manager/expenses"
-            className="group flex flex-col items-center justify-center rounded-xl border bg-card p-3 sm:p-3.5 text-center transition-all hover:border-rose-500/50 hover:bg-rose-500/5 min-h-18 sm:min-h-20 min-w-0"
+            className="group flex flex-col items-center justify-center rounded-xl border border-border bg-card p-3 text-center transition-colors hover:border-primary/40 hover:bg-secondary min-h-18 min-w-0"
           >
-            <Receipt className="size-5 text-rose-500 group-hover:scale-110 transition-transform" />
-            <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Expenses</span>
+            <Receipt className="size-4 text-muted-foreground group-hover:text-primary transition-colors" />
+            <span className="mt-1.5 text-xs font-medium truncate max-w-full">Expenses</span>
           </Link>
           <Link
             href="/manager/reports"
-            className="group flex flex-col items-center justify-center rounded-xl border bg-card p-3 sm:p-3.5 text-center transition-all hover:border-teal-500/50 hover:bg-teal-500/5 min-h-18 sm:min-h-20 min-w-0"
+            className="group flex flex-col items-center justify-center rounded-xl border border-border bg-card p-3 text-center transition-colors hover:border-primary/40 hover:bg-secondary min-h-18 min-w-0"
           >
-            <FileSpreadsheet className="size-5 text-teal-500 group-hover:scale-110 transition-transform" />
-            <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Reports</span>
+            <FileSpreadsheet className="size-4 text-muted-foreground group-hover:text-primary transition-colors" />
+            <span className="mt-1.5 text-xs font-medium truncate max-w-full">Reports</span>
           </Link>
         </div>
       </div>
 
       {/* 4. Split Section: Live Orders & Low Inventory */}
-      <div className="grid gap-6 lg:grid-cols-2 min-w-0 w-full">
+      <div className="grid gap-4 lg:grid-cols-2 min-w-0 w-full">
         {/* Recent Branch Orders */}
-        <div className="rounded-xl border bg-card shadow-xs">
+        <div className="rounded-xl border border-border bg-card overflow-hidden">
           <div className="flex items-center justify-between border-b px-4 sm:px-5 py-3 sm:py-3.5">
             <h3 className="text-sm font-semibold text-foreground">
               Recent Branch Orders
@@ -304,12 +301,12 @@ export function ManagerDashboardClient({ data }: ManagerDashboardClientProps) {
         </div>
 
         {/* Low Stock Alerts */}
-        <div className="rounded-xl border bg-card shadow-xs">
-          <div className="flex items-center justify-between border-b px-4 sm:px-5 py-3 sm:py-3.5">
+        <div className="rounded-xl border border-border bg-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-border px-4 sm:px-5 py-3">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="size-4 text-rose-500" />
+              <AlertTriangle className="size-4 text-red-500" />
               <h3 className="text-sm font-semibold text-foreground">
-                Low Stock Thresholds
+                Low Stock
               </h3>
             </div>
             <Link

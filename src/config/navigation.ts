@@ -294,3 +294,17 @@ export function getRoleNavItems(role: string, items: NavItem[]): NavItem[] {
           : `/${normalizedRole}${item.href}`,
     }));
 }
+
+/**
+ * Resolves the workspace prefix ('/owner' | '/manager' | '/staff' | '') from URL or role.
+ */
+export function getRolePrefix(pathname?: string | null, role?: string | null): string {
+  if (pathname?.startsWith('/owner')) return '/owner';
+  if (pathname?.startsWith('/manager')) return '/manager';
+  if (pathname?.startsWith('/staff')) return '/staff';
+  const normalized = role?.trim().toLowerCase();
+  if (normalized === 'owner' || normalized === 'manager' || normalized === 'staff') {
+    return `/${normalized}`;
+  }
+  return '';
+}

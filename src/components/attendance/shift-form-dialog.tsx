@@ -278,7 +278,7 @@ export function ShiftFormDialog({
           {duration && (
             <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
               {isOvernight ? (
-                <Moon className="size-3.5 text-indigo-500 shrink-0" />
+                <Moon className="size-3.5 text-primary shrink-0" />
               ) : (
                 <Clock className="size-3.5 text-primary shrink-0" />
               )}

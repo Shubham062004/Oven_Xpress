@@ -57,21 +57,21 @@ export function KitchenShiftLockedView({
           : 'Check-In Required';
 
   const badgeTone = isLunch
-    ? 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+    ? 'border-amber-500/35 bg-amber-500/15 text-amber-700 dark:text-amber-300'
     : isCompleted
-      ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+      ? 'border-primary/35 bg-primary/15 text-primary'
       : isLeave
-        ? 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300'
+        ? 'border-amber-500/35 bg-amber-500/15 text-amber-700 dark:text-amber-300'
         : isProfileIssue
           ? 'border-destructive/40 bg-destructive/15 text-destructive'
-          : 'border-primary/40 bg-primary/15 text-primary';
+          : 'border-primary/35 bg-primary/15 text-primary';
 
   const iconContainerTone = isLunch
     ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
     : isCompleted
-      ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
+      ? 'bg-primary/15 text-primary border-primary/30'
       : isLeave
-        ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30'
+        ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
         : isProfileIssue
           ? 'bg-destructive/15 text-destructive border-destructive/30'
           : 'bg-primary/15 text-primary border-primary/30';
@@ -85,12 +85,12 @@ export function KitchenShiftLockedView({
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       {/* Minimal Top Bar matching Oven Xpress KDS Header */}
-      <header className="h-14 border-b border-border/80 px-4 sm:px-6 flex items-center justify-between bg-card/95 backdrop-blur-md shadow-xs">
+      <header className="h-14 border-b border-border px-4 sm:px-6 flex items-center justify-between bg-sidebar">
         <Link
           href="/staff"
           className="flex items-center gap-2.5 text-foreground hover:opacity-85 transition-opacity min-w-0"
         >
-          <div className="relative size-9 rounded-xl overflow-hidden bg-white/95 dark:bg-zinc-900 border border-border/80 shadow-xs shrink-0 flex items-center justify-center">
+          <div className="relative size-9 rounded-lg overflow-hidden bg-white/95 dark:bg-card border border-border shrink-0 flex items-center justify-center">
             <Image
               src="/logo.png"
               alt="Oven Xpress"
@@ -125,7 +125,7 @@ export function KitchenShiftLockedView({
 
       {/* Center Lock Card */}
       <div className="flex-1 flex items-center justify-center p-4 sm:p-6">
-        <div className="w-full max-w-md rounded-2xl border border-border/80 bg-card text-card-foreground p-6 sm:p-7 shadow-xl space-y-5 text-center">
+        <div className="w-full max-w-md rounded-xl border border-border bg-card text-card-foreground p-6 space-y-5 text-center">
           <div className="flex flex-col items-center gap-3">
             <div
               className={cn(
@@ -155,7 +155,7 @@ export function KitchenShiftLockedView({
 
           {/* Relevant Today Shift Timestamps */}
           {(access.checkInTime || access.lunchOutTime || access.checkOutTime) && (
-            <div className="grid grid-cols-2 gap-2 rounded-xl border border-border/70 bg-muted/40 p-3 text-left text-xs">
+            <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-secondary p-3 text-left text-xs">
               {access.checkInTime && (
                 <div>
                   <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
@@ -191,7 +191,7 @@ export function KitchenShiftLockedView({
                   <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
                     Night Out
                   </p>
-                  <p className="font-mono font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                  <p className="font-mono font-semibold text-primary mt-0.5">
                     {access.checkOutTime}
                   </p>
                 </div>

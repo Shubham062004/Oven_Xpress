@@ -17,6 +17,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   updateIssueStatus,
   resolveCustomerIssue,
   assignCustomerIssue,
@@ -178,20 +185,29 @@ export function IssueActionDialog({
                 <Label className="text-xs font-semibold">
                   Select Staff Member ({issue.branchName}) *
                 </Label>
-                <select
+                <Select
                   value={assignedTo}
-                  onChange={(e) => setAssignedTo(e.target.value)}
+                  onValueChange={(v) => setAssignedTo(v ?? '')}
                   disabled={isPending}
-                  className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-                  required
                 >
-                  <option value="">Select Employee...</option>
-                  {staffList.map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.name} — {emp.designation}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="w-full h-9 text-sm">
+                    <SelectValue placeholder="Select Employee...">
+                      {assignedTo
+                        ? (() => {
+                            const emp = staffList.find((e) => e.id === assignedTo);
+                            return emp ? `${emp.name} — ${emp.designation}` : 'Select Employee...';
+                          })()
+                        : 'Select Employee...'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {staffList.map((emp) => (
+                      <SelectItem key={emp.id} value={emp.id}>
+                        {emp.name} — {emp.designation}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <p className="text-[11px] text-muted-foreground">
                   Cross-branch assignment is strictly prohibited by security validation.
                 </p>
@@ -201,18 +217,32 @@ export function IssueActionDialog({
             {mode === 'STATUS' && (
               <div className="grid gap-2">
                 <Label className="text-xs font-semibold">New Lifecycle Status *</Label>
-                <select
+                <Select
                   value={status}
-                  onChange={(e) => setStatus(e.target.value as IssueStatus)}
+                  onValueChange={(v) => v && setStatus(v as IssueStatus)}
                   disabled={isPending}
-                  className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
                 >
-                  <option value="OPEN">OPEN - Awaiting action</option>
-                  <option value="IN_PROGRESS">IN_PROGRESS - Under active investigation</option>
-                  <option value="RESOLVED">RESOLVED - Remedied with customer</option>
-                  <option value="CLOSED">CLOSED - Verified and archived</option>
-                  <option value="CANCELLED">CANCELLED - Duplicate or invalid</option>
-                </select>
+                  <SelectTrigger className="w-full h-9 text-sm">
+                    <SelectValue>
+                      {status === 'OPEN'
+                        ? 'OPEN - Awaiting action'
+                        : status === 'IN_PROGRESS'
+                          ? 'IN_PROGRESS - Under active investigation'
+                          : status === 'RESOLVED'
+                            ? 'RESOLVED - Remedied with customer'
+                            : status === 'CLOSED'
+                              ? 'CLOSED - Verified and archived'
+                              : 'CANCELLED - Duplicate or invalid'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="OPEN">OPEN - Awaiting action</SelectItem>
+                    <SelectItem value="IN_PROGRESS">IN_PROGRESS - Under active investigation</SelectItem>
+                    <SelectItem value="RESOLVED">RESOLVED - Remedied with customer</SelectItem>
+                    <SelectItem value="CLOSED">CLOSED - Verified and archived</SelectItem>
+                    <SelectItem value="CANCELLED">CANCELLED - Duplicate or invalid</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             )}
 
@@ -237,7 +267,7 @@ export function IssueActionDialog({
             )}
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"

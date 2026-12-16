@@ -13,6 +13,14 @@ import {
   X,
   AlertCircle,
 } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import {
   saveCustomerAddressAction,
@@ -202,7 +210,7 @@ export function SavedAddressesCard({
                   )}
                   <span>{addr.label || `Address ${idx + 1}`}</span>
                   {addr.isDefault && (
-                    <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-md bg-primary/10 text-primary">
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-primary/10 text-primary">
                       Default
                     </span>
                   )}
@@ -293,47 +301,33 @@ export function SavedAddressesCard({
       )}
 
       {/* Modal / Dialog for Add & Edit Address */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in-0 duration-200">
-          <div
-            className="w-full max-w-md bg-card border border-border/80 rounded-2xl shadow-2xl p-5 sm:p-6 space-y-5 animate-in zoom-in-95 duration-200"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="address-dialog-title"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="size-8 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
-                  <Edit3 className="size-4" />
-                </div>
-                <div>
-                  <h3 id="address-dialog-title" className="text-base font-bold text-foreground">
-                    {editingAddress ? 'Edit Delivery Address' : 'Add Delivery Address'}
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Saved addresses will be available during checkout.
-                  </p>
-                </div>
-              </div>
+      <Dialog
+        open={isModalOpen}
+        onOpenChange={(open) => {
+          if (!open && !isSaving) closeModal();
+        }}
+      >
+        <DialogContent className="sm:max-w-md space-y-1">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <span className="size-8 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+                <Edit3 className="size-4" />
+              </span>
+              <span>{editingAddress ? 'Edit Delivery Address' : 'Add Delivery Address'}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Saved addresses will be available during checkout.
+            </DialogDescription>
+          </DialogHeader>
 
-              <button
-                type="button"
-                onClick={closeModal}
-                disabled={isSaving}
-                className="size-8 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X className="size-4" />
-              </button>
+          {formError && (
+            <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2">
+              <AlertCircle className="size-4 shrink-0" />
+              <span>{formError}</span>
             </div>
+          )}
 
-            {formError && (
-              <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2">
-                <AlertCircle className="size-4 shrink-0" />
-                <span>{formError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSave} className="space-y-4">
+          <form onSubmit={handleSave} className="space-y-4">
               {/* Address Label Selector */}
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-foreground">Address Type</label>
@@ -425,7 +419,7 @@ export function SavedAddressesCard({
               </label>
 
               {/* Form Actions */}
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/60">
+              <DialogFooter>
                 <button
                   type="button"
                   onClick={closeModal}
@@ -442,11 +436,10 @@ export function SavedAddressesCard({
                   {isSaving && <Loader2 className="size-3.5 animate-spin" />}
                   <span>{isSaving ? 'Saving...' : editingAddress ? 'Update Address' : 'Save Address'}</span>
                 </button>
-              </div>
+              </DialogFooter>
             </form>
-          </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

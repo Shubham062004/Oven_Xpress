@@ -17,7 +17,7 @@ export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] })
   const activeSlug = branch?.slug || branches[0]?.slug || DEFAULT_BRANCH_SLUG;
 
   return (
-    <footer className="border-t border-border/60 bg-muted/20 pt-8 sm:pt-10 pb-28 md:pb-10 px-4 sm:px-6 lg:px-8 block mt-12">
+    <footer className="border-t border-border/60 bg-muted/20 pt-8 sm:pt-10 pb-36 md:pb-12 px-4 sm:px-6 lg:px-8 block mt-auto">
       <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6 sm:gap-8 text-xs">
         {/* Brand */}
         <div className="space-y-3">

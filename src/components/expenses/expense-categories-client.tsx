@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   Layers,
   ArrowLeft,
@@ -62,7 +63,9 @@ export function ExpenseCategoriesClient({
   initialCategories,
   userPermissions,
 }: ExpenseCategoriesClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
+  const rolePrefix = getRolePrefix(pathname);
   const [, startTransition] = useTransition();
 
   const [search, setSearch] = useState('');
@@ -176,7 +179,7 @@ export function ExpenseCategoriesClient({
       {/* Header */}
       <div className="space-y-2">
         <Link
-          href="/expenses"
+          href={`${rolePrefix}/expenses`}
           className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -212,9 +215,8 @@ export function ExpenseCategoriesClient({
       </Card>
 
       {/* Table */}
-      <Card className="border shadow-xs">
-        <CardContent className="p-0">
-          <Table>
+      <Card flush>
+        <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-[180px]">Category Name</TableHead>
@@ -298,7 +300,6 @@ export function ExpenseCategoriesClient({
               )}
             </TableBody>
           </Table>
-        </CardContent>
       </Card>
 
       {/* Create / Edit Dialog */}
@@ -356,7 +357,7 @@ export function ExpenseCategoriesClient({
               />
             </div>
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"

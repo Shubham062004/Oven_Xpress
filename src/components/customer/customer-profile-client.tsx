@@ -16,13 +16,20 @@ import {
   MapPin,
   Compass,
   LogOut,
-  X,
   Loader2,
   AlertCircle,
   ArrowRight,
   Eye,
   EyeOff,
 } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { logoutAction } from '@/lib/auth/actions';
 import { changePasswordAction } from '@/lib/profile/profile-actions';
 import {
@@ -318,9 +325,9 @@ export function CustomerProfileClient({ initialData }: CustomerProfileClientProp
           </div>
         </Link>
 
-        {/* Track Active Order */}
+        {/* My Bug Reports */}
         <Link
-          href="/track"
+          href="/account/reports"
           className="group p-5 rounded-2xl border border-border/70 hover:border-emerald-500/50 bg-card hover:bg-emerald-500/5 transition-all space-y-2 block"
         >
           <div className="flex items-center justify-between">
@@ -331,10 +338,10 @@ export function CustomerProfileClient({ initialData }: CustomerProfileClientProp
           </div>
           <div>
             <h3 className="font-bold text-sm text-foreground group-hover:text-emerald-500 transition-colors">
-              Track Order
+              My Support Reports
             </h3>
             <p className="text-xs text-muted-foreground">
-              Follow real-time status of your active food preparation and delivery
+              Track bug reports and view updates from our team
             </p>
           </div>
         </Link>
@@ -380,25 +387,16 @@ export function CustomerProfileClient({ initialData }: CustomerProfileClientProp
       </div>
 
       {/* ================= EDIT PROFILE MODAL ================= */}
-      {isEditOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="relative w-full max-w-md bg-card rounded-3xl border border-border/80 shadow-2xl p-6 sm:p-7 space-y-5 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-border/60 pb-3">
-              <div>
-                <h3 className="font-bold text-lg text-foreground">Edit Profile</h3>
-                <p className="text-xs text-muted-foreground">Update your personal contact information</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsEditOpen(false)}
-                className="size-8 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors"
-                aria-label="Close dialog"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
+      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-lg">Edit Profile</DialogTitle>
+            <DialogDescription className="text-xs">
+              Update your personal contact information
+            </DialogDescription>
+          </DialogHeader>
 
-            {editError && (
+          {editError && (
               <div className="rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-xs text-destructive flex items-center gap-2">
                 <AlertCircle className="size-4 shrink-0" />
                 <span>{editError}</span>
@@ -478,7 +476,7 @@ export function CustomerProfileClient({ initialData }: CustomerProfileClientProp
                 </p>
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2 border-t border-border/60">
+              <DialogFooter>
                 <Button
                   type="button"
                   variant="outline"
@@ -504,32 +502,22 @@ export function CustomerProfileClient({ initialData }: CustomerProfileClientProp
                     <span>Save Changes</span>
                   )}
                 </Button>
-              </div>
+              </DialogFooter>
             </form>
-          </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
       {/* ================= CHANGE PASSWORD MODAL ================= */}
-      {isPasswordOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="relative w-full max-w-md bg-card rounded-3xl border border-border/80 shadow-2xl p-6 sm:p-7 space-y-5 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-border/60 pb-3">
-              <div>
-                <h3 className="font-bold text-lg text-foreground">Change Password</h3>
-                <p className="text-xs text-muted-foreground">Update your account login security password</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsPasswordOpen(false)}
-                className="size-8 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors"
-                aria-label="Close dialog"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
+      <Dialog open={isPasswordOpen} onOpenChange={setIsPasswordOpen}>
+        <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-lg">Change Password</DialogTitle>
+            <DialogDescription className="text-xs">
+              Update your account login security password
+            </DialogDescription>
+          </DialogHeader>
 
-            {passwordError && (
+          {passwordError && (
               <div className="rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-xs text-destructive flex items-center gap-2">
                 <AlertCircle className="size-4 shrink-0" />
                 <span>{passwordError}</span>
@@ -612,7 +600,7 @@ export function CustomerProfileClient({ initialData }: CustomerProfileClientProp
                 />
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2 border-t border-border/60">
+              <DialogFooter>
                 <Button
                   type="button"
                   variant="outline"
@@ -638,11 +626,10 @@ export function CustomerProfileClient({ initialData }: CustomerProfileClientProp
                     <span>Update Password</span>
                   )}
                 </Button>
-              </div>
+              </DialogFooter>
             </form>
-          </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

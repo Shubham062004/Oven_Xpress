@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   ArrowLeft,
   Building2,
@@ -32,7 +34,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
 
 import { BranchFormDialog } from '@/components/branches/branch-form-dialog';
 import { BranchStatusDialog } from '@/components/branches/branch-status-dialog';
@@ -47,7 +48,9 @@ interface BranchDetailClientProps {
 
 export function BranchDetailClient({ branch: initialBranch }: BranchDetailClientProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const user = useAuth();
+  const rolePrefix = getRolePrefix(pathname, user?.role);
 
   const [branch] = useState(initialBranch);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -84,7 +87,7 @@ export function BranchDetailClient({ branch: initialBranch }: BranchDetailClient
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => router.push('/branches')}
+          onClick={() => router.push(`${rolePrefix}/branches`)}
           className="gap-1.5"
         >
           <ArrowLeft className="size-4" />
@@ -245,14 +248,31 @@ export function BranchDetailClient({ branch: initialBranch }: BranchDetailClient
         </CardContent>
       </Card>
 
-      {/* Future Module Placeholders */}
-      <div className="space-y-4">
-        <h2 className="text-lg font-semibold tracking-tight">Branch Operations</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <FutureModuleCard icon={Users} title="Employees" />
-          <FutureModuleCard icon={ShoppingCart} title="Orders" />
-          <FutureModuleCard icon={Package} title="Inventory" />
-          <FutureModuleCard icon={BarChart3} title="Analytics" />
+      {/* Linked Branch Modules */}
+      <div className="space-y-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Branch Modules
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { icon: Users, title: 'Employees', href: `${rolePrefix}/employees` },
+            { icon: ShoppingCart, title: 'Orders', href: `${rolePrefix}/orders` },
+            { icon: Package, title: 'Inventory', href: `${rolePrefix}/inventory` },
+            { icon: BarChart3, title: 'Reports', href: `${rolePrefix}/reports` },
+          ].map((mod) => (
+            <Link
+              key={mod.title}
+              href={mod.href}
+              className="group flex items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-secondary"
+            >
+              <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary shrink-0">
+                <mod.icon className="size-4" />
+              </div>
+              <span className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">
+                {mod.title}
+              </span>
+            </Link>
+          ))}
         </div>
       </div>
 
@@ -293,26 +313,5 @@ function DetailRow({
       <span className="text-sm text-muted-foreground">{label}</span>
       <span className="text-right text-sm font-medium">{value}</span>
     </div>
-  );
-}
-
-function FutureModuleCard({
-  icon: Icon,
-  title,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-}) {
-  return (
-    <Card size="sm">
-      <CardContent className="pt-4">
-        <EmptyState
-          icon={Icon}
-          title={title}
-          description="Coming in a future module"
-          className="py-4"
-        />
-      </CardContent>
-    </Card>
   );
 }

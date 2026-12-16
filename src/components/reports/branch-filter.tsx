@@ -50,7 +50,7 @@ export function BranchFilter({
             <Store className="w-3.5 h-3.5 text-primary shrink-0" />
             <SelectValue placeholder="Select branch">
               {(val) => {
-                if (!val || val === 'all') return '🏢 All Branches';
+                if (!val || val === 'all') return 'All Branches';
                 const b = branches.find((item) => item.id === val);
                 return b ? `${b.name} (${b.code})` : String(val);
               }}
@@ -59,7 +59,7 @@ export function BranchFilter({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all" className="text-xs">
-            🏢 All Branches
+            All Branches
           </SelectItem>
           {branches.map((b) => (
             <SelectItem key={b.id} value={b.id} className="text-xs">

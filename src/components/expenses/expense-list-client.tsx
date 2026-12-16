@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   Receipt,
   Plus,
@@ -99,7 +100,9 @@ export function ExpenseListClient({
   userBranchId,
   userPermissions,
 }: ExpenseListClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
+  const rolePrefix = getRolePrefix(pathname);
   const [isPending, startTransition] = useTransition();
 
   // Dialog states
@@ -144,7 +147,7 @@ export function ExpenseListClient({
     if (page > 1) params.set('page', String(page));
 
     startTransition(() => {
-      router.push(`/expenses?${params.toString()}`);
+      router.push(`${rolePrefix}/expenses?${params.toString()}`);
     });
   };
 
@@ -159,7 +162,7 @@ export function ExpenseListClient({
     setPage(1);
 
     startTransition(() => {
-      router.push('/expenses');
+      router.push(`${rolePrefix}/expenses`);
     });
   };
 
@@ -168,7 +171,7 @@ export function ExpenseListClient({
     const params = new URLSearchParams(window.location.search);
     params.set('page', String(newPage));
     startTransition(() => {
-      router.push(`/expenses?${params.toString()}`);
+      router.push(`${rolePrefix}/expenses?${params.toString()}`);
     });
   };
 
@@ -177,7 +180,7 @@ export function ExpenseListClient({
     params.set('page', '1');
     params.set('pageSize', String(newSize));
     startTransition(() => {
-      router.push(`/expenses?${params.toString()}`);
+      router.push(`${rolePrefix}/expenses?${params.toString()}`);
     });
   };
 
@@ -191,7 +194,7 @@ export function ExpenseListClient({
         />
         <div className="flex items-center gap-2 flex-wrap">
           {canViewTemplates && (
-            <Link href="/expenses/templates">
+            <Link href={`${rolePrefix}/expenses/templates`}>
               <Button variant="outline" size="sm" className="gap-1.5 h-9">
                 <Repeat className="h-4 w-4" />
                 <span>Recurring Templates</span>
@@ -199,7 +202,7 @@ export function ExpenseListClient({
             </Link>
           )}
           {canViewCategories && (
-            <Link href="/expenses/categories">
+            <Link href={`${rolePrefix}/expenses/categories`}>
               <Button variant="outline" size="sm" className="gap-1.5 h-9">
                 <Layers className="h-4 w-4" />
                 <span>Categories</span>
@@ -225,7 +228,7 @@ export function ExpenseListClient({
         <Card className="border shadow-xs">
           <CardHeader className="p-3 pb-1">
             <CardTitle className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
-              <Calendar className="h-3.5 w-3.5 text-blue-500" />
+              <Calendar className="h-3.5 w-3.5 text-primary" />
               Today&apos;s Expenses
             </CardTitle>
           </CardHeader>
@@ -243,7 +246,7 @@ export function ExpenseListClient({
         <Card className="border shadow-xs">
           <CardHeader className="p-3 pb-1">
             <CardTitle className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
-              <FileSpreadsheet className="h-3.5 w-3.5 text-indigo-500" />
+              <FileSpreadsheet className="h-3.5 w-3.5 text-primary" />
               This Month
             </CardTitle>
           </CardHeader>
@@ -304,7 +307,7 @@ export function ExpenseListClient({
         <Card className="border shadow-xs col-span-2 md:col-span-1">
           <CardHeader className="p-3 pb-1">
             <CardTitle className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
-              <Receipt className="h-3.5 w-3.5 text-purple-500" />
+              <Receipt className="h-3.5 w-3.5 text-primary" />
               Top Category
             </CardTitle>
           </CardHeader>
@@ -495,9 +498,8 @@ export function ExpenseListClient({
       </Card>
 
       {/* Expenses Table (Desktop) & Cards (Mobile) */}
-      <Card className="border shadow-xs">
-        <CardContent className="p-0">
-          {initialExpenses.length === 0 ? (
+      <Card flush>
+        {initialExpenses.length === 0 ? (
             <div className="p-12 text-center space-y-3">
               <div className="p-3 rounded-full bg-muted/60 w-fit mx-auto">
                 <Receipt className="h-8 w-8 text-muted-foreground" />
@@ -548,7 +550,7 @@ export function ExpenseListClient({
                           <TableCell className="font-mono text-xs font-semibold">
                             <div className="flex items-center gap-1.5">
                               <Link
-                                href={`/expenses/${exp.id}`}
+                                href={`${rolePrefix}/expenses/${exp.id}`}
                                 className="text-primary hover:underline"
                               >
                                 {exp.expenseNumber}
@@ -615,7 +617,7 @@ export function ExpenseListClient({
                           {/* Actions */}
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1">
-                              <Link href={`/expenses/${exp.id}`}>
+                              <Link href={`${rolePrefix}/expenses/${exp.id}`}>
                                 <Button variant="ghost" size="icon" className="h-7 w-7" title="View details">
                                   <Eye className="h-3.5 w-3.5" />
                                 </Button>
@@ -678,7 +680,7 @@ export function ExpenseListClient({
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-1.5">
                           <Link
-                            href={`/expenses/${exp.id}`}
+                            href={`${rolePrefix}/expenses/${exp.id}`}
                             className="font-mono text-sm font-bold text-primary"
                           >
                             {exp.expenseNumber}
@@ -710,7 +712,7 @@ export function ExpenseListClient({
                       </div>
 
                       <div className="flex items-center justify-end gap-2 pt-1 flex-wrap">
-                        <Link href={`/expenses/${exp.id}`}>
+                        <Link href={`${rolePrefix}/expenses/${exp.id}`}>
                           <Button variant="outline" size="sm" className="min-h-9 px-3 text-xs">
                             Details
                           </Button>
@@ -764,7 +766,6 @@ export function ExpenseListClient({
               />
             </>
           )}
-        </CardContent>
       </Card>
 
       {/* Record Expense Dialog */}

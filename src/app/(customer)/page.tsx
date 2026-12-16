@@ -36,7 +36,6 @@ import {
   HomepageHeroActions,
   OrderAheadCtaButton,
 } from '@/components/customer/homepage-hero-actions';
-import { CustomerFooter } from '@/components/customer/customer-footer';
 
 // TODO(owner): verify kitchen baking claims (stone-deck oven temp & cheese sourcing), social handles, and sample student reviews before marketing launch
 export const revalidate = 300;
@@ -680,9 +679,6 @@ export default async function CustomerHomePage() {
           ))}
         </div>
       </section>
-
-      {/* Storefront Footer */}
-      <CustomerFooter branches={branches} />
     </div>
   );
 }

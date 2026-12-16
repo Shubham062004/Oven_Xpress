@@ -7,12 +7,18 @@ import {
   Clock,
   Check,
   Search,
-  X,
   ChevronRight,
   Phone,
 } from 'lucide-react';
 import { useCart } from '@/context/cart-context';
 import { useRouter, usePathname } from 'next/navigation';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export interface BranchSelectorProps {
   branches: Array<{
@@ -39,8 +45,6 @@ export function BranchSelectorModal({
   const [search, setSearch] = useState('');
   const router = useRouter();
   const pathname = usePathname();
-
-  if (!isOpen) return null;
 
   const filteredBranches = branches.filter(
     (b) =>
@@ -75,13 +79,10 @@ export function BranchSelectorModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div
-        className="w-full max-w-lg bg-background rounded-t-3xl sm:rounded-2xl border border-border/80 shadow-2xl flex flex-col max-h-[85vh] sm:max-h-[80vh] overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg p-0 gap-0 overflow-hidden max-h-[85vh] flex flex-col">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-border/60 flex items-center justify-between">
+        <DialogHeader className="p-4 sm:p-5 border-b border-border/60 pr-12">
           <div className="flex items-center gap-2.5">
             <div className="relative size-9 rounded-xl overflow-hidden bg-white/95 dark:bg-zinc-900 border border-border/60 shadow-sm flex items-center justify-center shrink-0">
               <Image
@@ -93,19 +94,13 @@ export function BranchSelectorModal({
               />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-bold">Select Branch</h2>
-              <p className="text-xs text-muted-foreground">
+              <DialogTitle className="text-base sm:text-lg font-bold">Select Branch</DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground">
                 Choose an Oven Xpress branch near you
-              </p>
+              </DialogDescription>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="size-8 rounded-full hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
+        </DialogHeader>
 
         {/* Search */}
         <div className="p-4 border-b border-border/40">
@@ -131,10 +126,11 @@ export function BranchSelectorModal({
             filteredBranches.map((b) => {
               const isSelected = branch?.id === b.id;
               return (
-                <div
+                <button
                   key={b.id}
+                  type="button"
                   onClick={() => handleSelect(b)}
-                  className={`pt-2.5 first:pt-0 group flex items-start justify-between p-3.5 rounded-xl cursor-pointer transition-all ${
+                  className={`w-full text-left pt-2.5 first:pt-0 group flex items-start justify-between p-3.5 rounded-xl cursor-pointer transition-all ${
                     isSelected
                       ? 'bg-primary/5 border border-primary/30 shadow-xs'
                       : 'hover:bg-muted/40 border border-transparent'
@@ -188,12 +184,12 @@ export function BranchSelectorModal({
                       </div>
                     )}
                   </div>
-                </div>
+                </button>
               );
             })
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

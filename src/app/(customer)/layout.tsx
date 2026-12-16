@@ -3,6 +3,7 @@ import { getPublicBranches } from '@/lib/customer/branch-service';
 import { CartProvider } from '@/context/cart-context';
 import { WishlistProvider } from '@/context/wishlist-context';
 import { CustomerHeader } from '@/components/customer/customer-header';
+import { CustomerFooter } from '@/components/customer/customer-footer';
 import { FloatingCartBar } from '@/components/customer/floating-cart-bar';
 import { MobileBottomNav } from '@/components/customer/mobile-bottom-nav';
 
@@ -21,7 +22,10 @@ export default async function CustomerLayout({
           <CustomerHeader branches={branches} />
 
           {/* Main Content Area */}
-          <main className="flex-1 pb-24 md:pb-12">{children}</main>
+          <main className="flex-1 pb-10 md:pb-8">{children}</main>
+
+          {/* Storefront Footer */}
+          <CustomerFooter branches={branches} />
 
           {/* Floating Cart bar for Mobile */}
           <FloatingCartBar />

@@ -62,11 +62,11 @@ export function LoginForm({ portal = 'customer' }: LoginFormProps) {
       )}
 
       {isGoogleNotConfigured && (
-        <Alert className="border-amber-500/50 bg-amber-500/10 text-amber-900 dark:text-amber-200">
+        <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300">
           <AlertCircle className="size-4 text-amber-600 dark:text-amber-400" />
-          <AlertTitle>Google Sign-In Not Configured</AlertTitle>
+          <AlertTitle>Google Sign-In Unavailable</AlertTitle>
           <AlertDescription className="text-xs">
-            Google OAuth is not configured yet. Please configure <code className="px-1 py-0.5 rounded bg-amber-500/20 font-mono text-[11px]">GOOGLE_CLIENT_ID</code> and <code className="px-1 py-0.5 rounded bg-amber-500/20 font-mono text-[11px]">GOOGLE_CLIENT_SECRET</code> in your environment variables.
+            Google sign-in is currently unavailable. Please sign in using your email and password.
           </AlertDescription>
         </Alert>
       )}

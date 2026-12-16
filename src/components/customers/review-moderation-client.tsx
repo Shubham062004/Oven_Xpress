@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   Star,
   Search,
@@ -28,7 +29,14 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ReviewDialog } from '@/components/customers/review-dialog';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 
@@ -51,8 +59,10 @@ export function ReviewModerationClient({
   currentRating,
   currentSearch = '',
 }: ReviewModerationClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const authUser = useAuth();
+  const rolePrefix = getRolePrefix(pathname, authUser?.role);
   const [isPending, startTransition] = useTransition();
 
   const [search, setSearch] = useState(currentSearch);
@@ -87,7 +97,7 @@ export function ReviewModerationClient({
     }
 
     startTransition(() => {
-      router.push(`/reviews?${params.toString()}`);
+      router.push(`${rolePrefix}/reviews?${params.toString()}`);
     });
   };
 
@@ -97,7 +107,7 @@ export function ReviewModerationClient({
     setStatusFilter('');
     setRatingFilter('');
     startTransition(() => {
-      router.push('/reviews');
+      router.push(`${rolePrefix}/reviews`);
     });
   };
 
@@ -113,7 +123,7 @@ export function ReviewModerationClient({
     }
 
     startTransition(() => {
-      router.push(`/reviews?${params.toString()}`);
+      router.push(`${rolePrefix}/reviews?${params.toString()}`);
     });
   };
 
@@ -127,7 +137,7 @@ export function ReviewModerationClient({
     params.set('pageSize', newPageSize.toString());
 
     startTransition(() => {
-      router.push(`/reviews?${params.toString()}`);
+      router.push(`${rolePrefix}/reviews?${params.toString()}`);
     });
   };
 
@@ -236,21 +246,21 @@ export function ReviewModerationClient({
       {/* Navigation Sub-Links */}
       <div className="flex flex-wrap items-center gap-2 border-b pb-3">
         <Link
-          href="/customers"
+          href={`${rolePrefix}/customers`}
           className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <Users className="size-3.5" />
           Customer Directory
         </Link>
         <Link
-          href="/reviews"
+          href={`${rolePrefix}/reviews`}
           className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm"
         >
           <Star className="size-3.5" />
           Reviews & Moderation
         </Link>
         <Link
-          href="/feedback"
+          href={`${rolePrefix}/feedback`}
           className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <Receipt className="size-3.5" />
@@ -279,55 +289,86 @@ export function ReviewModerationClient({
 
             {/* Branch Filter */}
             {branches.length > 1 && (
-              <select
-                value={branchFilter}
-                onChange={(e) => {
-                  setBranchFilter(e.target.value);
-                  applyFilters(e.target.value, statusFilter, ratingFilter, search);
+              <Select
+                value={branchFilter || '__all__'}
+                onValueChange={(v) => {
+                  const next = !v || v === '__all__' ? '' : v;
+                  setBranchFilter(next);
+                  applyFilters(next, statusFilter, ratingFilter, search);
                 }}
-                className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
               >
-                <option value="">All Branches</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full sm:w-44 h-9 text-xs">
+                  <SelectValue placeholder="All Branches">
+                    {branchFilter
+                      ? branches.find((b) => b.id === branchFilter)?.name || 'All Branches'
+                      : 'All Branches'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All Branches</SelectItem>
+                  {branches.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
 
             {/* Status Filter */}
-            <select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                applyFilters(branchFilter, e.target.value, ratingFilter, search);
+            <Select
+              value={statusFilter || '__all__'}
+              onValueChange={(v) => {
+                const next = !v || v === '__all__' ? '' : v;
+                setStatusFilter(next);
+                applyFilters(branchFilter, next, ratingFilter, search);
               }}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
-              <option value="">All Statuses</option>
-              <option value="PENDING">Pending Moderation</option>
-              <option value="PUBLISHED">Published</option>
-              <option value="HIDDEN">Hidden</option>
-              <option value="RESOLVED">Resolved</option>
-            </select>
+              <SelectTrigger className="w-full sm:w-44 h-9 text-xs">
+                <SelectValue placeholder="All Statuses">
+                  {statusFilter === 'PENDING'
+                    ? 'Pending Moderation'
+                    : statusFilter === 'PUBLISHED'
+                      ? 'Published'
+                      : statusFilter === 'HIDDEN'
+                        ? 'Hidden'
+                        : statusFilter === 'RESOLVED'
+                          ? 'Resolved'
+                          : 'All Statuses'}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Statuses</SelectItem>
+                <SelectItem value="PENDING">Pending Moderation</SelectItem>
+                <SelectItem value="PUBLISHED">Published</SelectItem>
+                <SelectItem value="HIDDEN">Hidden</SelectItem>
+                <SelectItem value="RESOLVED">Resolved</SelectItem>
+              </SelectContent>
+            </Select>
 
             {/* Rating Filter */}
-            <select
-              value={ratingFilter}
-              onChange={(e) => {
-                setRatingFilter(e.target.value);
-                applyFilters(branchFilter, statusFilter, e.target.value, search);
+            <Select
+              value={ratingFilter || '__all__'}
+              onValueChange={(v) => {
+                const next = !v || v === '__all__' ? '' : v;
+                setRatingFilter(next);
+                applyFilters(branchFilter, statusFilter, next, search);
               }}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
-              <option value="">All Ratings</option>
-              <option value="5">⭐⭐⭐⭐⭐ (5 Stars)</option>
-              <option value="4">⭐⭐⭐⭐ (4 Stars)</option>
-              <option value="3">⭐⭐⭐ (3 Stars)</option>
-              <option value="2">⭐⭐ (2 Stars)</option>
-              <option value="1">⭐ (1 Star)</option>
-            </select>
+              <SelectTrigger className="w-full sm:w-36 h-9 text-xs">
+                <SelectValue placeholder="All Ratings">
+                  {ratingFilter ? `${ratingFilter} Star${ratingFilter === '1' ? '' : 's'}` : 'All Ratings'}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Ratings</SelectItem>
+                <SelectItem value="5">5 Stars</SelectItem>
+                <SelectItem value="4">4 Stars</SelectItem>
+                <SelectItem value="3">3 Stars</SelectItem>
+                <SelectItem value="2">2 Stars</SelectItem>
+                <SelectItem value="1">1 Star</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="flex items-center gap-2">
@@ -355,8 +396,7 @@ export function ReviewModerationClient({
       </Card>
 
       {/* Reviews Table */}
-      <Card>
-        <CardContent className="p-0">
+      <Card flush>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b bg-muted/40 text-xs font-semibold uppercase text-muted-foreground">
@@ -478,7 +518,7 @@ export function ReviewModerationClient({
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                className="h-7 px-2 text-[11px] text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                                className="h-7 px-2 text-[11px] text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-500/10"
                                 onClick={() => handleModerate(rev.id, 'PUBLISHED')}
                                 disabled={isPending}
                               >
@@ -504,7 +544,7 @@ export function ReviewModerationClient({
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                className="h-7 px-2 text-[11px] text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                                className="h-7 px-2 text-[11px] text-primary hover:bg-primary/10"
                                 onClick={() => handleModerate(rev.id, 'RESOLVED')}
                                 disabled={isPending}
                               >
@@ -537,7 +577,6 @@ export function ReviewModerationClient({
               itemLabel="reviews"
             />
           </div>
-        </CardContent>
       </Card>
 
       {/* Submit Review Dialog */}

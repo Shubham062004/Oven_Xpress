@@ -3,7 +3,8 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   ArrowLeft,
   Receipt,
@@ -65,7 +66,9 @@ export function ExpenseDetailClient({
   categories,
   userBranchId,
 }: ExpenseDetailClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
+  const rolePrefix = getRolePrefix(pathname);
   const [, startTransition] = useTransition();
 
   const [approvalTarget, setApprovalTarget] = useState<'approve' | 'reject' | null>(null);
@@ -93,7 +96,7 @@ export function ExpenseDetailClient({
       {/* Back Link & Header */}
       <div className="space-y-2">
         <Link
-          href="/expenses"
+          href={`${rolePrefix}/expenses`}
           className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -537,7 +540,7 @@ export function ExpenseDetailClient({
         userBranchId={userBranchId}
         onSuccess={() => {
           startTransition(() => {
-            router.push('/expenses');
+            router.push(`${rolePrefix}/expenses`);
           });
         }}
       />

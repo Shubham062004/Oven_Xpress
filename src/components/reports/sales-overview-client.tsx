@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from 'react';
 import {
-  DollarSign,
+  IndianRupee,
   ShoppingCart,
   TrendingUp,
   Receipt,
@@ -208,7 +208,7 @@ export function SalesOverviewClient({
           title="Gross Sales"
           value={formatCurrency(overview.grossSales)}
           subtitle={`${formatNumber(overview.completedOrders)} completed orders`}
-          icon={<DollarSign className="w-4 h-4" />}
+          icon={<IndianRupee className="w-4 h-4" />}
           variant="primary"
           loading={isPending}
         />

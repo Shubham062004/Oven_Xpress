@@ -2,7 +2,9 @@
 
 import { useState, useCallback, useEffect, useRef, useTransition, useMemo } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
+import { SEMANTIC_BADGE_STYLES } from '@/components/ui/status-badge';
 import {
   ShoppingBag,
   Plus,
@@ -92,8 +94,10 @@ export function PurchaseListClient({
   isManager,
   userBranchId,
 }: PurchaseListClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const user = useAuth();
+  const rolePrefix = getRolePrefix(pathname, user?.role);
   const [isPending, startTransition] = useTransition();
 
   const [purchases, setPurchases] = useState<PurchaseOrderListItem[]>(initialPurchases);
@@ -214,7 +218,7 @@ export function PurchaseListClient({
         );
       case PurchaseOrderStatus.ORDERED:
         return (
-          <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30">
+          <Badge variant="outline" className={SEMANTIC_BADGE_STYLES.primary}>
             Ordered
           </Badge>
         );
@@ -230,13 +234,10 @@ export function PurchaseListClient({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <PageHeader
-        title="Purchase Orders"
-        description="Manage procurement, vendor order fulfillment, and receiving stock into branch inventory."
-      >
+      <PageHeader title="Purchase Orders">
         {canCreate && (
           <Link
-            href="/purchases/new"
+            href={`${rolePrefix}/purchases/new`}
             className={buttonVariants({ className: 'gap-2 shadow-sm' })}
           >
             <Plus className="size-4" />
@@ -266,7 +267,7 @@ export function PurchaseListClient({
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-4">
-            <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
+            <div className="text-2xl font-bold text-primary">
               {stats.orderedOrders}
             </div>
             <p className="text-[11px] text-muted-foreground mt-0.5">Confirmed & dispatched</p>
@@ -403,7 +404,7 @@ export function PurchaseListClient({
       </div>
 
       {/* Orders Table Card */}
-      <Card className="border-border/60 shadow-xs overflow-hidden">
+      <Card flush className="border-border/60">
         {isPending ? (
           <div className="p-6">
             <TableSkeleton rows={6} columns={7} />
@@ -422,7 +423,7 @@ export function PurchaseListClient({
                 canCreate
                   ? {
                       label: 'Create First Purchase Order',
-                      onClick: () => router.push('/purchases/new'),
+                      onClick: () => router.push(`${rolePrefix}/purchases/new`),
                     }
                   : undefined
               }
@@ -458,7 +459,7 @@ export function PurchaseListClient({
                       <TableRow key={po.id} className="hover:bg-muted/30 transition-colors">
                         <TableCell className="font-medium">
                           <Link
-                            href={`/purchases/${po.id}`}
+                            href={`${rolePrefix}/purchases/${po.id}`}
                             className="font-mono text-xs hover:underline hover:text-primary transition-colors flex items-center gap-1.5"
                           >
                             <ShoppingBag className="size-3.5 text-muted-foreground" />
@@ -472,7 +473,7 @@ export function PurchaseListClient({
 
                         <TableCell>
                           <Link
-                            href={`/suppliers/${po.supplierId}`}
+                            href={`${rolePrefix}/suppliers/${po.supplierId}`}
                             className="text-sm font-medium hover:underline hover:text-primary transition-colors flex items-center gap-1.5"
                           >
                             <Truck className="size-3.5 text-muted-foreground" />
@@ -536,13 +537,13 @@ export function PurchaseListClient({
                               }
                             />
                             <DropdownMenuContent align="end">
-                              <DropdownMenuItem render={<Link href={`/purchases/${po.id}`} />}>
+                              <DropdownMenuItem render={<Link href={`${rolePrefix}/purchases/${po.id}`} />}>
                                 <Eye className="mr-2 size-4" />
                                 View Details
                               </DropdownMenuItem>
 
                               {canReceive && isReceivable && (
-                                <DropdownMenuItem render={<Link href={`/purchases/${po.id}`} />}>
+                                <DropdownMenuItem render={<Link href={`${rolePrefix}/purchases/${po.id}`} />}>
                                   <PackageCheck className="mr-2 size-4 text-emerald-600" />
                                   Receive Stock
                                 </DropdownMenuItem>
@@ -585,7 +586,7 @@ export function PurchaseListClient({
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <Link
-                          href={`/purchases/${po.id}`}
+                          href={`${rolePrefix}/purchases/${po.id}`}
                           className="font-mono text-sm font-semibold hover:text-primary transition-colors flex items-center gap-1.5"
                         >
                           <ShoppingBag className="size-4 text-muted-foreground" />
@@ -624,7 +625,7 @@ export function PurchaseListClient({
 
                     <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/40">
                       <Link
-                        href={`/purchases/${po.id}`}
+                        href={`${rolePrefix}/purchases/${po.id}`}
                         className={buttonVariants({
                           variant: 'ghost',
                           size: 'sm',
@@ -635,7 +636,7 @@ export function PurchaseListClient({
                       </Link>
                       {canReceive && isReceivable && (
                         <Link
-                          href={`/purchases/${po.id}`}
+                          href={`${rolePrefix}/purchases/${po.id}`}
                           className={buttonVariants({
                             variant: 'outline',
                             size: 'sm',

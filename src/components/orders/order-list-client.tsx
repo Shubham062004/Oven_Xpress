@@ -14,7 +14,7 @@ import {
   User,
   ShoppingBag,
   Truck,
-  DollarSign,
+  IndianRupee,
   CheckCircle2,
   AlertCircle,
   ChefHat,
@@ -51,6 +51,14 @@ import { TableSkeleton } from '@/components/ui/loading-skeleton';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { SEMANTIC_BADGE_STYLES } from '@/components/ui/status-badge';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 import {
   Card,
@@ -144,6 +152,7 @@ export function OrderListClient({
   const canCancel = hasPermission(user, PERMISSIONS.ORDER_CANCEL);
   const canManageTables = hasPermission(user, PERMISSIONS.TABLE_READ);
   const isStaff = user?.role === 'STAFF';
+  const rolePrefix = user?.role ? `/${user.role.toLowerCase()}` : '';
 
   const [orders, setOrders] = useState<OrderListItem[]>(initialOrders);
   const [stats, setStats] = useState<OrderStats>(initialStats);
@@ -460,43 +469,43 @@ export function OrderListClient({
     switch (status) {
       case OrderStatus.PENDING:
         return (
-          <Badge className="bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30">
+          <Badge variant="outline" className={SEMANTIC_BADGE_STYLES.warning}>
             Pending
           </Badge>
         );
       case OrderStatus.CONFIRMED:
         return (
-          <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30">
+          <Badge variant="outline" className={SEMANTIC_BADGE_STYLES.neutral}>
             Confirmed
           </Badge>
         );
       case OrderStatus.PREPARING:
         return (
-          <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30">
+          <Badge variant="outline" className={SEMANTIC_BADGE_STYLES.primary}>
             Preparing
           </Badge>
         );
       case OrderStatus.READY:
         return (
-          <Badge className="bg-purple-500/15 text-purple-700 dark:text-purple-400 border-purple-500/30">
+          <Badge variant="outline" className={SEMANTIC_BADGE_STYLES.success}>
             Ready
           </Badge>
         );
       case OrderStatus.COMPLETED:
         return (
-          <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30">
+          <Badge variant="outline" className="bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35">
             Completed
           </Badge>
         );
       case OrderStatus.CANCELLED:
         return (
-          <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30">
+          <Badge variant="outline" className={SEMANTIC_BADGE_STYLES.destructive}>
             Cancelled
           </Badge>
         );
       case OrderStatus.REFUNDED:
         return (
-          <Badge className="bg-zinc-500/15 text-zinc-700 dark:text-zinc-400 border-zinc-500/30">
+          <Badge variant="outline" className={SEMANTIC_BADGE_STYLES.neutral}>
             Refunded
           </Badge>
         );
@@ -533,11 +542,9 @@ export function OrderListClient({
     <div className="space-y-6">
       {/* Header */}
       <PageHeader
-        title={isStaff ? "Today's Completed Orders" : 'Order Management'}
+        title={isStaff ? "Today's Completed Orders" : 'Orders'}
         description={
-          isStaff
-            ? 'Completed orders fulfilled at your branch today.'
-            : 'Live order operations, dine-in tables, takeaway fulfillment, and direct delivery dispatch.'
+          isStaff ? 'Orders completed at your branch today.' : undefined
         }
       >
         <div className="flex flex-wrap items-center gap-2">
@@ -545,7 +552,7 @@ export function OrderListClient({
             <Button
               variant="outline"
               onClick={() => setIsTablesOpen(true)}
-              className="gap-2 shadow-xs"
+              className="gap-2"
             >
               <Utensils className="size-4" />
               Dining Tables
@@ -554,8 +561,8 @@ export function OrderListClient({
 
           {canCreate && (
             <Link
-              href="/orders/new"
-              className={buttonVariants({ className: 'gap-2 shadow-sm' })}
+              href={`${rolePrefix}/orders/new`}
+              className={buttonVariants({ className: 'gap-2' })}
             >
               <Plus className="size-4" />
               New Order
@@ -665,7 +672,7 @@ export function OrderListClient({
               <span className="text-2xl font-bold tracking-tight text-foreground">
                 ₹{stats.todayRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
-              <DollarSign className="size-4 text-muted-foreground" aria-label="Revenue" />
+              <IndianRupee className="size-4 text-muted-foreground" aria-label="Revenue" />
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">From completed orders</p>
           </CardContent>
@@ -719,6 +726,63 @@ export function OrderListClient({
               </div>
             )}
           </div>
+
+          {/* Mobile & Tablet Filter Selectors (desktop also exposes column header dropdowns) */}
+          {!isStaff && (
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 md:hidden">
+              <Select
+                value={selectedType}
+                onValueChange={(val) => val && handleTypeFilter(val)}
+              >
+                <SelectTrigger className="h-9 text-xs w-full sm:w-36">
+                  <SelectValue placeholder="All Types" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All Types</SelectItem>
+                  <SelectItem value={OrderType.DINE_IN}>Dine-in</SelectItem>
+                  <SelectItem value={OrderType.TAKEAWAY}>Takeaway</SelectItem>
+                  <SelectItem value={OrderType.DELIVERY}>Delivery</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={selectedStatus}
+                onValueChange={(val) => val && handleStatusFilter(val)}
+              >
+                <SelectTrigger className="h-9 text-xs w-full sm:w-40">
+                  <SelectValue placeholder="All Statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All Statuses</SelectItem>
+                  <SelectItem value={OrderStatus.PENDING}>Pending</SelectItem>
+                  <SelectItem value={OrderStatus.CONFIRMED}>Confirmed</SelectItem>
+                  <SelectItem value={OrderStatus.PREPARING}>Preparing</SelectItem>
+                  <SelectItem value={OrderStatus.READY}>Ready</SelectItem>
+                  <SelectItem value={OrderStatus.COMPLETED}>Completed</SelectItem>
+                  <SelectItem value={OrderStatus.CANCELLED}>Cancelled</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {!userBranchId && branches.length > 1 && (
+                <Select
+                  value={selectedBranch}
+                  onValueChange={(val) => val && handleBranchFilter(val)}
+                >
+                  <SelectTrigger className="col-span-2 h-9 text-xs w-full sm:w-44">
+                    <SelectValue placeholder="All Branches" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">All Branches</SelectItem>
+                    {branches.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.name} ({b.code})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          )}
 
           {/* Active filter summary pill bar (visible when column filters applied) */}
           {hasActiveFilters && (
@@ -1149,7 +1213,7 @@ export function OrderListClient({
                             </span>
                           ) : (
                             <Link
-                              href={`/orders/${ord.id}`}
+                              href={`${rolePrefix}/orders/${ord.id}`}
                               className="hover:underline text-primary flex items-center gap-1.5"
                             >
                               {ord.orderNumber}
@@ -1272,7 +1336,7 @@ export function OrderListClient({
                           </span>
                         ) : (
                           <Link
-                            href={`/orders/${ord.id}`}
+                            href={`${rolePrefix}/orders/${ord.id}`}
                             className="font-semibold text-sm text-primary hover:underline"
                           >
                             {ord.orderNumber}
@@ -1315,7 +1379,7 @@ export function OrderListClient({
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
                           <Link
-                            href={`/orders/${ord.id}`}
+                            href={`${rolePrefix}/orders/${ord.id}`}
                             className={buttonVariants({
                               variant: 'ghost',
                               size: 'sm',
@@ -1325,26 +1389,30 @@ export function OrderListClient({
                             <Eye className="size-3.5 mr-1" />
                             Details
                           </Link>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Edit order"
-                            title="Edit order"
-                            onClick={() => handleEditOrder(ord)}
-                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                          >
-                            <Pencil className="size-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Delete order"
-                            title="Delete order"
-                            onClick={() => handleDeleteOrder(ord)}
-                            className="h-8 w-8 text-destructive/80 hover:text-destructive hover:bg-destructive/10"
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
+                          {canUpdate && (
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Edit order"
+                              title="Edit order"
+                              onClick={() => handleEditOrder(ord)}
+                              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                            >
+                              <Pencil className="size-3.5" />
+                            </Button>
+                          )}
+                          {canCancel && (
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Delete order"
+                              title="Delete order"
+                              onClick={() => handleDeleteOrder(ord)}
+                              className="h-8 w-8 text-destructive/80 hover:text-destructive hover:bg-destructive/10"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          )}
                         </div>
                       </div>
                     )}

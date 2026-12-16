@@ -7,7 +7,7 @@ export default function DashboardLoading() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-2 border-b border-border/40">
         <div className="space-y-2">
           <Skeleton className="h-8 w-56 rounded-lg" />
-          <Skeleton className="h-4 w-80 rounded-md" />
+          <Skeleton className="h-4 w-full max-w-xs rounded-md" />
         </div>
         <div className="flex items-center gap-2.5">
           <Skeleton className="h-9 w-32 rounded-lg" />

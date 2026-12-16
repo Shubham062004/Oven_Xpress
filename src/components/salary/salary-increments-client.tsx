@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   TrendingUp,
   Banknote,
@@ -22,6 +23,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { SalaryRevisionDialog } from '@/components/salary/salary-revision-dialog';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
 
@@ -40,8 +48,10 @@ export function SalaryIncrementsClient({
   currentBranchId = '',
   currentSearch = '',
 }: SalaryIncrementsClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const authUser = useAuth();
+  const rolePrefix = getRolePrefix(pathname, authUser?.role);
   const [isPending, startTransition] = useTransition();
 
   const [search, setSearch] = useState(currentSearch);
@@ -62,7 +72,7 @@ export function SalaryIncrementsClient({
     }
 
     startTransition(() => {
-      router.push(`/salary/increments?${params.toString()}`);
+      router.push(`${rolePrefix}/salary/increments?${params.toString()}`);
     });
   };
 
@@ -70,7 +80,7 @@ export function SalaryIncrementsClient({
     setSearch('');
     setBranchFilter('');
     startTransition(() => {
-      router.push('/salary/increments');
+      router.push(`${rolePrefix}/salary/increments`);
     });
   };
 
@@ -84,7 +94,7 @@ export function SalaryIncrementsClient({
     }
 
     startTransition(() => {
-      router.push(`/salary/increments?${params.toString()}`);
+      router.push(`${rolePrefix}/salary/increments?${params.toString()}`);
     });
   };
 
@@ -96,7 +106,7 @@ export function SalaryIncrementsClient({
     params.set('pageSize', newPageSize.toString());
 
     startTransition(() => {
-      router.push(`/salary/increments?${params.toString()}`);
+      router.push(`${rolePrefix}/salary/increments?${params.toString()}`);
     });
   };
 
@@ -122,21 +132,21 @@ export function SalaryIncrementsClient({
       {/* Navigation Sub-Links */}
       <div className="flex flex-wrap items-center gap-2 border-b pb-3">
         <Link
-          href="/salary"
+          href={`${rolePrefix}/salary`}
           className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <Banknote className="size-3.5" />
           Salary Records
         </Link>
         <Link
-          href="/salary/increments"
+          href={`${rolePrefix}/salary/increments`}
           className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm"
         >
           <TrendingUp className="size-3.5" />
           Increments & Revisions
         </Link>
         <Link
-          href="/salary/bonuses"
+          href={`${rolePrefix}/salary/bonuses`}
           className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         >
           <Gift className="size-3.5" />
@@ -164,21 +174,33 @@ export function SalaryIncrementsClient({
 
             {/* Branch Filter */}
             {branches.length > 1 && (
-              <select
-                value={branchFilter}
-                onChange={(e) => {
-                  setBranchFilter(e.target.value);
-                  applyFilters(e.target.value, search);
+              <Select
+                value={branchFilter || '__all__'}
+                onValueChange={(v) => {
+                  const next = !v || v === '__all__' ? '' : v;
+                  setBranchFilter(next);
+                  applyFilters(next, search);
                 }}
-                className="h-10 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
               >
-                <option value="">All Branches</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} ({b.city})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full sm:w-48 h-9 text-xs">
+                  <SelectValue placeholder="All Branches">
+                    {branchFilter
+                      ? (() => {
+                          const b = branches.find((br) => br.id === branchFilter);
+                          return b ? `${b.name} (${b.city})` : 'All Branches';
+                        })()
+                      : 'All Branches'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All Branches</SelectItem>
+                  {branches.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.name} ({b.city})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
           </div>
 
@@ -207,7 +229,7 @@ export function SalaryIncrementsClient({
       </Card>
 
       {/* Increments Table */}
-      <Card className="overflow-hidden">
+      <Card flush className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b bg-muted/50 text-xs font-semibold uppercase tracking-wider text-muted-foreground">

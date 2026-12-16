@@ -58,13 +58,13 @@ function SingleKPICard({
   }
 
   return (
-    <Card className="relative overflow-hidden border border-border/60 shadow-xs hover:shadow-md transition-all duration-200 min-w-0 w-full">
-      <CardContent className="p-3 sm:p-4 md:p-5 min-w-0">
+    <Card className="relative overflow-hidden border-border bg-card min-w-0 w-full">
+      <CardContent className="p-3 sm:p-4 min-w-0">
         <div className="flex items-start justify-between gap-1">
           <span className="text-[10px] sm:text-xs font-semibold text-muted-foreground uppercase tracking-wider truncate">
             {kpi.label}
           </span>
-          <div className={`p-1.5 sm:p-2 rounded-xl shrink-0 ${accentColor}`}>
+          <div className={`p-1.5 rounded-lg shrink-0 ${accentColor}`}>
             <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
         </div>
@@ -111,12 +111,9 @@ export function ExecutiveKPIGrid({
   return (
     <div className="space-y-3 min-w-0 w-full">
       <div className="flex items-center justify-between">
-        <h2 className="text-xs sm:text-sm font-semibold tracking-tight text-foreground uppercase">
-          Executive Summary
+        <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+          Key Metrics
         </h2>
-        <span className="text-[11px] sm:text-xs text-muted-foreground">
-          {canViewFinancials ? 'Operational P&L Perspective' : 'Operational Volume View'}
-        </span>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-3.5">
@@ -125,7 +122,7 @@ export function ExecutiveKPIGrid({
           <SingleKPICard
             kpi={kpis.netSales}
             icon={IndianRupee}
-            accentColor="bg-amber-500/10 text-amber-600 dark:text-amber-400"
+            accentColor="bg-primary/12 text-primary"
             isPending={isPending}
           />
         )}
@@ -134,7 +131,7 @@ export function ExecutiveKPIGrid({
         <SingleKPICard
           kpi={kpis.orderCount}
           icon={ShoppingCart}
-          accentColor="bg-blue-500/10 text-blue-600 dark:text-blue-400"
+          accentColor="bg-secondary text-foreground"
           isPending={isPending}
         />
 
@@ -143,7 +140,7 @@ export function ExecutiveKPIGrid({
           <SingleKPICard
             kpi={kpis.averageOrderValue}
             icon={TrendingUp}
-            accentColor="bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+            accentColor="bg-amber-500/12 text-amber-700 dark:text-amber-400"
             isPending={isPending}
           />
         )}
@@ -153,7 +150,7 @@ export function ExecutiveKPIGrid({
           <SingleKPICard
             kpi={kpis.successfulPayments}
             icon={CreditCard}
-            accentColor="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+            accentColor="bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
             isPending={isPending}
           />
         )}
@@ -163,7 +160,7 @@ export function ExecutiveKPIGrid({
           <SingleKPICard
             kpi={kpis.approvedExpenses}
             icon={Wallet}
-            accentColor="bg-rose-500/10 text-rose-600 dark:text-rose-400"
+            accentColor="bg-red-500/12 text-red-700 dark:text-red-400"
             isPending={isPending}
             reverseTrendColor={true}
           />
@@ -176,8 +173,8 @@ export function ExecutiveKPIGrid({
             icon={Scale}
             accentColor={
               kpis.operatingResult.value >= 0
-                ? 'bg-teal-500/10 text-teal-600 dark:text-teal-400'
-                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
+                : 'bg-red-500/12 text-red-700 dark:text-red-400'
             }
             isPending={isPending}
           />

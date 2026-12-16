@@ -37,7 +37,7 @@ export function AuthSplitShell({
   return (
     <div className="min-h-dvh lg:h-dvh lg:overflow-hidden grid grid-cols-1 lg:grid-cols-2 bg-background">
       {/* Left 50% Fixed Visual Showcase Panel */}
-      <aside className="relative hidden lg:flex flex-col justify-between h-full overflow-hidden bg-zinc-950 p-10 xl:p-12 border-r border-border/40">
+      <aside className="relative hidden lg:flex flex-col justify-between h-full overflow-hidden bg-[#090707] p-10 xl:p-12 border-r border-border">
         <Image
           src={imageSrc}
           alt={imageAlt}
@@ -133,7 +133,7 @@ export function AuthSplitShell({
             }
           >
             <Link href="/" className="group flex items-center gap-2.5 lg:hidden">
-              <div className="relative flex size-12 items-center justify-center rounded-2xl overflow-hidden bg-white/95 dark:bg-zinc-900 border border-border/60 shadow-lg shadow-orange-500/10 group-hover:scale-105 transition-transform p-1">
+              <div className="relative flex size-12 items-center justify-center rounded-xl overflow-hidden bg-white/95 dark:bg-card border border-border group-hover:scale-105 transition-transform p-1">
                 <Image
                   src="/logo.png"
                   alt="Oven Xpress"

@@ -44,11 +44,15 @@ export function PaymentRefundDialog({
   const [isPending, setIsPending] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [showConfirm, setShowConfirm] = useState<boolean>(false);
+  const [prevOpen, setPrevOpen] = useState<boolean>(open);
+  const [prevPaymentId, setPrevPaymentId] = useState<string | undefined>(payment?.id);
 
   const refundableAmount = payment ? payment.refundableAmount : 0;
 
-  const handleOpenChange = (newOpen: boolean) => {
-    if (newOpen && payment) {
+  if (open !== prevOpen || payment?.id !== prevPaymentId) {
+    setPrevOpen(open);
+    setPrevPaymentId(payment?.id);
+    if (open && payment) {
       setAmount(payment.refundableAmount.toFixed(2));
       setReason('');
       setReferenceNumber('');
@@ -56,6 +60,9 @@ export function PaymentRefundDialog({
       setError(null);
       setShowConfirm(false);
     }
+  }
+
+  const handleOpenChange = (newOpen: boolean) => {
     onOpenChange(newOpen);
   };
 
@@ -120,12 +127,12 @@ export function PaymentRefundDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <div className="flex items-center gap-2 text-purple-600 dark:text-purple-400">
+          <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
             <RotateCcw className="h-5 w-5" />
-            <DialogTitle>Issue Refund for Payment {payment.paymentNumber}</DialogTitle>
+            <DialogTitle>Issue Refund for {payment.paymentNumber}</DialogTitle>
           </div>
           <DialogDescription>
-            Reverse full or partial tender. This sensitive operation updates the payment ledger and is permanently audited.
+            Reverse full or partial tender. Audited in payment ledger.
           </DialogDescription>
         </DialogHeader>
 
@@ -249,7 +256,7 @@ export function PaymentRefundDialog({
               </div>
             )}
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
@@ -301,7 +308,7 @@ export function PaymentRefundDialog({
               </div>
             )}
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"

@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
+import { SEMANTIC_BADGE_STYLES } from '@/components/ui/status-badge';
 import {
   ArrowLeft,
   Truck,
@@ -55,8 +57,10 @@ interface PurchaseDetailClientProps {
 }
 
 export function PurchaseDetailClient({ purchase }: PurchaseDetailClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const user = useAuth();
+  const rolePrefix = getRolePrefix(pathname, user?.role);
 
   const [receivingDialogOpen, setReceivingDialogOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
@@ -107,7 +111,7 @@ export function PurchaseDetailClient({ purchase }: PurchaseDetailClientProps) {
         );
       case PurchaseOrderStatus.ORDERED:
         return (
-          <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30 text-sm py-0.5">
+          <Badge variant="outline" className={`${SEMANTIC_BADGE_STYLES.primary} text-sm py-0.5`}>
             Ordered (Awaiting Delivery)
           </Badge>
         );
@@ -133,7 +137,7 @@ export function PurchaseDetailClient({ purchase }: PurchaseDetailClientProps) {
       {/* Back Link & Header */}
       <div className="space-y-2">
         <Link
-          href="/purchases"
+          href={`${rolePrefix}/purchases`}
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft className="size-3.5" />
@@ -279,7 +283,7 @@ export function PurchaseDetailClient({ purchase }: PurchaseDetailClientProps) {
                 Vendor / Supplier
               </span>
               <Link
-                href={`/suppliers/${purchase.supplier.id}`}
+                href={`${rolePrefix}/suppliers/${purchase.supplier.id}`}
                 className="text-xs text-primary hover:underline font-normal"
               >
                 View Supplier Profile →
@@ -385,7 +389,7 @@ export function PurchaseDetailClient({ purchase }: PurchaseDetailClientProps) {
                     <TableRow key={item.id} className="hover:bg-muted/30">
                       <TableCell className="font-medium text-sm">
                         <Link
-                          href={`/inventory?search=${encodeURIComponent(item.ingredientName)}`}
+                          href={`${rolePrefix}/inventory?search=${encodeURIComponent(item.ingredientName)}`}
                           className="hover:underline hover:text-primary transition-colors"
                         >
                           {item.ingredientName}

@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   Repeat,
   ArrowLeft,
@@ -34,10 +35,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import {
-  Card,
-  CardContent,
-} from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import {
   Table,
   TableBody,
@@ -90,7 +88,9 @@ export function ExpenseTemplatesClient({
   defaultBranchId,
   userBranchId,
 }: ExpenseTemplatesClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
+  const rolePrefix = getRolePrefix(pathname);
   const [, startTransition] = useTransition();
 
   const todayStr = new Date().toISOString().split('T')[0];
@@ -215,7 +215,7 @@ export function ExpenseTemplatesClient({
       {/* Header */}
       <div className="space-y-2">
         <Link
-          href="/expenses"
+          href={`${rolePrefix}/expenses`}
           className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -247,9 +247,8 @@ export function ExpenseTemplatesClient({
       </div>
 
       {/* Templates Table */}
-      <Card className="border shadow-xs">
-        <CardContent className="p-0">
-          <Table>
+      <Card flush>
+        <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-[140px]">Branch</TableHead>
@@ -379,7 +378,6 @@ export function ExpenseTemplatesClient({
               )}
             </TableBody>
           </Table>
-        </CardContent>
       </Card>
 
       {/* Create Template Dialog */}
@@ -558,7 +556,7 @@ export function ExpenseTemplatesClient({
               />
             </div>
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"

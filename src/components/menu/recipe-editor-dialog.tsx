@@ -360,7 +360,7 @@ export function RecipeEditorDialog({
           )}
         </div>
 
-        <DialogFooter className="border-t border-border pt-3 gap-2 sm:gap-0">
+        <DialogFooter className="pt-3">
           <Button
             type="button"
             variant="outline"

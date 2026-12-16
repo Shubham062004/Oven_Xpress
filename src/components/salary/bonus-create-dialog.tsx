@@ -24,6 +24,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 interface BonusCreateDialogProps {
   open: boolean;
@@ -194,18 +201,28 @@ export function BonusCreateDialog({
               <Label htmlFor="bonus-employee" className="text-sm font-semibold">
                 Employee
               </Label>
-              <select
-                id="bonus-employee"
+              <Select
                 value={selectedEmployeeId}
-                onChange={(e) => setSelectedEmployeeId(e.target.value)}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                onValueChange={(v) => setSelectedEmployeeId(v ?? '')}
               >
-                {employees.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.firstName} {emp.lastName} ({emp.employeeCode}) – {emp.designation}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="bonus-employee" className="w-full h-9 text-sm">
+                  <SelectValue placeholder="Select employee">
+                    {(() => {
+                      const emp = employees.find((e) => e.id === selectedEmployeeId);
+                      return emp
+                        ? `${emp.firstName} ${emp.lastName} (${emp.employeeCode}) – ${emp.designation}`
+                        : 'Select employee';
+                    })()}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {employees.map((emp) => (
+                    <SelectItem key={emp.id} value={emp.id}>
+                      {emp.firstName} {emp.lastName} ({emp.employeeCode}) – {emp.designation}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {/* Bonus Type (if Bonus) */}
@@ -214,18 +231,21 @@ export function BonusCreateDialog({
                 <Label htmlFor="bonus-type" className="text-sm font-semibold">
                   Bonus Category
                 </Label>
-                <select
-                  id="bonus-type"
+                <Select
                   value={bonusType}
-                  onChange={(e) => setBonusType(e.target.value as BonusType)}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                  onValueChange={(v) => v && setBonusType(v as BonusType)}
                 >
-                  {Object.entries(BONUS_TYPE_LABELS).map(([val, label]) => (
-                    <option key={val} value={val}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger id="bonus-type" className="w-full h-9 text-sm">
+                    <SelectValue>{BONUS_TYPE_LABELS[bonusType] || bonusType}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(BONUS_TYPE_LABELS).map(([val, label]) => (
+                      <SelectItem key={val} value={val}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             )}
 
@@ -279,18 +299,27 @@ export function BonusCreateDialog({
               <Label htmlFor="bonus-status" className="text-sm font-semibold">
                 Initial Workflow State
               </Label>
-              <select
-                id="bonus-status"
+              <Select
                 value={status}
-                onChange={(e) =>
-                  setStatus(e.target.value as 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED')
+                onValueChange={(v) =>
+                  v && setStatus(v as 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED')
                 }
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
               >
-                <option value="PENDING_APPROVAL">Pending Approval (Manager/Owner review)</option>
-                <option value="DRAFT">Draft (Save for later)</option>
-                <option value="APPROVED">Approved (Directly verified)</option>
-              </select>
+                <SelectTrigger id="bonus-status" className="w-full h-9 text-sm">
+                  <SelectValue>
+                    {status === 'PENDING_APPROVAL'
+                      ? 'Pending Approval (Manager/Owner review)'
+                      : status === 'DRAFT'
+                        ? 'Draft (Save for later)'
+                        : 'Approved (Directly verified)'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="PENDING_APPROVAL">Pending Approval (Manager/Owner review)</SelectItem>
+                  <SelectItem value="DRAFT">Draft (Save for later)</SelectItem>
+                  <SelectItem value="APPROVED">Approved (Directly verified)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
 

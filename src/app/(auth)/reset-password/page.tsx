@@ -28,28 +28,25 @@ export default async function ResetPasswordPage({ searchParams }: ResetPasswordP
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center space-y-2">
           <Link href="/" className="group flex items-center gap-2">
-            <div className="relative flex size-14 items-center justify-center rounded-2xl overflow-hidden bg-white/95 dark:bg-zinc-900 border border-border/60 shadow-lg shadow-orange-500/10 group-hover:scale-105 transition-transform p-1">
+            <div className="relative flex size-12 items-center justify-center rounded-xl overflow-hidden bg-white/95 dark:bg-card border border-border group-hover:scale-105 transition-transform p-1">
               <Image
                 src="/logo.png"
                 alt="Oven Xpress"
                 fill
-                sizes="56px"
+                sizes="48px"
                 className="object-contain p-1"
                 priority
               />
             </div>
           </Link>
-          <h1 className="text-2xl font-bold tracking-tight">Oven Xpress</h1>
-          <p className="text-sm text-muted-foreground">
-            Multi-Branch Restaurant Management
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Oven Xpress</h1>
         </div>
 
-        <Card className="border-border/70 shadow-md">
-          <CardHeader className="space-y-1 pb-4 text-center">
-            <CardTitle className="text-xl font-semibold">Choose a New Password</CardTitle>
-            <CardDescription>
-              Create a strong, unique password to secure your account
+        <Card className="border-border bg-card shadow-sm">
+          <CardHeader className="space-y-1 pb-3 text-center">
+            <CardTitle className="text-lg font-semibold">Set New Password</CardTitle>
+            <CardDescription className="text-xs">
+              Enter a new password for your account
             </CardDescription>
           </CardHeader>
           <CardContent>

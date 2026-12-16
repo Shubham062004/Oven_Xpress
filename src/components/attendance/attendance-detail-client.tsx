@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   ArrowLeft,
   Calendar,
@@ -82,8 +83,10 @@ export function AttendanceDetailClient({
   employees,
   shifts,
 }: AttendanceDetailClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const user = useAuth();
+  const rolePrefix = getRolePrefix(pathname, user?.role);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
 
   const canUpdate = hasPermission(user, PERMISSIONS.ATTENDANCE_UPDATE);
@@ -132,7 +135,7 @@ export function AttendanceDetailClient({
             variant="outline"
             size="sm"
             className="size-8 p-0"
-            onClick={() => router.push('/attendance')}
+            onClick={() => router.push(`${rolePrefix}/attendance`)}
             title="Back to Attendance"
           >
             <ArrowLeft className="size-4" />

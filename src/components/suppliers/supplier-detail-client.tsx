@@ -19,6 +19,9 @@ import {
 } from 'lucide-react';
 import { SupplierStatus, PurchaseOrderStatus } from '@prisma/client';
 
+import { usePathname } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
+import { SEMANTIC_BADGE_STYLES } from '@/components/ui/status-badge';
 import { useAuth } from '@/providers/auth-provider';
 import { hasPermission } from '@/lib/permissions/check';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
@@ -53,7 +56,9 @@ interface SupplierDetailClientProps {
 
 export function SupplierDetailClient({ supplier }: SupplierDetailClientProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const user = useAuth();
+  const rolePrefix = getRolePrefix(pathname, user?.role);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
 
@@ -99,7 +104,7 @@ export function SupplierDetailClient({ supplier }: SupplierDetailClientProps) {
       {/* Back Link & Header */}
       <div className="space-y-2">
         <Link
-          href="/suppliers"
+          href={`${rolePrefix}/suppliers`}
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft className="size-3.5" />
@@ -113,7 +118,7 @@ export function SupplierDetailClient({ supplier }: SupplierDetailClientProps) {
           <div className="flex flex-wrap items-center gap-2">
             {canCreatePurchase && supplier.status === SupplierStatus.ACTIVE && (
               <Link
-                href={`/purchases/new?supplierId=${supplier.id}`}
+                href={`${rolePrefix}/purchases/new?supplierId=${supplier.id}`}
                 className={buttonVariants({ className: 'gap-2 shadow-sm' })}
               >
                 <Plus className="size-4" />
@@ -203,7 +208,7 @@ export function SupplierDetailClient({ supplier }: SupplierDetailClientProps) {
               variant={supplier.status === SupplierStatus.ACTIVE ? 'default' : 'secondary'}
               className={
                 supplier.status === SupplierStatus.ACTIVE
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-sm py-0.5'
+                  ? `${SEMANTIC_BADGE_STYLES.success} text-sm py-0.5`
                   : 'bg-muted text-muted-foreground text-sm py-0.5'
               }
             >
@@ -304,7 +309,7 @@ export function SupplierDetailClient({ supplier }: SupplierDetailClientProps) {
         </Card>
 
         {/* Purchase Orders Table Card */}
-        <Card className="border-border/60 shadow-xs lg:col-span-2">
+        <Card className="border-border/60 lg:col-span-2 overflow-hidden">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle className="text-base flex items-center gap-2">
@@ -315,7 +320,7 @@ export function SupplierDetailClient({ supplier }: SupplierDetailClientProps) {
             </div>
             {canCreatePurchase && supplier.status === SupplierStatus.ACTIVE && (
               <Link
-                href={`/purchases/new?supplierId=${supplier.id}`}
+                href={`${rolePrefix}/purchases/new?supplierId=${supplier.id}`}
                 className={buttonVariants({ variant: 'outline', size: 'sm', className: 'gap-1.5' })}
               >
                 <Plus className="size-3.5" />
@@ -334,7 +339,7 @@ export function SupplierDetailClient({ supplier }: SupplierDetailClientProps) {
                     canCreatePurchase && supplier.status === SupplierStatus.ACTIVE
                       ? {
                           label: 'Create First Purchase Order',
-                          onClick: () => router.push(`/purchases/new?supplierId=${supplier.id}`),
+                          onClick: () => router.push(`${rolePrefix}/purchases/new?supplierId=${supplier.id}`),
                         }
                       : undefined
                   }
@@ -357,7 +362,7 @@ export function SupplierDetailClient({ supplier }: SupplierDetailClientProps) {
                     <TableRow key={po.id} className="hover:bg-muted/30">
                       <TableCell className="font-medium">
                         <Link
-                          href={`/purchases/${po.id}`}
+                          href={`${rolePrefix}/purchases/${po.id}`}
                           className="hover:underline hover:text-primary transition-colors flex items-center gap-1"
                         >
                           {po.purchaseNumber}
@@ -394,7 +399,7 @@ export function SupplierDetailClient({ supplier }: SupplierDetailClientProps) {
 
                       <TableCell className="text-right">
                         <Link
-                          href={`/purchases/${po.id}`}
+                          href={`${rolePrefix}/purchases/${po.id}`}
                           className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'h-8 px-2' })}
                         >
                           View PO

@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   User,
   Phone,
@@ -42,6 +43,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CustomerDialog } from '@/components/customers/customer-dialog';
 import { IssueDialog } from '@/components/customers/issue-dialog';
 import { IssueActionDialog } from '@/components/customers/issue-action-dialog';
@@ -53,9 +55,12 @@ interface CustomerDetailClientProps {
 }
 
 export function CustomerDetailClient({ data, branches }: CustomerDetailClientProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const authUser = useAuth();
+  const rolePrefix = getRolePrefix(pathname, authUser?.role);
   const [isPending, startTransition] = useTransition();
+  const [confirmToggleOpen, setConfirmToggleOpen] = useState(false);
 
   const { summary, orders, reviews, issues, ...customer } = data;
 
@@ -88,22 +93,19 @@ export function CustomerDetailClient({ data, branches }: CustomerDetailClientPro
   const canAssignIssue = hasPermission(authUser, PERMISSIONS.ISSUE_ASSIGN);
 
   const handleToggleStatus = () => {
+    setConfirmToggleOpen(true);
+  };
+
+  const confirmToggleStatus = () => {
     const nextStatus = customer.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
     const actionLabel = nextStatus === 'ACTIVE' ? 'activate' : 'deactivate';
-
-    if (
-      !confirm(
-        `Are you sure you want to ${actionLabel} ${customer.name}? All historical orders and feedback remain preserved.`
-      )
-    ) {
-      return;
-    }
 
     startTransition(async () => {
       const res = await toggleCustomerStatus(customer.id);
 
       if (res.success) {
         toast.success(`Customer marked as ${nextStatus}`);
+        setConfirmToggleOpen(false);
         router.refresh();
       } else {
         toast.error(res.error || `Failed to ${actionLabel} customer`);
@@ -132,7 +134,7 @@ export function CustomerDetailClient({ data, branches }: CustomerDetailClientPro
       {/* Back button & PageHeader */}
       <div className="flex items-center gap-2">
         <Link
-          href="/customers"
+          href={`${rolePrefix}/customers`}
           className={buttonVariants({
             variant: 'outline',
             size: 'sm',
@@ -163,7 +165,7 @@ export function CustomerDetailClient({ data, branches }: CustomerDetailClientPro
                 setSelectedOrderForIssue(null);
                 setIsIssueDialogOpen(true);
               }}
-              className="gap-1.5 border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-400 dark:hover:bg-amber-950/40"
+              className="gap-1.5 border-amber-500/30 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10"
             >
               <AlertCircle className="size-4" />
               Log Complaint
@@ -339,7 +341,7 @@ export function CustomerDetailClient({ data, branches }: CustomerDetailClientPro
           <Card className="p-4 flex flex-col justify-between">
             <div className="flex items-center justify-between text-muted-foreground">
               <span className="text-xs font-medium">Last Order Date</span>
-              <Clock className="size-4 text-purple-500" />
+              <Clock className="size-4 text-primary" />
             </div>
             <div className="mt-2">
               <p className="text-sm font-bold truncate">
@@ -790,6 +792,21 @@ export function CustomerDetailClient({ data, branches }: CustomerDetailClientPro
         }}
         issue={activeIssueAction?.issue || null}
         mode={activeIssueAction?.mode || 'STATUS'}
+      />
+
+      <ConfirmDialog
+        open={confirmToggleOpen}
+        onOpenChange={setConfirmToggleOpen}
+        title={
+          customer.status === 'ACTIVE'
+            ? `Deactivate ${customer.name}?`
+            : `Activate ${customer.name}?`
+        }
+        description="All historical orders and feedback remain preserved."
+        confirmLabel={customer.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+        variant={customer.status === 'ACTIVE' ? 'destructive' : 'default'}
+        isLoading={isPending}
+        onConfirm={confirmToggleStatus}
       />
     </div>
   );

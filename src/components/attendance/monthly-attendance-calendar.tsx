@@ -81,7 +81,7 @@ function renderStatusBadge(status: string, hasCheckedOut: boolean, isOnLunch = f
       );
     case 'LEAVE':
       return (
-        <Badge className="bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-500/30 font-semibold text-xs">
+        <Badge className="bg-stone-500/15 text-stone-700 dark:text-stone-300 border border-stone-500/30 font-semibold text-xs">
           On Leave
         </Badge>
       );
@@ -263,7 +263,7 @@ export function MonthlyAttendanceCalendar({
               className={cn(
                 'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer',
                 viewMode === 'CALENDAR'
-                  ? 'bg-sky-500/20 text-sky-600 dark:text-sky-300 ring-1 ring-sky-500/40 shadow-xs'
+                  ? 'bg-primary/15 text-primary ring-1 ring-primary/40 shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >
@@ -278,7 +278,7 @@ export function MonthlyAttendanceCalendar({
               className={cn(
                 'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer',
                 viewMode === 'LIST'
-                  ? 'bg-sky-500/20 text-sky-600 dark:text-sky-300 ring-1 ring-sky-500/40 shadow-xs'
+                  ? 'bg-primary/15 text-primary ring-1 ring-primary/40 shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >
@@ -302,8 +302,8 @@ export function MonthlyAttendanceCalendar({
             </span>
             <span className="block text-[10px] text-muted-foreground">Half Day</span>
           </div>
-          <div className="rounded-lg bg-violet-500/10 px-2 py-1.5">
-            <span className="block text-sm font-bold text-violet-700 dark:text-violet-300">
+          <div className="rounded-lg bg-stone-500/15 px-2 py-1.5">
+            <span className="block text-sm font-bold text-stone-700 dark:text-stone-300">
               {activeDataset.stats.leaveDays}
             </span>
             <span className="block text-[10px] text-muted-foreground">Leave</span>
@@ -314,8 +314,8 @@ export function MonthlyAttendanceCalendar({
             </span>
             <span className="block text-[10px] text-muted-foreground">Absent</span>
           </div>
-          <div className="col-span-4 sm:col-span-1 rounded-lg bg-indigo-500/10 px-2 py-1.5">
-            <span className="block text-sm font-bold text-indigo-700 dark:text-indigo-300 font-mono">
+          <div className="col-span-4 sm:col-span-1 rounded-lg bg-muted/60 px-2 py-1.5">
+            <span className="block text-sm font-bold text-foreground font-mono">
               {formatWorkedDuration(activeDataset.stats.totalWorkedMinutes) || '0m'}
             </span>
             <span className="block text-[10px] text-muted-foreground">Net Hours</span>
@@ -333,7 +333,7 @@ export function MonthlyAttendanceCalendar({
             onClick={() => navigateMonth(-1)}
             disabled={isLoadingMonth}
             aria-label="Previous month"
-            className="size-9 rounded-full border-border/80 bg-muted/40 hover:bg-muted text-sky-600 dark:text-sky-400 cursor-pointer"
+            className="size-9 rounded-full border-border/80 bg-muted/40 hover:bg-muted text-primary cursor-pointer"
           >
             <ChevronLeft className="size-4" />
           </Button>
@@ -350,7 +350,7 @@ export function MonthlyAttendanceCalendar({
             onClick={() => navigateMonth(1)}
             disabled={isLoadingMonth || selectedMonthKey >= maxAllowedMonthKey}
             aria-label="Next month"
-            className="size-9 rounded-full border-border/80 bg-muted/40 hover:bg-muted text-sky-600 dark:text-sky-400 cursor-pointer disabled:opacity-40"
+            className="size-9 rounded-full border-border/80 bg-muted/40 hover:bg-muted text-primary cursor-pointer disabled:opacity-40"
           >
             <ChevronRight className="size-4" />
           </Button>
@@ -392,16 +392,16 @@ export function MonthlyAttendanceCalendar({
                       'bg-rose-500/20 border-rose-500/45 text-rose-700 dark:text-rose-300 hover:bg-rose-500/30';
                   } else if (state === 'LEAVE') {
                     tileColorClass =
-                      'bg-violet-500/20 border-violet-500/45 text-violet-700 dark:text-violet-300 hover:bg-violet-500/30';
+                      'bg-stone-500/20 border-stone-500/45 text-stone-700 dark:text-stone-300 hover:bg-stone-500/30';
                   } else if (state === 'PENDING_LEAVE') {
                     tileColorClass =
-                      'bg-violet-500/10 border-dashed border-violet-400/60 text-violet-700 dark:text-violet-300 hover:bg-violet-500/20';
+                      'bg-amber-500/10 border-dashed border-amber-500/50 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20';
                   } else if (state === 'HALF_DAY') {
                     tileColorClass =
                       'bg-amber-500/20 border-amber-500/45 text-amber-700 dark:text-amber-300 hover:bg-amber-500/30';
                   } else if (cell.isToday) {
                     tileColorClass =
-                      'bg-sky-500/15 border-sky-500 text-sky-600 dark:text-sky-300 hover:bg-sky-500/25';
+                      'bg-primary/15 border-primary text-primary hover:bg-primary/25';
                   }
 
                   return (
@@ -413,7 +413,7 @@ export function MonthlyAttendanceCalendar({
                       className={cn(
                         'relative h-10 sm:h-11 rounded-xl border font-mono text-xs sm:text-sm font-bold flex items-center justify-center transition-all cursor-pointer select-none',
                         tileColorClass,
-                        cell.isToday && 'ring-2 ring-sky-500 ring-offset-1 ring-offset-background',
+                        cell.isToday && 'ring-2 ring-primary ring-offset-1 ring-offset-background',
                         isSelected && !cell.isToday && 'ring-2 ring-primary/80 ring-offset-1 ring-offset-background'
                       )}
                     >
@@ -432,7 +432,7 @@ export function MonthlyAttendanceCalendar({
               {/* Clean Color Legend inside Calendar Card */}
               <div className="pt-3 mt-1 border-t border-border/50 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-full border-2 border-sky-500 inline-block" />
+                  <span className="size-2.5 rounded-full border-2 border-primary inline-block" />
                   <span>Today</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
@@ -444,7 +444,7 @@ export function MonthlyAttendanceCalendar({
                   <span>Absent</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-full bg-violet-500 inline-block" />
+                  <span className="size-2.5 rounded-full bg-stone-400 inline-block" />
                   <span>On Leave</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
@@ -456,7 +456,7 @@ export function MonthlyAttendanceCalendar({
                   <span>Late</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-sm border border-dashed border-violet-400 inline-block" />
+                  <span className="size-2.5 rounded-sm border border-dashed border-amber-400 inline-block" />
                   <span>Pending Leave</span>
                 </span>
               </div>
@@ -481,7 +481,7 @@ export function MonthlyAttendanceCalendar({
                         )
                       )
                     ) : selectedCell.visualState === 'LEAVE' ? (
-                      <Badge className="bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-500/30 font-semibold text-xs">
+                      <Badge className="bg-stone-500/15 text-stone-700 dark:text-stone-300 border border-stone-500/30 font-semibold text-xs">
                         Approved Leave
                       </Badge>
                     ) : selectedCell.visualState === 'PENDING_LEAVE' ? (

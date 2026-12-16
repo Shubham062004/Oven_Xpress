@@ -35,6 +35,7 @@ interface OperationsSummaryGridProps {
   customerFeedback: CustomerFeedbackStats;
   canViewFinancials: boolean;
   isPending?: boolean;
+  rolePrefix?: string;
 }
 
 export function OperationsSummaryGrid({
@@ -47,19 +48,20 @@ export function OperationsSummaryGrid({
   customerFeedback,
   canViewFinancials,
   isPending,
+  rolePrefix = '/owner',
 }: OperationsSummaryGridProps) {
   return (
     <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 min-w-0 w-full ${isPending ? 'opacity-50' : ''}`}>
       {/* ─── 1. Order Status & Channels ────────────────────────────────────── */}
-      <Card className="border border-border/60 shadow-sm flex flex-col justify-between min-w-0 w-full">
+      <Card className="border-border bg-card flex flex-col justify-between min-w-0 w-full">
         <div>
           <CardHeader className="pb-3 flex flex-row items-center justify-between">
             <div className="flex items-center gap-2">
-              <ShoppingCart className="w-4 h-4 text-blue-500" />
+              <ShoppingCart className="w-4 h-4 text-primary" />
               <CardTitle className="text-sm font-semibold">Orders Breakdown</CardTitle>
             </div>
             <Link
-              href="/orders"
+              href={`${rolePrefix}/orders`}
               className="text-xs text-primary hover:underline flex items-center gap-0.5"
             >
               <span>View Orders</span>
@@ -74,13 +76,13 @@ export function OperationsSummaryGrid({
                 Order Pipeline Status
               </span>
               <div className="grid grid-cols-2 gap-2 mt-2">
-                <div className="p-2 bg-muted/40 rounded-xl flex items-center justify-between text-xs">
+                <div className="p-2 bg-secondary rounded-lg flex items-center justify-between text-xs">
                   <span className="text-muted-foreground">Pending</span>
                   <span className="font-bold">{orderOverview.pending}</span>
                 </div>
-                <div className="p-2 bg-blue-500/10 border border-blue-500/20 rounded-xl flex items-center justify-between text-xs">
-                  <span className="text-blue-600 dark:text-blue-400">Confirmed</span>
-                  <span className="font-bold text-blue-600 dark:text-blue-400">
+                <div className="p-2 bg-primary/10 border border-primary/25 rounded-lg flex items-center justify-between text-xs">
+                  <span className="text-primary">Confirmed</span>
+                  <span className="font-bold text-primary">
                     {orderOverview.confirmed}
                   </span>
                 </div>
@@ -149,7 +151,7 @@ export function OperationsSummaryGrid({
       </Card>
 
       {/* ─── 2. Payment Overview ────────────────────────────────────────────── */}
-      <Card className="border border-border/60 shadow-sm flex flex-col justify-between min-w-0 w-full">
+      <Card className="border-border bg-card flex flex-col justify-between min-w-0 w-full">
         <div>
           <CardHeader className="pb-3 flex flex-row items-center justify-between">
             <div className="flex items-center gap-2">
@@ -157,7 +159,7 @@ export function OperationsSummaryGrid({
               <CardTitle className="text-sm font-semibold">Payment Methods</CardTitle>
             </div>
             <Link
-              href="/payments"
+              href={`${rolePrefix}/payments`}
               className="text-xs text-primary hover:underline flex items-center gap-0.5"
             >
               <span>View Payments</span>
@@ -214,7 +216,7 @@ export function OperationsSummaryGrid({
       </Card>
 
       {/* ─── 3. Top Selling Products ───────────────────────────────────────── */}
-      <Card className="border border-border/60 shadow-sm flex flex-col justify-between min-w-0 w-full">
+      <Card className="border-border bg-card flex flex-col justify-between min-w-0 w-full">
         <div>
           <CardHeader className="pb-3 flex flex-row items-center justify-between">
             <div className="flex items-center gap-2">
@@ -222,7 +224,7 @@ export function OperationsSummaryGrid({
               <CardTitle className="text-sm font-semibold">Top Selling Products</CardTitle>
             </div>
             <Link
-              href="/menu"
+              href={`${rolePrefix}/menu`}
               className="text-xs text-primary hover:underline flex items-center gap-0.5"
             >
               <span>View Menu</span>
@@ -267,15 +269,15 @@ export function OperationsSummaryGrid({
       </Card>
 
       {/* ─── 4. Inventory Health ───────────────────────────────────────────── */}
-      <Card className="border border-border/60 shadow-sm flex flex-col justify-between min-w-0 w-full">
+      <Card className="border-border bg-card flex flex-col justify-between min-w-0 w-full">
         <div>
           <CardHeader className="pb-3 flex flex-row items-center justify-between">
             <div className="flex items-center gap-2">
-              <Package className="w-4 h-4 text-indigo-500" />
+              <Package className="w-4 h-4 text-primary" />
               <CardTitle className="text-sm font-semibold">Inventory Health</CardTitle>
             </div>
             <Link
-              href="/inventory"
+              href={`${rolePrefix}/inventory`}
               className="text-xs text-primary hover:underline flex items-center gap-0.5"
             >
               <span>View Inventory</span>
@@ -341,15 +343,15 @@ export function OperationsSummaryGrid({
       </Card>
 
       {/* ─── 5. Attendance Facts ───────────────────────────────────────────── */}
-      <Card className="border border-border/60 shadow-sm flex flex-col justify-between min-w-0 w-full">
+      <Card className="border-border bg-card flex flex-col justify-between min-w-0 w-full">
         <div>
           <CardHeader className="pb-3 flex flex-row items-center justify-between">
             <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-cyan-500" />
-              <CardTitle className="text-sm font-semibold">Attendance Facts</CardTitle>
+              <Users className="w-4 h-4 text-primary" />
+              <CardTitle className="text-sm font-semibold">Attendance</CardTitle>
             </div>
             <Link
-              href="/attendance"
+              href={`${rolePrefix}/attendance`}
               className="text-xs text-primary hover:underline flex items-center gap-0.5"
             >
               <span>View Attendance</span>
@@ -407,11 +409,11 @@ export function OperationsSummaryGrid({
       </Card>
 
       {/* ─── 6. Pending Approvals & Feedback ───────────────────────────────── */}
-      <Card className="border border-border/60 shadow-sm flex flex-col justify-between min-w-0 w-full">
+      <Card className="border-border bg-card flex flex-col justify-between min-w-0 w-full">
         <div>
           <CardHeader className="pb-3 flex flex-row items-center justify-between">
             <div className="flex items-center gap-2">
-              <CheckSquare className="w-4 h-4 text-violet-500" />
+              <CheckSquare className="w-4 h-4 text-primary" />
               <CardTitle className="text-sm font-semibold">Pending Approvals</CardTitle>
             </div>
             <Badge
@@ -424,8 +426,8 @@ export function OperationsSummaryGrid({
 
           <CardContent className="space-y-2.5">
             <Link
-              href="/expenses"
-              className="p-2.5 bg-muted/40 hover:bg-muted/70 rounded-xl flex items-center justify-between text-xs transition-colors"
+              href={`${rolePrefix}/expenses`}
+              className="p-2.5 bg-secondary hover:bg-accent rounded-lg flex items-center justify-between text-xs transition-colors"
             >
               <span className="font-medium text-foreground">Expense Approvals</span>
               <Badge
@@ -437,8 +439,8 @@ export function OperationsSummaryGrid({
             </Link>
 
             <Link
-              href="/salaries"
-              className="p-2.5 bg-muted/40 hover:bg-muted/70 rounded-xl flex items-center justify-between text-xs transition-colors"
+              href={`${rolePrefix}/salary`}
+              className="p-2.5 bg-secondary hover:bg-accent rounded-lg flex items-center justify-between text-xs transition-colors"
             >
               <span className="font-medium text-foreground">Bonus Approvals</span>
               <Badge
@@ -450,8 +452,8 @@ export function OperationsSummaryGrid({
             </Link>
 
             <Link
-              href="/salaries"
-              className="p-2.5 bg-muted/40 hover:bg-muted/70 rounded-xl flex items-center justify-between text-xs transition-colors"
+              href={`${rolePrefix}/salary`}
+              className="p-2.5 bg-secondary hover:bg-accent rounded-lg flex items-center justify-between text-xs transition-colors"
             >
               <span className="font-medium text-foreground">Salary Reviews</span>
               <Badge
@@ -463,8 +465,8 @@ export function OperationsSummaryGrid({
             </Link>
 
             <Link
-              href="/purchases"
-              className="p-2.5 bg-muted/40 hover:bg-muted/70 rounded-xl flex items-center justify-between text-xs transition-colors"
+              href={`${rolePrefix}/purchases`}
+              className="p-2.5 bg-secondary hover:bg-accent rounded-lg flex items-center justify-between text-xs transition-colors"
             >
               <span className="font-medium text-foreground">Purchase Orders Requiring Action</span>
               <Badge
@@ -476,10 +478,10 @@ export function OperationsSummaryGrid({
             </Link>
 
             {/* Customer Feedback Summary */}
-            <div className="pt-2 border-t border-border/40 grid grid-cols-2 gap-2 text-xs">
+            <div className="pt-2 border-t border-border grid grid-cols-2 gap-2 text-xs">
               <Link
-                href="/reviews"
-                className="p-2 bg-muted/30 hover:bg-muted/50 rounded-lg transition-colors"
+                href={`${rolePrefix}/reviews`}
+                className="p-2 bg-secondary hover:bg-accent rounded-lg transition-colors"
               >
                 <div className="text-[11px] text-muted-foreground">Reviews Rating</div>
                 <div className="flex items-center gap-1 font-bold text-amber-500 mt-0.5">
@@ -492,8 +494,8 @@ export function OperationsSummaryGrid({
               </Link>
 
               <Link
-                href="/customers"
-                className="p-2 bg-muted/30 hover:bg-muted/50 rounded-lg transition-colors"
+                href={`${rolePrefix}/customers`}
+                className="p-2 bg-secondary hover:bg-accent rounded-lg transition-colors"
               >
                 <div className="text-[11px] text-muted-foreground">Open Issues</div>
                 <div className="font-bold text-foreground mt-0.5">

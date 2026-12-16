@@ -2,7 +2,8 @@
 
 import { useState, useTransition, useCallback } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { getRolePrefix } from '@/config/navigation';
 import {
   ChevronLeft,
   Building2,
@@ -82,13 +83,16 @@ export function InventoryItemDetailClient({
     });
   }, [router]);
 
+  const pathname = usePathname();
+  const rolePrefix = getRolePrefix(pathname, user?.role);
+
   return (
     <div className="space-y-6">
       {/* Top Header / Breadcrumbs */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <Link
-            href="/inventory"
+            href={`${rolePrefix}/inventory`}
             className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'h-8 px-2' })}
           >
             <ChevronLeft className="mr-1 h-4 w-4" />
@@ -140,7 +144,7 @@ export function InventoryItemDetailClient({
               onClick={() => setTransferOpen(true)}
               className="gap-1.5"
             >
-              <ArrowRightLeft className="h-4 w-4 text-indigo-500" />
+              <ArrowRightLeft className="h-4 w-4 text-primary" />
               Transfer
             </Button>
           )}
@@ -152,7 +156,7 @@ export function InventoryItemDetailClient({
               onClick={() => setReconcileOpen(true)}
               className="gap-1.5"
             >
-              <Scale className="h-4 w-4 text-purple-500" />
+              <Scale className="h-4 w-4 text-amber-600 dark:text-amber-400" />
               Reconcile
             </Button>
           )}
@@ -273,7 +277,7 @@ export function InventoryItemDetailClient({
         <Card className="p-4 border border-border">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">Net Transfers</span>
-            <ArrowRightLeft className="h-4 w-4 text-indigo-500" />
+            <ArrowRightLeft className="h-4 w-4 text-primary" />
           </div>
           <div className="mt-2 text-xl font-bold font-mono text-foreground">
             {item.summary.totalTransfersIn - item.summary.totalTransfersOut > 0 ? '+' : ''}

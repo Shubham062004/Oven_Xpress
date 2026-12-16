@@ -27,6 +27,12 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -308,7 +314,7 @@ export function OwnerBugReportDetailClient({
                 {categoryMeta?.label || report.category}
               </Badge>
               {origin.isAnonymous && (
-                <Badge className="bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30 gap-1 text-[11px] font-semibold">
+                <Badge className="bg-stone-500/15 text-stone-700 dark:text-stone-300 border-stone-500/30 gap-1 text-[11px] font-semibold">
                   <EyeOff className="w-3 h-3" />
                   Sent as Anonymous
                 </Badge>
@@ -342,7 +348,7 @@ export function OwnerBugReportDetailClient({
                 </span>
               ) : origin.isAnonymous ? (
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-semibold text-violet-700 dark:text-violet-300">
+                  <span className="font-semibold text-amber-700 dark:text-amber-300">
                     Sent as Anonymous
                   </span>
                   {isOwner && (
@@ -603,30 +609,18 @@ export function OwnerBugReportDetailClient({
       </Card>
 
       {/* High-Resolution Screenshot Modal */}
-      {isImageModalOpen && report.screenshotUrl && (
-        <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setIsImageModalOpen(false)}
-        >
-          <div
-            className="relative bg-card rounded-2xl max-w-4xl max-h-[90vh] overflow-hidden border border-border shadow-2xl p-2"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between p-3 border-b border-border/40">
-              <span className="font-mono text-xs font-bold text-foreground">
-                {report.reportNumber} — Screenshot Attachment
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setIsImageModalOpen(false)}
-                className="rounded-xl h-8 px-2.5 text-xs"
-              >
-                Close
-              </Button>
-            </div>
-            <div className="p-2 overflow-auto max-h-[75vh] flex items-center justify-center bg-black/10">
+      <Dialog
+        open={isImageModalOpen && !!report.screenshotUrl}
+        onOpenChange={setIsImageModalOpen}
+      >
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden p-0 gap-0">
+          <DialogHeader className="p-4 border-b border-border/60">
+            <DialogTitle className="font-mono text-xs font-bold">
+              {report.reportNumber} — Screenshot Attachment
+            </DialogTitle>
+          </DialogHeader>
+          {report.screenshotUrl && (
+            <div className="p-3 overflow-auto max-h-[78vh] flex items-center justify-center bg-black/20">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={report.screenshotUrl}
@@ -634,9 +628,9 @@ export function OwnerBugReportDetailClient({
                 className="max-w-full h-auto rounded-lg object-contain"
               />
             </div>
-          </div>
-        </div>
-      )}
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
