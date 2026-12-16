@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useMemo, useRef, useState, useTransition } from 'react';
 import Image from 'next/image';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTheme } from 'next-themes';
@@ -9,11 +9,14 @@ import {
   Camera,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
   Laptop,
   Loader2,
+  Lock,
+  LogOut,
   Moon,
   ShieldAlert,
   Smartphone,
@@ -39,6 +42,7 @@ import {
   updateProfileAction,
 } from '@/lib/profile/profile-actions';
 import { updateUserPreferencesAction } from '@/lib/settings/actions';
+import { logoutAction } from '@/lib/auth/actions';
 import { sanitizePhoneInput } from '@/lib/utils/phone';
 import { cn } from '@/lib/utils';
 
@@ -62,6 +66,9 @@ const ROLE_LABELS: Record<string, string> = {
   STAFF: 'Staff',
   CUSTOMER: 'Customer',
 };
+
+const SESSIONS_PER_PAGE = 5;
+const INITIAL_EVENTS_SHOWN = 5;
 
 function getInitials(name?: string): string {
   if (!name) return 'OX';
@@ -121,15 +128,15 @@ function parseDevice(userAgent?: string | null): { name: string; isMobile: boole
   else if (ua.includes('android')) os = 'Android';
   else if (ua.includes('ios') || ua.includes('iphone')) os = 'iOS';
 
-  return { name: `${browser} · ${os}`, isMobile };
+  return { name: `${browser} on ${os}`, isMobile };
 }
 
 function formatActionLabel(action: string): string {
   switch (action) {
     case 'AUTH_LOGIN':
-      return 'Signed in';
+      return 'Sign in';
     case 'AUTH_LOGOUT':
-      return 'Signed out';
+      return 'Sign out';
     case 'PASSWORD_CHANGED':
       return 'Password';
     case 'PROFILE_UPDATED':
@@ -146,6 +153,34 @@ function formatActionLabel(action: string): string {
         .replace(/_/g, ' ')
         .replace(/\b\w/g, (c) => c.toUpperCase());
   }
+}
+
+function getActionImportanceWeight(action: string): number {
+  const upper = action.toUpperCase();
+  if (
+    upper === 'PASSWORD_CHANGED' ||
+    upper === 'OTHER_SESSIONS_REVOKED' ||
+    upper === 'USER_DEACTIVATED'
+  ) {
+    return 0;
+  }
+  if (upper.startsWith('ATTENDANCE_') || upper.startsWith('PROFILE_')) {
+    return 1;
+  }
+  if (upper.startsWith('ORDER_')) {
+    return 2;
+  }
+  if (upper !== 'AUTH_LOGIN' && upper !== 'AUTH_LOGOUT') {
+    return 3;
+  }
+  return 4;
+}
+
+function cleanEventDescription(desc: string): string {
+  // Remove repetitive "User Staff 201 (staff201@gmail.com) " prefix from audit strings
+  const stripped = desc.replace(/^User\s+[^(\n]+\([^)]+\)\s+/i, '').trim();
+  const formatted = stripped || desc.trim();
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
 export function ProfileClient({
@@ -213,16 +248,21 @@ export function ProfileClient({
     profileData.preferences.preferredBranchId
   );
 
-  // Collapsible past sessions (most recent expanded by default)
-  const [expandedSessionIds, setExpandedSessionIds] = useState<Record<string, boolean>>(
-    () =>
-      initialData.pastSessions[0]
-        ? { [initialData.pastSessions[0].id]: true }
-        : {}
-  );
+  // Past sessions: all timelines collapsed by default + paginated
+  const [expandedSessionIds, setExpandedSessionIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [showAllEventsIds, setShowAllEventsIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [sessionPage, setSessionPage] = useState(1);
 
   const toggleSessionRow = (id: string) => {
     setExpandedSessionIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleShowAllEvents = (id: string) => {
+    setShowAllEventsIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const handleTabChange = (newTab: string) => {
@@ -255,6 +295,16 @@ export function ProfileClient({
   ).length;
   const isStaffOnly = profileData.user.role.toUpperCase() === 'STAFF';
   const missingFields = profileData.employee?.missingFields ?? [];
+
+  const totalSessionPages = Math.max(
+    1,
+    Math.ceil(profileData.pastSessions.length / SESSIONS_PER_PAGE)
+  );
+  const safeSessionPage = Math.min(sessionPage, totalSessionPages);
+  const paginatedPastSessions = useMemo(() => {
+    const start = (safeSessionPage - 1) * SESSIONS_PER_PAGE;
+    return profileData.pastSessions.slice(start, start + SESSIONS_PER_PAGE);
+  }, [profileData.pastSessions, safeSessionPage]);
 
   // Avatar upload handler
   const handleAvatarFileSelected = async (
@@ -393,7 +443,7 @@ export function ProfileClient({
           : null,
       }));
 
-      toast.success('Profile saved.');
+      toast.success('Profile updated.');
       router.refresh();
     });
   };
@@ -401,7 +451,7 @@ export function ProfileClient({
   const handlePasswordSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!isPasswordFormValid) {
-      toast.error('Meet all password requirements before saving.');
+      toast.error('Please satisfy all password requirements.');
       return;
     }
 
@@ -479,23 +529,26 @@ export function ProfileClient({
 
   const roleLabel =
     ROLE_LABELS[profileData.user.role.toUpperCase()] ?? profileData.user.role;
-  const branchSummary = profileData.employee
-    ? `${profileData.employee.branch?.name ?? 'Unassigned'} · ${profileData.employee.designation}`
+  const designationOrRole = profileData.employee?.designation
+    ? `${roleLabel} · ${profileData.employee.designation}`
+    : roleLabel;
+  const branchText = profileData.employee
+    ? profileData.employee.branch?.name ?? 'Unassigned'
     : 'All branches';
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 pb-12">
-      {/* Grounded Identity Header (No decorative gradient banner or duplicate Logout) */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-border/70">
-        <div className="flex items-center gap-4 min-w-0">
+    <div className="max-w-4xl mx-auto space-y-5 pb-12">
+      {/* Compact Profile Header */}
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-border/70">
+        <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
           <div className="relative shrink-0">
-            <div className="size-16 sm:size-18 rounded-full border border-border bg-primary/10 text-primary text-lg sm:text-xl font-bold flex items-center justify-center overflow-hidden">
+            <div className="size-16 rounded-full border border-border bg-primary/10 text-primary text-lg font-bold flex items-center justify-center overflow-hidden">
               {profileData.user.avatarUrl ? (
                 <Image
                   src={profileData.user.avatarUrl}
                   alt={profileData.user.name}
-                  width={72}
-                  height={72}
+                  width={64}
+                  height={64}
                   className="size-full object-cover"
                   unoptimized
                 />
@@ -507,14 +560,14 @@ export function ProfileClient({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploadingAvatar}
-              aria-label="Change profile photo"
-              title="Change photo"
-              className="absolute -bottom-0.5 -right-0.5 size-7 rounded-full bg-card border border-border text-foreground hover:border-primary hover:text-primary flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+              aria-label="Upload profile photo"
+              title="Upload photo"
+              className="absolute -bottom-0.5 -right-0.5 size-6 rounded-full bg-card border border-border text-foreground hover:border-primary hover:text-primary flex items-center justify-center shadow-xs transition-colors cursor-pointer"
             >
               {isUploadingAvatar ? (
-                <Loader2 className="size-3.5 animate-spin" />
+                <Loader2 className="size-3 animate-spin" />
               ) : (
-                <Camera className="size-3.5" />
+                <Camera className="size-3" />
               )}
             </button>
             <input
@@ -527,48 +580,79 @@ export function ProfileClient({
           </div>
 
           <div className="min-w-0 space-y-1">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground truncate">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl font-bold tracking-tight text-foreground truncate">
                 {profileData.user.name}
               </h1>
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-muted/70 text-foreground border border-border/70">
+              <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-muted text-foreground border border-border/70">
+                {designationOrRole}
+              </span>
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-md border',
+                  profileData.user.isActive
+                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                    : 'bg-destructive/10 text-destructive border-destructive/30'
+                )}
+              >
                 <span
                   className={cn(
                     'size-1.5 rounded-full',
                     profileData.user.isActive ? 'bg-emerald-500' : 'bg-destructive'
                   )}
                 />
-                {roleLabel}
-                {profileData.employee?.employeeCode
-                  ? ` · ${profileData.employee.employeeCode}`
-                  : ''}
+                {profileData.user.isActive ? 'Active' : 'Inactive'}
               </span>
             </div>
 
             <p className="text-xs sm:text-sm text-muted-foreground truncate">
               {profileData.user.email}
               {profileData.user.phone ? ` · ${profileData.user.phone}` : ''}
-              {` · ${branchSummary}`}
+              {` · ${branchText}`}
             </p>
           </div>
         </div>
 
-        {missingFields.length > 0 && tab !== 'edit' && (
+        <form action={logoutAction} className="shrink-0 self-start sm:self-center">
+          <Button
+            type="submit"
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2.5 text-xs font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 gap-1.5 cursor-pointer"
+          >
+            <LogOut className="size-3.5" />
+            <span>Logout</span>
+          </Button>
+        </form>
+      </header>
+
+      {/* Compact Profile Completion Notification */}
+      {missingFields.length > 0 && tab !== 'edit' && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs"
+          title={`Missing: ${missingFields.join(', ')}`}
+        >
+          <span className="inline-flex items-center gap-2 font-medium text-amber-800 dark:text-amber-200">
+            <ShieldAlert className="size-3.5 shrink-0 text-amber-500" />
+            <span>
+              Complete your profile · {missingFields.length} detail
+              {missingFields.length === 1 ? '' : 's'} missing
+            </span>
+          </span>
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={() => handleTabChange('edit')}
-            className="h-8 self-start sm:self-center border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 text-xs font-medium gap-1.5 shrink-0"
+            className="h-7 px-2.5 text-xs font-medium border-amber-500/40 bg-background/80 text-amber-800 dark:text-amber-200 hover:bg-background cursor-pointer"
           >
-            <ShieldAlert className="size-3.5" />
-            <span>Complete profile ({missingFields.length})</span>
+            Complete Profile
           </Button>
-        )}
-      </header>
+        </div>
+      )}
 
       {/* Clean Underline Tabs */}
-      <Tabs value={tab} onValueChange={handleTabChange} className="space-y-6">
+      <Tabs value={tab} onValueChange={handleTabChange} className="space-y-5">
         <TabsList
           variant="line"
           className="w-full justify-start border-b border-border/70 group-data-horizontal/tabs:h-auto p-0 gap-4 sm:gap-6 overflow-x-auto"
@@ -589,7 +673,7 @@ export function ProfileClient({
             value="security"
             className="flex-none px-1.5 py-2.5 text-xs sm:text-sm font-medium rounded-none group-data-horizontal/tabs:after:bottom-0 gap-1.5 cursor-pointer"
           >
-            <span>Security</span>
+            <span>Password &amp; Security</span>
             {(otherSessionsCount > 0 || profileData.user.mustChangePassword) && (
               <span
                 className={cn(
@@ -608,30 +692,15 @@ export function ProfileClient({
         </TabsList>
 
         {/* ───────────────────────────────────────────────────────────── */}
-        {/* TAB 1: OVERVIEW                                               */}
+        {/* TAB 1: PROFILE OVERVIEW                                       */}
         {/* ───────────────────────────────────────────────────────────── */}
         <TabsContent value="overview" className="space-y-5 outline-none">
-          {missingFields.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs">
-              <span className="text-amber-800 dark:text-amber-200">
-                Missing details: <strong>{missingFields.join(', ')}</strong>
-              </span>
-              <button
-                type="button"
-                onClick={() => handleTabChange('edit')}
-                className="font-semibold text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
-              >
-                Add now &rarr;
-              </button>
-            </div>
-          )}
-
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* Personal Details */}
+            {/* Personal Information */}
             <section className="rounded-xl border border-border/75 bg-card/60">
               <div className="flex items-center justify-between px-4 py-3 border-b border-border/60">
                 <h2 className="text-sm font-semibold text-foreground">
-                  Personal
+                  Personal Information
                 </h2>
                 <button
                   type="button"
@@ -642,30 +711,44 @@ export function ProfileClient({
                 </button>
               </div>
               <dl className="divide-y divide-border/50 px-4 text-sm">
-                <div className="py-2.5 flex items-baseline justify-between gap-4">
-                  <dt className="text-xs text-muted-foreground shrink-0">Full name</dt>
-                  <dd className="font-medium text-foreground text-right">
-                    {profileData.user.name}
-                  </dd>
+                <div className="py-2.5 grid grid-cols-2 gap-4">
+                  <div>
+                    <dt className="text-xs text-muted-foreground">First name</dt>
+                    <dd className="font-medium text-foreground mt-0.5">
+                      {initialFirstName || '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Last name</dt>
+                    <dd className="font-medium text-foreground mt-0.5">
+                      {initialLastName || '—'}
+                    </dd>
+                  </div>
                 </div>
-                <div className="py-2.5 flex items-baseline justify-between gap-4">
+
+                <div className="py-2.5 flex items-center justify-between gap-3">
                   <dt className="text-xs text-muted-foreground shrink-0">Email</dt>
-                  <dd className="font-medium text-foreground text-right flex items-center justify-end gap-1.5 min-w-0">
+                  <dd className="font-medium text-foreground flex items-center gap-2 min-w-0">
                     <span className="truncate">{profileData.user.email}</span>
-                    {profileData.user.emailVerified && (
-                      <Check
-                        className="size-3.5 text-emerald-500 shrink-0"
-                        aria-label="Verified"
-                      />
+                    {profileData.user.emailVerified ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0">
+                        <Check className="size-3" /> Verified
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0">
+                        Unverified
+                      </span>
                     )}
                   </dd>
                 </div>
+
                 <div className="py-2.5 flex items-baseline justify-between gap-4">
                   <dt className="text-xs text-muted-foreground shrink-0">Phone</dt>
-                  <dd className="font-medium text-foreground text-right font-mono text-xs sm:text-sm">
-                    {profileData.user.phone || 'Not set'}
+                  <dd className="font-mono text-xs sm:text-sm font-medium text-foreground text-right">
+                    {profileData.user.phone || '—'}
                   </dd>
                 </div>
+
                 {profileData.employee && (
                   <>
                     <div className="py-2.5 flex items-baseline justify-between gap-4">
@@ -675,12 +758,13 @@ export function ProfileClient({
                       <dd className="font-medium text-foreground text-right">
                         {profileData.employee.dateOfBirth
                           ? formatShortDate(profileData.employee.dateOfBirth)
-                          : 'Not set'}
+                          : '—'}
                       </dd>
                     </div>
+
                     <div className="py-2.5 flex items-baseline justify-between gap-4">
                       <dt className="text-xs text-muted-foreground shrink-0">
-                        Emergency
+                        Emergency contact
                       </dt>
                       <dd className="font-medium text-foreground text-right">
                         {profileData.employee.emergencyContactName
@@ -689,13 +773,16 @@ export function ProfileClient({
                                 ? ` · ${profileData.employee.emergencyContactPhone}`
                                 : ''
                             }`
-                          : 'Not set'}
+                          : '—'}
                       </dd>
                     </div>
+
                     <div className="py-2.5 flex items-baseline justify-between gap-4">
-                      <dt className="text-xs text-muted-foreground shrink-0">Address</dt>
+                      <dt className="text-xs text-muted-foreground shrink-0">
+                        Residential address
+                      </dt>
                       <dd className="font-medium text-foreground text-right max-w-56">
-                        {profileData.employee.address || 'Not set'}
+                        {profileData.employee.address || '—'}
                       </dd>
                     </div>
                   </>
@@ -703,11 +790,13 @@ export function ProfileClient({
               </dl>
             </section>
 
-            {/* Employment / Role Scope */}
+            {/* Employment Information */}
             <section className="rounded-xl border border-border/75 bg-card/60">
               <div className="px-4 py-3 border-b border-border/60">
                 <h2 className="text-sm font-semibold text-foreground">
-                  {profileData.employee ? 'Employment' : 'Organization Access'}
+                  {profileData.employee
+                    ? 'Employment Information'
+                    : 'Organization Information'}
                 </h2>
               </div>
               {profileData.employee ? (
@@ -729,7 +818,9 @@ export function ProfileClient({
                     </dd>
                   </div>
                   <div className="py-2.5 flex items-baseline justify-between gap-4">
-                    <dt className="text-xs text-muted-foreground shrink-0">Branch</dt>
+                    <dt className="text-xs text-muted-foreground shrink-0">
+                      Assigned branch
+                    </dt>
                     <dd className="text-right">
                       <span className="font-medium text-foreground block">
                         {profileData.employee.branch
@@ -745,15 +836,22 @@ export function ProfileClient({
                     </dd>
                   </div>
                   <div className="py-2.5 flex items-baseline justify-between gap-4">
-                    <dt className="text-xs text-muted-foreground shrink-0">Joined</dt>
+                    <dt className="text-xs text-muted-foreground shrink-0">
+                      Joining date
+                    </dt>
                     <dd className="font-medium text-foreground text-right">
                       {formatShortDate(profileData.employee.joiningDate)}
                     </dd>
                   </div>
-                  <div className="py-2.5 flex items-baseline justify-between gap-4">
-                    <dt className="text-xs text-muted-foreground shrink-0">Status</dt>
-                    <dd className="font-medium text-emerald-600 dark:text-emerald-400 text-right capitalize">
-                      {profileData.employee.employmentStatus.toLowerCase()}
+                  <div className="py-2.5 flex items-center justify-between gap-4">
+                    <dt className="text-xs text-muted-foreground shrink-0">
+                      Employment status
+                    </dt>
+                    <dd>
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 capitalize">
+                        <span className="size-1.5 rounded-full bg-emerald-500" />
+                        {profileData.employee.employmentStatus.toLowerCase()}
+                      </span>
                     </dd>
                   </div>
                 </dl>
@@ -764,15 +862,20 @@ export function ProfileClient({
                     <dd className="font-medium text-foreground text-right">{roleLabel}</dd>
                   </div>
                   <div className="py-2.5 flex items-baseline justify-between gap-4">
-                    <dt className="text-xs text-muted-foreground shrink-0">Branches</dt>
+                    <dt className="text-xs text-muted-foreground shrink-0">
+                      Branch access
+                    </dt>
                     <dd className="font-medium text-foreground text-right">
                       All branches
                     </dd>
                   </div>
-                  <div className="py-2.5 flex items-baseline justify-between gap-4">
+                  <div className="py-2.5 flex items-center justify-between gap-4">
                     <dt className="text-xs text-muted-foreground shrink-0">Status</dt>
-                    <dd className="font-medium text-emerald-600 dark:text-emerald-400 text-right">
-                      Active
+                    <dd>
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                        <span className="size-1.5 rounded-full bg-emerald-500" />
+                        Active
+                      </span>
                     </dd>
                   </div>
                 </dl>
@@ -780,41 +883,48 @@ export function ProfileClient({
             </section>
           </div>
 
-          {/* Lightweight Account Timestamps Strip */}
-          <dl className="rounded-xl border border-border/60 bg-card/40 px-4 py-3 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-            <div>
-              <dt className="text-muted-foreground">Account created</dt>
-              <dd className="font-medium text-foreground mt-0.5">
-                {formatShortDate(profileData.user.createdAt)}
-              </dd>
+          {/* Account Information */}
+          <section className="rounded-xl border border-border/60 bg-card/40">
+            <div className="px-4 py-2.5 border-b border-border/50">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Account Information
+              </h2>
             </div>
-            <div>
-              <dt className="text-muted-foreground">Last updated</dt>
-              <dd className="font-medium text-foreground mt-0.5">
-                {formatShortDate(profileData.user.updatedAt)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Password</dt>
-              <dd className="font-medium text-foreground mt-0.5">
-                {profileData.user.passwordChangedAt
-                  ? formatShortDate(profileData.user.passwordChangedAt)
-                  : 'Initial password'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Sessions</dt>
-              <dd className="mt-0.5">
-                <button
-                  type="button"
-                  onClick={() => handleTabChange('security')}
-                  className="font-medium text-primary hover:underline cursor-pointer"
-                >
-                  {profileData.activeSessions.length} active
-                </button>
-              </dd>
-            </div>
-          </dl>
+            <dl className="px-4 py-3 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+              <div>
+                <dt className="text-muted-foreground">Account created</dt>
+                <dd className="font-medium text-foreground mt-0.5">
+                  {formatShortDate(profileData.user.createdAt)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Last updated</dt>
+                <dd className="font-medium text-foreground mt-0.5">
+                  {formatShortDate(profileData.user.updatedAt)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Password changed</dt>
+                <dd className="font-medium text-foreground mt-0.5">
+                  {profileData.user.passwordChangedAt
+                    ? formatShortDate(profileData.user.passwordChangedAt)
+                    : 'Initial password'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Active sessions</dt>
+                <dd className="mt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange('security')}
+                    className="font-medium text-primary hover:underline cursor-pointer"
+                  >
+                    {profileData.activeSessions.length} active
+                  </button>
+                </dd>
+              </div>
+            </dl>
+          </section>
         </TabsContent>
 
         {/* ───────────────────────────────────────────────────────────── */}
@@ -844,7 +954,7 @@ export function ProfileClient({
                     )}
                   </div>
                   <div>
-                    <p className="text-sm font-medium text-foreground">Photo</p>
+                    <p className="text-sm font-medium text-foreground">Profile photo</p>
                     <p className="text-xs text-muted-foreground">
                       JPG, PNG or WEBP · Max 2 MB
                     </p>
@@ -857,10 +967,10 @@ export function ProfileClient({
                     size="sm"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={isUploadingAvatar || isPending}
-                    className="h-8 text-xs gap-1.5"
+                    className="h-8 text-xs gap-1.5 cursor-pointer"
                   >
                     <Camera className="size-3.5" />
-                    <span>{isUploadingAvatar ? 'Uploading...' : 'Upload'}</span>
+                    <span>{isUploadingAvatar ? 'Uploading...' : 'Upload photo'}</span>
                   </Button>
                   {avatarUrl && (
                     <Button
@@ -869,7 +979,7 @@ export function ProfileClient({
                       size="sm"
                       onClick={handleRemoveAvatar}
                       disabled={isUploadingAvatar || isPending}
-                      className="h-8 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive gap-1"
+                      className="h-8 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive gap-1 cursor-pointer"
                     >
                       <Trash2 className="size-3.5" />
                       <span>Remove</span>
@@ -880,7 +990,7 @@ export function ProfileClient({
 
               <Separator />
 
-              {/* Basic Contact Info */}
+              {/* Editable vs Read-only Contact Info */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="firstName" className="text-xs font-medium">
@@ -893,6 +1003,7 @@ export function ProfileClient({
                     placeholder="First name"
                     required
                     maxLength={50}
+                    className="h-9"
                   />
                 </div>
 
@@ -906,12 +1017,13 @@ export function ProfileClient({
                     onChange={(e) => setLastName(e.target.value)}
                     placeholder="Last name"
                     maxLength={50}
+                    className="h-9"
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <Label htmlFor="phone" className="text-xs font-medium">
-                    Phone
+                    Phone number
                   </Label>
                   <Input
                     id="phone"
@@ -921,21 +1033,28 @@ export function ProfileClient({
                     value={phone}
                     onChange={(e) => setPhone(sanitizePhoneInput(e.target.value))}
                     placeholder="10-digit mobile number"
+                    className="h-9"
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <Label htmlFor="email" className="text-xs font-medium">
-                      Email
+                      Email address
                     </Label>
-                    <span className="text-[11px] text-muted-foreground">Read-only</span>
+                    <span
+                      className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+                      title="Contact an administrator to change your login email"
+                    >
+                      <Lock className="size-3" />
+                      Read-only
+                    </span>
                   </div>
                   <Input
                     id="email"
                     value={profileData.user.email}
                     disabled
-                    className="bg-muted/60 text-muted-foreground cursor-not-allowed"
+                    className="h-9 bg-muted/60 text-muted-foreground cursor-not-allowed"
                   />
                 </div>
               </div>
@@ -959,6 +1078,7 @@ export function ProfileClient({
                           type="date"
                           value={dateOfBirth}
                           onChange={(e) => setDateOfBirth(e.target.value)}
+                          className="h-9"
                         />
                       </div>
 
@@ -972,6 +1092,7 @@ export function ProfileClient({
                           onChange={(e) => setAddress(e.target.value)}
                           placeholder="Hostel / street, city, PIN"
                           maxLength={250}
+                          className="h-9"
                         />
                       </div>
 
@@ -988,6 +1109,7 @@ export function ProfileClient({
                           onChange={(e) => setEmergencyContactName(e.target.value)}
                           placeholder="Parent or guardian name"
                           maxLength={100}
+                          className="h-9"
                         />
                       </div>
 
@@ -1008,6 +1130,7 @@ export function ProfileClient({
                             setEmergencyContactPhone(sanitizePhoneInput(e.target.value))
                           }
                           placeholder="10-digit mobile number"
+                          className="h-9"
                         />
                       </div>
                     </div>
@@ -1016,52 +1139,57 @@ export function ProfileClient({
               )}
             </div>
 
-            <div className="px-5 sm:px-6 py-3.5 border-t border-border/60 flex items-center justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isPending}
-                onClick={() => {
-                  setFirstName(initialFirstName);
-                  setLastName(initialLastName);
-                  setPhone(profileData.user.phone || '');
-                  setDateOfBirth(
-                    profileData.employee?.dateOfBirth
-                      ? new Date(profileData.employee.dateOfBirth)
-                          .toISOString()
-                          .split('T')[0]
-                      : ''
-                  );
-                  setAddress(profileData.employee?.address || '');
-                  setEmergencyContactName(
-                    profileData.employee?.emergencyContactName || ''
-                  );
-                  setEmergencyContactPhone(
-                    profileData.employee?.emergencyContactPhone || ''
-                  );
-                  handleTabChange('overview');
-                }}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" disabled={isPending}>
-                {isPending ? 'Saving...' : 'Save Changes'}
-              </Button>
+            <div className="px-5 sm:px-6 py-3.5 border-t border-border/60 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs text-muted-foreground">
+                Role, branch, and employee code are admin-managed.
+              </span>
+              <div className="flex items-center gap-2 ml-auto">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isPending}
+                  onClick={() => {
+                    setFirstName(initialFirstName);
+                    setLastName(initialLastName);
+                    setPhone(profileData.user.phone || '');
+                    setDateOfBirth(
+                      profileData.employee?.dateOfBirth
+                        ? new Date(profileData.employee.dateOfBirth)
+                            .toISOString()
+                            .split('T')[0]
+                        : ''
+                    );
+                    setAddress(profileData.employee?.address || '');
+                    setEmergencyContactName(
+                      profileData.employee?.emergencyContactName || ''
+                    );
+                    setEmergencyContactPhone(
+                      profileData.employee?.emergencyContactPhone || ''
+                    );
+                    handleTabChange('overview');
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={isPending}>
+                  {isPending ? 'Saving...' : 'Save Changes'}
+                </Button>
+              </div>
             </div>
           </form>
         </TabsContent>
 
         {/* ───────────────────────────────────────────────────────────── */}
-        {/* TAB 3: SECURITY                                               */}
+        {/* TAB 3: PASSWORD & SECURITY                                    */}
         {/* ───────────────────────────────────────────────────────────── */}
-        <TabsContent value="security" className="space-y-6 outline-none">
+        <TabsContent value="security" className="space-y-5 outline-none">
           {profileData.user.mustChangePassword && (
             <div
               role="alert"
-              className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200"
+              className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200"
             >
-              Please replace your temporary password with a private one.
+              Update your temporary password below before continuing.
             </div>
           )}
 
@@ -1070,14 +1198,14 @@ export function ProfileClient({
             onSubmit={handlePasswordSubmit}
             className="rounded-xl border border-border/75 bg-card/60"
           >
-            <div className="px-5 py-3.5 border-b border-border/60">
+            <div className="px-5 py-3 border-b border-border/60">
               <h2 className="text-sm font-semibold text-foreground">Change Password</h2>
             </div>
 
             <div className="p-5 space-y-4 max-w-lg">
               <div className="space-y-1.5">
                 <Label htmlFor="currentPassword" className="text-xs font-medium">
-                  Current password
+                  Current password <span className="text-destructive">*</span>
                 </Label>
                 <div className="relative">
                   <Input
@@ -1088,7 +1216,7 @@ export function ProfileClient({
                     placeholder="Current password"
                     required
                     autoComplete="current-password"
-                    className="pr-9"
+                    className="h-9 pr-9"
                   />
                   <button
                     type="button"
@@ -1107,7 +1235,7 @@ export function ProfileClient({
 
               <div className="space-y-1.5">
                 <Label htmlFor="newPassword" className="text-xs font-medium">
-                  New password
+                  New password <span className="text-destructive">*</span>
                 </Label>
                 <div className="relative">
                   <Input
@@ -1118,7 +1246,7 @@ export function ProfileClient({
                     placeholder="New password"
                     required
                     autoComplete="new-password"
-                    className="pr-9"
+                    className="h-9 pr-9"
                   />
                   <button
                     type="button"
@@ -1133,11 +1261,16 @@ export function ProfileClient({
                     )}
                   </button>
                 </div>
+                {newPassword.length > 0 && currentPassword !== '' && !isDifferent && (
+                  <p className="text-[11px] text-destructive">
+                    Must differ from your current password.
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">
                 <Label htmlFor="confirmPassword" className="text-xs font-medium">
-                  Confirm new password
+                  Confirm password <span className="text-destructive">*</span>
                 </Label>
                 <div className="relative">
                   <Input
@@ -1148,7 +1281,7 @@ export function ProfileClient({
                     placeholder="Repeat new password"
                     required
                     autoComplete="new-password"
-                    className="pr-9"
+                    className="h-9 pr-9"
                   />
                   <button
                     type="button"
@@ -1163,10 +1296,15 @@ export function ProfileClient({
                     )}
                   </button>
                 </div>
+                {confirmPassword.length > 0 && !passwordsMatch && (
+                  <p className="text-[11px] text-destructive">
+                    Passwords do not match.
+                  </p>
+                )}
               </div>
 
-              {/* Compact inline rule pills instead of multi-line checklist box */}
-              <div className="flex flex-wrap gap-1.5 pt-1">
+              {/* Compact password requirements checklist */}
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
                 {(
                   [
                     { ok: hasMinLength, label: '8+ chars' },
@@ -1174,7 +1312,7 @@ export function ProfileClient({
                     { ok: hasLowercase, label: 'a–z' },
                     { ok: hasNumber, label: '0–9' },
                     { ok: hasSpecial, label: 'Symbol' },
-                    { ok: passwordsMatch, label: 'Matches' },
+                    { ok: passwordsMatch, label: 'Match' },
                   ] as const
                 ).map((rule) => (
                   <span
@@ -1195,7 +1333,7 @@ export function ProfileClient({
 
             <div className="px-5 py-3.5 border-t border-border/60 flex flex-wrap items-center justify-between gap-3">
               <span className="text-xs text-muted-foreground">
-                Signs out all other devices on update.
+                Updating revokes other active sessions.
               </span>
               <Button
                 type="submit"
@@ -1209,7 +1347,7 @@ export function ProfileClient({
 
           {/* Active Sessions */}
           <section className="rounded-xl border border-border/75 bg-card/60">
-            <div className="px-5 py-3.5 border-b border-border/60 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-5 py-3 border-b border-border/60 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-foreground">
                 Active Sessions ({profileData.activeSessions.length})
               </h2>
@@ -1220,9 +1358,9 @@ export function ProfileClient({
                   size="sm"
                   onClick={handleRevokeOtherSessions}
                   disabled={isPending}
-                  className="h-8 text-xs text-destructive border-destructive/25 hover:bg-destructive/10 hover:text-destructive"
+                  className="h-8 text-xs text-destructive border-destructive/25 hover:bg-destructive/10 hover:text-destructive cursor-pointer"
                 >
-                  Sign out others ({otherSessionsCount})
+                  Sign Out Other Sessions ({otherSessionsCount})
                 </Button>
               )}
             </div>
@@ -1249,13 +1387,13 @@ export function ProfileClient({
                             {device.name}
                           </span>
                           {session.isCurrent && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                               <span className="size-1.5 rounded-full bg-emerald-500" />
-                              This device
+                              Current
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-muted-foreground truncate">
+                        <p className="text-xs text-muted-foreground truncate mt-0.5">
                           {session.ipAddress ? `${session.ipAddress} · ` : ''}
                           {formatIstDateTime(session.createdAt)} IST
                         </p>
@@ -1271,109 +1409,189 @@ export function ProfileClient({
             </div>
           </section>
 
-          {/* Collapsible Past Sessions & Activity */}
+          {/* Past Sessions & Activity Timeline (Collapsed by default + Paginated) */}
           <section className="rounded-xl border border-border/75 bg-card/60">
-            <div className="px-5 py-3.5 border-b border-border/60">
+            <div className="px-5 py-3 border-b border-border/60 flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-foreground">
-                Session History ({profileData.pastSessions.length})
+                Past Sessions &amp; Activity ({profileData.pastSessions.length})
               </h2>
+              {totalSessionPages > 1 && (
+                <span className="text-xs text-muted-foreground">
+                  Page {safeSessionPage} of {totalSessionPages}
+                </span>
+              )}
             </div>
 
             {profileData.pastSessions.length === 0 ? (
               <p className="px-5 py-6 text-xs text-muted-foreground text-center">
-                No past sessions recorded.
+                No ended sessions recorded yet.
               </p>
             ) : (
-              <div className="divide-y divide-border/50">
-                {profileData.pastSessions.map((ps) => {
-                  const device =
-                    ps.id === 'historical-activity'
-                      ? { name: 'Earlier activity', isMobile: false }
-                      : parseDevice(ps.userAgent);
-                  const isOpen = Boolean(expandedSessionIds[ps.id]);
-                  const reasonLabel =
-                    ps.endReason === 'LOGOUT'
-                      ? 'Signed out'
-                      : ps.endReason === 'PASSWORD_RESET'
-                        ? 'Password reset'
-                        : ps.endReason === 'USER_INACTIVE'
-                          ? 'Deactivated'
-                          : ps.endReason === 'REVOKED'
-                            ? 'Revoked'
-                            : ps.endReason === 'HISTORICAL'
-                              ? 'History'
-                              : 'Expired';
+              <>
+                <div className="divide-y divide-border/50">
+                  {paginatedPastSessions.map((ps) => {
+                    const device =
+                      ps.id === 'historical-activity'
+                        ? { name: 'Earlier activity', isMobile: false }
+                        : parseDevice(ps.userAgent);
+                    const isOpen = Boolean(expandedSessionIds[ps.id]);
+                    const showAllEvents = Boolean(showAllEventsIds[ps.id]);
+                    const reasonLabel =
+                      ps.endReason === 'LOGOUT'
+                        ? 'Logged out'
+                        : ps.endReason === 'PASSWORD_RESET'
+                          ? 'Password reset'
+                          : ps.endReason === 'USER_INACTIVE'
+                            ? 'Deactivated'
+                            : ps.endReason === 'REVOKED'
+                              ? 'Revoked'
+                              : ps.endReason === 'HISTORICAL'
+                                ? 'History'
+                                : 'Expired';
 
-                  return (
-                    <div key={ps.id}>
-                      <button
-                        type="button"
-                        onClick={() => toggleSessionRow(ps.id)}
-                        aria-expanded={isOpen}
-                        className="w-full px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-muted/25 transition-colors cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          {isOpen ? (
-                            <ChevronDown className="size-4 text-muted-foreground shrink-0" />
-                          ) : (
-                            <ChevronRight className="size-4 text-muted-foreground shrink-0" />
-                          )}
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-sm font-medium text-foreground">
-                                {device.name}
-                              </span>
-                              <span className="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                                {reasonLabel}
-                              </span>
+                    const prioritizedEvents = [...ps.events].sort((a, b) => {
+                      const diff =
+                        getActionImportanceWeight(a.action) -
+                        getActionImportanceWeight(b.action);
+                      if (diff !== 0) return diff;
+                      return (
+                        new Date(b.createdAt).getTime() -
+                        new Date(a.createdAt).getTime()
+                      );
+                    });
+
+                    const visibleEvents = showAllEvents
+                      ? prioritizedEvents
+                      : prioritizedEvents.slice(0, INITIAL_EVENTS_SHOWN);
+
+                    return (
+                      <div key={ps.id}>
+                        <button
+                          type="button"
+                          onClick={() => toggleSessionRow(ps.id)}
+                          aria-expanded={isOpen}
+                          className="w-full px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-muted/25 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            {isOpen ? (
+                              <ChevronDown className="size-4 text-muted-foreground shrink-0" />
+                            ) : (
+                              <ChevronRight className="size-4 text-muted-foreground shrink-0" />
+                            )}
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-sm font-medium text-foreground">
+                                  {device.name}
+                                </span>
+                                <span className="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                                  {reasonLabel}
+                                </span>
+                              </div>
+                              <p className="text-xs text-muted-foreground truncate mt-0.5">
+                                {ps.ipAddress ? `${ps.ipAddress} · ` : ''}
+                                {formatIstDateTime(ps.createdAt)} –{' '}
+                                {formatIstDateTime(ps.endedAt)} IST
+                              </p>
                             </div>
-                            <p className="text-xs text-muted-foreground truncate mt-0.5">
-                              {ps.ipAddress ? `${ps.ipAddress} · ` : ''}
-                              {formatIstDateTime(ps.createdAt)} –{' '}
-                              {formatIstDateTime(ps.endedAt)} IST
-                            </p>
                           </div>
-                        </div>
 
-                        <span className="text-xs text-muted-foreground shrink-0">
-                          {ps.events.length} event{ps.events.length === 1 ? '' : 's'}
-                        </span>
-                      </button>
+                          <span className="text-xs text-primary font-medium shrink-0">
+                            {ps.events.length === 0
+                              ? '0 actions'
+                              : isOpen
+                                ? 'Hide'
+                                : `View actions (${ps.events.length})`}
+                          </span>
+                        </button>
 
-                      {isOpen && (
-                        <div className="px-5 pb-3.5 pl-12">
-                          {ps.events.length === 0 ? (
-                            <p className="text-xs text-muted-foreground py-1">
-                              No recorded actions.
-                            </p>
-                          ) : (
-                            <div className="border-l border-border pl-4 space-y-2 py-1">
-                              {ps.events.map((ev) => (
-                                <div
-                                  key={ev.id}
-                                  className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 text-xs"
-                                >
-                                  <div className="min-w-0">
-                                    <span className="font-medium text-primary mr-2">
-                                      {formatActionLabel(ev.action)}
-                                    </span>
-                                    <span className="text-foreground/90">
-                                      {ev.description}
-                                    </span>
-                                  </div>
-                                  <span className="font-mono text-[11px] text-muted-foreground shrink-0">
-                                    {formatIstTimeOnly(ev.createdAt)} IST
-                                  </span>
+                        {isOpen && (
+                          <div className="px-5 pb-3.5 pl-12 space-y-2">
+                            {prioritizedEvents.length === 0 ? (
+                              <p className="text-xs text-muted-foreground py-1">
+                                No recorded actions during this session.
+                              </p>
+                            ) : (
+                              <>
+                                <div className="border-l border-border pl-4 space-y-2 py-1">
+                                  {visibleEvents.map((ev) => (
+                                    <div
+                                      key={ev.id}
+                                      className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 text-xs"
+                                    >
+                                      <div className="min-w-0">
+                                        <span className="font-medium text-primary mr-2">
+                                          {formatActionLabel(ev.action)}
+                                        </span>
+                                        <span className="text-foreground/90">
+                                          {cleanEventDescription(ev.description)}
+                                        </span>
+                                      </div>
+                                      <span className="font-mono text-[11px] text-muted-foreground shrink-0">
+                                        {formatIstTimeOnly(ev.createdAt)} IST
+                                      </span>
+                                    </div>
+                                  ))}
                                 </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
+
+                                {prioritizedEvents.length > INITIAL_EVENTS_SHOWN && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleShowAllEvents(ps.id)}
+                                    className="text-xs font-medium text-primary hover:underline pl-4 cursor-pointer"
+                                  >
+                                    {showAllEvents
+                                      ? 'Show fewer'
+                                      : `View all ${prioritizedEvents.length} actions`}
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {totalSessionPages > 1 && (
+                  <div className="px-5 py-3 border-t border-border/60 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-muted-foreground">
+                      Showing {(safeSessionPage - 1) * SESSIONS_PER_PAGE + 1}–
+                      {Math.min(
+                        safeSessionPage * SESSIONS_PER_PAGE,
+                        profileData.pastSessions.length
+                      )}{' '}
+                      of {profileData.pastSessions.length}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={safeSessionPage <= 1}
+                        onClick={() => setSessionPage((p) => Math.max(1, p - 1))}
+                        className="h-7 px-2.5 text-xs gap-1"
+                      >
+                        <ChevronLeft className="size-3.5" />
+                        <span>Prev</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={safeSessionPage >= totalSessionPages}
+                        onClick={() =>
+                          setSessionPage((p) => Math.min(totalSessionPages, p + 1))
+                        }
+                        className="h-7 px-2.5 text-xs gap-1"
+                      >
+                        <span>Next</span>
+                        <ChevronRight className="size-3.5" />
+                      </Button>
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                )}
+              </>
             )}
           </section>
         </TabsContent>
@@ -1387,7 +1605,7 @@ export function ProfileClient({
             className="rounded-xl border border-border/75 bg-card/60"
           >
             <div className="divide-y divide-border/60 px-5">
-              {/* Theme Mode */}
+              {/* Appearance Theme */}
               <div className="py-5 grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-3 items-start">
                 <Label className="text-xs font-medium text-muted-foreground sm:pt-2">
                   Appearance
@@ -1422,7 +1640,7 @@ export function ProfileClient({
                 </div>
               </div>
 
-              {/* Analytics & Table Preferences (only shown to roles with reports/tables) */}
+              {/* Analytics & Table Preferences (Manager / Owner) */}
               {!isStaffOnly && (
                 <>
                   <div className="py-5 grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-3 items-start">
