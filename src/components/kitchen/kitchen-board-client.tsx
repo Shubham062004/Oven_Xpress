@@ -31,6 +31,7 @@ import {
   Flame,
   CalendarClock,
   UtensilsCrossed,
+  XCircle,
 } from 'lucide-react';
 import { KotPrintReceipt } from './kot-print-receipt';
 import { toast } from 'sonner';
@@ -51,6 +52,15 @@ import {
   cancelUnfulfillableKitchenOrder,
   type KitchenStockItem,
 } from '@/lib/kitchen/actions';
+import {
+  requestKitchenOrderCancellation,
+  reviewOrderCancellationRequest,
+} from '@/lib/kitchen/cancellation-actions';
+import {
+  canDirectlyCancelOrderRole,
+  CUSTOMER_CANCELLATION_REASON_PRESETS,
+  validateAppropriateCancellationReason,
+} from '@/lib/orders/cancellation-utils';
 import {
   evaluateItemPrepCheckpoint,
   evaluateStageSla,
@@ -166,7 +176,16 @@ export function KitchenBoardClient({
     shortages: InsufficientStockDetail[];
   } | null>(null);
   const [shortageCancelReason, setShortageCancelReason] = useState('');
+  const [shortageCancelError, setShortageCancelError] = useState<string | null>(null);
   const [isCancellingShortage, setIsCancellingShortage] = useState(false);
+
+  // Order Detail cancellation request / approval controls
+  const [detailCancelMode, setDetailCancelMode] = useState<
+    'IDLE' | 'STAFF_REQUEST' | 'MANAGER_CANCEL'
+  >('IDLE');
+  const [detailCancelInput, setDetailCancelInput] = useState('');
+  const [detailCancelError, setDetailCancelError] = useState<string | null>(null);
+  const [detailCancelBusy, setDetailCancelBusy] = useState(false);
 
   // New Order Audio/Visual Alert, Detail Drawer & Out-of-Stock Quick Toggle
   const [isSoundMuted, setIsSoundMuted] = useState<boolean>(false);
@@ -321,6 +340,10 @@ export function KitchenBoardClient({
   const canComplete =
     hasPermission(user, PERMISSIONS.KITCHEN_COMPLETE) ||
     hasPermission(user, PERMISSIONS.ORDER_STATUS);
+  const canDirectCancel =
+    canDirectlyCancelOrderRole(user?.role) &&
+    (hasPermission(user, PERMISSIONS.ORDER_CANCEL) ||
+      hasPermission(user, PERMISSIONS.ORDER_STATUS));
   const exitHref = isStaffView ? '/staff' : '/orders';
   const exitTitle =
     isStaffView ? 'Back to Staff Dashboard' : 'Exit to Orders Dashboard';
@@ -650,6 +673,7 @@ export function KitchenBoardClient({
           // If insufficient inventory, open detail dialog
           if (res.data?.shortages && res.data.shortages.length > 0) {
             setShortageCancelReason('');
+            setShortageCancelError(null);
             setShortageDialogData({
               orderId: order.id,
               orderNumber: order.orderNumber,
@@ -884,16 +908,57 @@ export function KitchenBoardClient({
 
   const handleCancelShortageOrder = async () => {
     if (!shortageDialogData) return;
+
+    if (!canDirectCancel) {
+      // STAFF: submit cancellation request for Branch Manager & Owner approval (does NOT cancel order)
+      setShortageCancelError(null);
+      setIsCancellingShortage(true);
+      try {
+        const res = await requestKitchenOrderCancellation({
+          orderId: shortageDialogData.orderId,
+          staffNote: shortageCancelReason,
+          shortages: shortageDialogData.shortages,
+        });
+        if (res.success) {
+          toast.success(
+            res.message ||
+              `Cancellation request sent to Branch Manager & Owner for #${shortageDialogData.orderNumber}.`
+          );
+          setShortageDialogData(null);
+          setShortageCancelReason('');
+          void fetchBoard(selectedBranch, orderTypeFilter, true);
+        } else if (handleShiftLockResponse(res)) {
+          return;
+        } else {
+          setShortageCancelError(res.error || 'Failed to submit cancellation request');
+          toast.error(res.error || 'Failed to submit cancellation request');
+        }
+      } catch {
+        toast.error('Failed to send cancellation request');
+      } finally {
+        setIsCancellingShortage(false);
+      }
+      return;
+    }
+
+    // BRANCH MANAGER / OWNER: direct cancellation requires an appropriate customer-facing reason
+    const reasonCheck = validateAppropriateCancellationReason(shortageCancelReason);
+    if (!reasonCheck.ok) {
+      setShortageCancelError(reasonCheck.error);
+      return;
+    }
+
+    setShortageCancelError(null);
     setIsCancellingShortage(true);
     try {
       const res = await cancelUnfulfillableKitchenOrder({
         orderId: shortageDialogData.orderId,
-        reason: shortageCancelReason,
+        reason: reasonCheck.reason,
         shortages: shortageDialogData.shortages,
       });
       if (res.success) {
         toast.success(
-          `Order #${shortageDialogData.orderNumber} cancelled. Owner notified to send a recovery coupon.`
+          `Order #${shortageDialogData.orderNumber} cancelled with customer reason.`
         );
         const cancelledId = shortageDialogData.orderId;
         setShortageDialogData(null);
@@ -913,12 +978,110 @@ export function KitchenBoardClient({
       } else if (handleShiftLockResponse(res)) {
         return;
       } else {
+        setShortageCancelError(res.error || 'Failed to cancel unfulfillable order');
         toast.error(res.error || 'Failed to cancel unfulfillable order');
       }
     } catch {
       toast.error('Failed to cancel order');
     } finally {
       setIsCancellingShortage(false);
+    }
+  };
+
+  const openOrderDetailModal = (order: KitchenOrderCardData) => {
+    setDetailCancelMode('IDLE');
+    setDetailCancelInput('');
+    setDetailCancelError(null);
+    setDetailOrder(order);
+  };
+
+  const handleDetailCancellationSubmit = async () => {
+    if (!detailOrder || detailCancelBusy) return;
+
+    if (!canDirectCancel) {
+      if (detailCancelInput.trim().length < 3) {
+        setDetailCancelError('Please enter a short internal reason (at least 3 characters).');
+        return;
+      }
+      setDetailCancelError(null);
+      setDetailCancelBusy(true);
+      try {
+        const res = await requestKitchenOrderCancellation({
+          orderId: detailOrder.id,
+          staffNote: detailCancelInput.trim(),
+        });
+        if (res.success) {
+          toast.success(res.message || 'Cancellation request sent to Branch Manager & Owner.');
+          setDetailOrder(null);
+          setDetailCancelMode('IDLE');
+          setDetailCancelInput('');
+          void fetchBoard(selectedBranch, orderTypeFilter, true);
+        } else if (handleShiftLockResponse(res)) {
+          return;
+        } else {
+          setDetailCancelError(res.error || 'Failed to send cancellation request');
+        }
+      } finally {
+        setDetailCancelBusy(false);
+      }
+      return;
+    }
+
+    const reasonCheck = validateAppropriateCancellationReason(detailCancelInput);
+    if (!reasonCheck.ok) {
+      setDetailCancelError(reasonCheck.error);
+      return;
+    }
+
+    setDetailCancelError(null);
+    setDetailCancelBusy(true);
+    try {
+      const res = detailOrder.pendingCancellationRequest
+        ? await reviewOrderCancellationRequest({
+            requestId: detailOrder.pendingCancellationRequest.id,
+            decision: 'APPROVED',
+            customerReason: reasonCheck.reason,
+          })
+        : await cancelUnfulfillableKitchenOrder({
+            orderId: detailOrder.id,
+            reason: reasonCheck.reason,
+          });
+
+      if (res.success) {
+        toast.success(`Order #${detailOrder.orderNumber} cancelled.`);
+        setDetailOrder(null);
+        setDetailCancelMode('IDLE');
+        setDetailCancelInput('');
+        void fetchBoard(selectedBranch, orderTypeFilter, true);
+      } else if (handleShiftLockResponse(res)) {
+        return;
+      } else {
+        setDetailCancelError(res.error || 'Could not cancel order');
+      }
+    } finally {
+      setDetailCancelBusy(false);
+    }
+  };
+
+  const handleDetailRejectCancellationRequest = async () => {
+    if (!detailOrder?.pendingCancellationRequest || detailCancelBusy) return;
+    setDetailCancelBusy(true);
+    try {
+      const res = await reviewOrderCancellationRequest({
+        requestId: detailOrder.pendingCancellationRequest.id,
+        decision: 'REJECTED',
+      });
+      if (res.success) {
+        toast.success(res.message || 'Cancellation request rejected — order stays active.');
+        setDetailOrder(null);
+        setDetailCancelMode('IDLE');
+        setDetailCancelInput('');
+        void fetchBoard(selectedBranch, orderTypeFilter, true);
+      } else {
+        toast.error(res.error || 'Could not reject request');
+      }
+    } finally {
+      setDetailCancelBusy(false);
     }
   };
 
@@ -1686,6 +1849,16 @@ export function KitchenBoardClient({
                             sla={newOrderSla}
                             label={`Accept ${getNewOrderTimeoutMinutes(order.targetPrepMinutes)}m • Max ${order.targetPrepMinutes}m`}
                           />
+                          {order.pendingCancellationRequest && (
+                            <div className="rounded-xl bg-amber-500/15 border border-amber-500/40 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
+                              <span className="truncate">
+                                Cancel requested by {order.pendingCancellationRequest.requestedByName}
+                              </span>
+                              <span className="text-[10px] uppercase tracking-wider shrink-0 font-bold">
+                                Pending Manager
+                              </span>
+                            </div>
+                          )}
                           {unstartedDelayedItems.length > 0 && (
                             <div className="rounded-xl bg-red-500/15 border border-red-500/35 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 dark:text-red-300 space-y-0.5">
                               <div>Alert: Order not started yet! Prep time elapsed for:</div>
@@ -1903,7 +2076,7 @@ export function KitchenBoardClient({
                       onDeferUnitNotReady={(ordId, itId, uIdx) =>
                         handleDeferDishNotReady(ordId, itId, uIdx)
                       }
-                      onOpenOrderDetail={setDetailOrder}
+                      onOpenOrderDetail={openOrderDetailModal}
                       onPrintKot={handlePrintKot}
                     />
                   ))
@@ -1971,6 +2144,16 @@ export function KitchenBoardClient({
                             sla={prepSla}
                             label={`Max Prep ${order.targetPrepMinutes}m`}
                           />
+                          {order.pendingCancellationRequest && (
+                            <div className="rounded-xl bg-amber-500/15 border border-amber-500/40 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
+                              <span className="truncate">
+                                Cancel requested by {order.pendingCancellationRequest.requestedByName}
+                              </span>
+                              <span className="text-[10px] uppercase tracking-wider shrink-0 font-bold">
+                                Pending Manager
+                              </span>
+                            </div>
+                          )}
 
                           <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
                             <div className="flex items-center gap-1.5">
@@ -2290,29 +2473,86 @@ export function KitchenBoardClient({
           </div>
 
           <DialogFooter className="flex-col gap-2 sm:flex-col">
-            <div className="w-full space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-              <label className="block text-xs font-semibold text-foreground">
-                Cancel this order & alert Owner to send customer recovery coupon:
-              </label>
-              <input
-                type="text"
-                value={shortageCancelReason}
-                onChange={(e) => setShortageCancelReason(e.target.value)}
-                placeholder="Optional extra kitchen note (e.g. Dough finished before rush)..."
-                className="w-full px-2.5 py-1.5 text-xs bg-background border border-border rounded-md focus:outline-none focus:border-destructive"
-              />
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={isCancellingShortage}
-                onClick={handleCancelShortageOrder}
-                className="w-full text-xs font-bold"
-              >
-                {isCancellingShortage
-                  ? 'Cancelling & Notifying Owner...'
-                  : 'Cancel Order & Notify Owner for Coupon'}
-              </Button>
-            </div>
+            {canDirectCancel ? (
+              <div className="w-full space-y-2.5 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+                <label className="block text-xs font-semibold text-foreground">
+                  Approve cancellation &amp; set polite reason shown to customer:
+                </label>
+                <div className="flex flex-wrap gap-1">
+                  {CUSTOMER_CANCELLATION_REASON_PRESETS.slice(0, 3).map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setShortageCancelReason(preset);
+                        setShortageCancelError(null);
+                      }}
+                      className="text-left text-[10px] px-2 py-1 rounded-md border border-border/80 bg-background hover:bg-muted text-foreground transition-colors cursor-pointer"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={shortageCancelReason}
+                  onChange={(e) => {
+                    setShortageCancelReason(e.target.value);
+                    if (shortageCancelError) setShortageCancelError(null);
+                  }}
+                  placeholder="Enter polite customer-facing reason (required)..."
+                  className="w-full px-2.5 py-1.5 text-xs bg-background border border-border rounded-md focus:outline-none focus:border-destructive"
+                />
+                {shortageCancelError && (
+                  <p className="text-[11px] text-destructive font-medium">
+                    {shortageCancelError}
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={isCancellingShortage}
+                  onClick={handleCancelShortageOrder}
+                  className="w-full text-xs font-bold"
+                >
+                  {isCancellingShortage
+                    ? 'Cancelling & Notifying Owner...'
+                    : 'Cancel Order with Customer Reason'}
+                </Button>
+              </div>
+            ) : (
+              <div className="w-full space-y-2.5 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3">
+                <label className="block text-xs font-semibold text-foreground">
+                  Request cancellation (Notifies Branch Manager &amp; Owner — order stays active until approved):
+                </label>
+                <input
+                  type="text"
+                  value={shortageCancelReason}
+                  onChange={(e) => {
+                    setShortageCancelReason(e.target.value);
+                    if (shortageCancelError) setShortageCancelError(null);
+                  }}
+                  placeholder="Optional internal note for Branch Manager..."
+                  className="w-full px-2.5 py-1.5 text-xs bg-background border border-border rounded-md focus:outline-none focus:border-amber-500"
+                />
+                {shortageCancelError && (
+                  <p className="text-[11px] text-destructive font-medium">
+                    {shortageCancelError}
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={isCancellingShortage}
+                  onClick={handleCancelShortageOrder}
+                  className="w-full text-xs font-bold"
+                >
+                  {isCancellingShortage
+                    ? 'Sending Request...'
+                    : 'Request Cancellation (Needs Manager Approval)'}
+                </Button>
+              </div>
+            )}
 
             <Button
               type="button"
@@ -2321,7 +2561,7 @@ export function KitchenBoardClient({
               onClick={() => setShortageDialogData(null)}
               className="w-full text-xs font-semibold"
             >
-              Acknowledge & Close
+              Acknowledge &amp; Close
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2388,23 +2628,162 @@ export function KitchenBoardClient({
                 </div>
               </div>
 
-              <DialogFooter className="flex-row gap-2">
-                <Button
-                  type="button"
-                  onClick={() => handlePrintKot(detailOrder)}
-                  className="flex-1 text-xs gap-1.5"
-                >
-                  <Printer className="h-3.5 w-3.5" />
-                  Print KOT (80mm)
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setDetailOrder(null)}
-                  className="flex-1 text-xs"
-                >
-                  Close Ticket
-                </Button>
+              <DialogFooter className="flex-col gap-2 sm:flex-col pt-2 border-t border-border/50">
+                {detailOrder.pendingCancellationRequest && (
+                  <div className="w-full rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs space-y-2">
+                    <div className="font-bold text-amber-800 dark:text-amber-300">
+                      Cancellation Requested by {detailOrder.pendingCancellationRequest.requestedByName}
+                    </div>
+                    <p className="text-muted-foreground">
+                      Internal note: {detailOrder.pendingCancellationRequest.staffNote}
+                    </p>
+                  </div>
+                )}
+
+                {detailOrder.status !== 'READY' &&
+                  detailCancelMode === 'IDLE' &&
+                  (!detailOrder.pendingCancellationRequest || canDirectCancel) && (
+                    <div className="w-full flex flex-wrap gap-2">
+                      {canDirectCancel ? (
+                        <>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => {
+                              setDetailCancelMode('MANAGER_CANCEL');
+                              setDetailCancelInput('');
+                              setDetailCancelError(null);
+                            }}
+                            className="flex-1 text-xs font-bold gap-1.5"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            {detailOrder.pendingCancellationRequest
+                              ? 'Approve & Cancel Order'
+                              : 'Cancel Order'}
+                          </Button>
+                          {detailOrder.pendingCancellationRequest && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={detailCancelBusy}
+                              onClick={() => void handleDetailRejectCancellationRequest()}
+                              className="flex-1 text-xs font-semibold"
+                            >
+                              Reject Request
+                            </Button>
+                          )}
+                        </>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setDetailCancelMode('STAFF_REQUEST');
+                            setDetailCancelInput('');
+                            setDetailCancelError(null);
+                          }}
+                          className="w-full text-xs font-semibold text-destructive border-destructive/30 hover:bg-destructive/10 gap-1.5"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          Request Cancellation (Needs Manager Approval)
+                        </Button>
+                      )}
+                    </div>
+                  )}
+
+                {detailCancelMode !== 'IDLE' && (
+                  <div className="w-full rounded-xl border border-destructive/30 bg-destructive/5 p-3 space-y-2 text-xs">
+                    <p className="font-semibold text-foreground">
+                      {canDirectCancel
+                        ? 'Enter polite customer-facing cancellation reason:'
+                        : 'Explain internally why this order needs cancellation (notifies Branch Manager & Owner):'}
+                    </p>
+                    {canDirectCancel && (
+                      <div className="flex flex-wrap gap-1">
+                        {CUSTOMER_CANCELLATION_REASON_PRESETS.slice(0, 3).map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              setDetailCancelInput(preset);
+                              setDetailCancelError(null);
+                            }}
+                            className="text-left text-[10px] px-2 py-1 rounded-md border border-border/80 bg-background hover:bg-muted text-foreground cursor-pointer"
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <input
+                      type="text"
+                      value={detailCancelInput}
+                      onChange={(e) => {
+                        setDetailCancelInput(e.target.value);
+                        if (detailCancelError) setDetailCancelError(null);
+                      }}
+                      placeholder={
+                        canDirectCancel
+                          ? 'Customer-facing reason (at least 8 characters)...'
+                          : 'Internal kitchen note for Branch Manager...'
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs bg-background border border-border rounded-md"
+                    />
+                    {detailCancelError && (
+                      <p className="text-[11px] text-destructive font-medium">
+                        {detailCancelError}
+                      </p>
+                    )}
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={detailCancelBusy}
+                        onClick={() => setDetailCancelMode('IDLE')}
+                        className="flex-1 text-xs"
+                      >
+                        Back
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        disabled={detailCancelBusy}
+                        onClick={() => void handleDetailCancellationSubmit()}
+                        className="flex-1 text-xs font-bold"
+                      >
+                        {detailCancelBusy
+                          ? 'Submitting...'
+                          : canDirectCancel
+                            ? 'Confirm Cancel'
+                            : 'Send Request'}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="w-full flex flex-row gap-2">
+                  <Button
+                    type="button"
+                    onClick={() => handlePrintKot(detailOrder)}
+                    className="flex-1 text-xs gap-1.5"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Print KOT (80mm)
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setDetailOrder(null)}
+                    className="flex-1 text-xs"
+                  >
+                    Close Ticket
+                  </Button>
+                </div>
               </DialogFooter>
             </>
           )}

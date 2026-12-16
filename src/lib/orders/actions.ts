@@ -13,6 +13,10 @@ import { hasAnyPermission } from '@/lib/permissions/check';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { publishOrderCreated, publishOrderStatusChanged } from '@/lib/realtime/event-bus';
 import { isValidOrderStatusTransition } from '@/lib/orders/transitions';
+import {
+  canDirectlyCancelOrderRole,
+  validateAppropriateCancellationReason,
+} from '@/lib/orders/cancellation-utils';
 import type { ActionResult } from '@/lib/auth/types';
 import {
   createOrderSchema,
@@ -1280,10 +1284,23 @@ export async function cancelOrder(
 ): Promise<ActionResult<{ id: string }>> {
   try {
     const user = await requirePermission(PERMISSIONS.ORDER_CANCEL);
+    if (!canDirectlyCancelOrderRole(user.role)) {
+      return {
+        success: false,
+        error: 'Forbidden: Only Branch Managers or Owners can cancel orders.',
+      };
+    }
+
     const parsed = cancelOrderSchema.safeParse(input);
     if (!parsed.success) {
       return { success: false, error: parsed.error.issues[0]?.message || 'Invalid cancellation data' };
     }
+
+    const reasonValidation = validateAppropriateCancellationReason(parsed.data.reason);
+    if (!reasonValidation.ok) {
+      return { success: false, error: reasonValidation.error };
+    }
+    const cleanReason = reasonValidation.reason;
 
     const order = await prisma.order.findUnique({
       where: { id: parsed.data.orderId },
@@ -1322,7 +1339,7 @@ export async function cancelOrder(
         where: { id: order.id },
         data: {
           status: OrderStatus.CANCELLED,
-          cancellationReason: parsed.data.reason,
+          cancellationReason: cleanReason,
           cancelledAt: new Date(),
           cancelledBy: user.name,
         },
@@ -1343,10 +1360,10 @@ export async function cancelOrder(
           action: AUDIT_ACTIONS.CANCEL,
           entityType: AUDIT_ENTITY_TYPES.ORDER,
           entityId: order.id,
-          description: `Cancelled order ${order.orderNumber}. Reason: ${parsed.data.reason}`,
+          description: `Cancelled order ${order.orderNumber}. Reason: ${cleanReason}`,
           beforeData: { status: order.status },
           afterData: { status: OrderStatus.CANCELLED },
-          metadata: { cancellationReason: parsed.data.reason },
+          metadata: { cancellationReason: cleanReason },
         },
         tx
       );

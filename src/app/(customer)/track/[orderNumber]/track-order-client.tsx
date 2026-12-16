@@ -26,6 +26,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { OrderStatus, PaymentStatus } from '@prisma/client';
+import { sanitizeCustomerCancellationReason } from '@/lib/orders/cancellation-utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -523,8 +524,8 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
               <div className="space-y-1">
                 <h2 className="text-lg font-bold">This order was cancelled</h2>
                 <p className="text-sm text-destructive/90 font-medium">
-                  {order.cancellationReason
-                    ? `Reason: ${order.cancellationReason}`
+                  {sanitizeCustomerCancellationReason(order.cancellationReason)
+                    ? `Reason: ${sanitizeCustomerCancellationReason(order.cancellationReason)}`
                     : 'If you have questions or believe this was an error, please contact the branch or customer support.'}
                 </p>
               </div>

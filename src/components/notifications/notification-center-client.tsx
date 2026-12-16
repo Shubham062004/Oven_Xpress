@@ -56,6 +56,11 @@ import {
   evaluateAlertsAction,
 } from '@/lib/notifications/actions';
 import { reviewLeaveRequestAction } from '@/lib/attendance/leave-actions';
+import { reviewOrderCancellationRequest } from '@/lib/kitchen/cancellation-actions';
+import {
+  CUSTOMER_CANCELLATION_REASON_PRESETS,
+  validateAppropriateCancellationReason,
+} from '@/lib/orders/cancellation-utils';
 import type {
   NotificationListResponse,
   NotificationType,
@@ -123,6 +128,8 @@ function getTypeMeta(type: string): { label: string; icon: React.ReactNode } {
       return { label: 'Leave Request', icon: <CalendarPlus className="w-3.5 h-3.5 text-amber-500" /> };
     case 'LEAVE_STATUS':
       return { label: 'Leave Status', icon: <Calendar className="w-3.5 h-3.5 text-emerald-500" /> };
+    case 'ORDER_CANCELLATION_REQUEST':
+      return { label: 'Order Cancel Request', icon: <XCircle className="w-3.5 h-3.5 text-rose-500" /> };
     default:
       return { label: 'Operational Alert', icon: <Info className="w-3.5 h-3.5" /> };
   }
@@ -155,6 +162,17 @@ export function NotificationCenterClient({
     employeeName: string;
   } | null>(null);
   const [disapproveNote, setDisapproveNote] = useState('');
+  const [busyCancelReqId, setBusyCancelReqId] = useState<string | null>(null);
+  const [cancelApproveModal, setCancelApproveModal] = useState<{
+    notificationId: string;
+    requestId: string;
+    orderNumber: string;
+    requestedByName: string;
+    staffNote: string;
+  } | null>(null);
+  const [customerCancelReason, setCustomerCancelReason] = useState('');
+  const [cancelReviewNote, setCancelReviewNote] = useState('');
+  const [cancelApproveError, setCancelApproveError] = useState<string | null>(null);
 
   // Filter States
   const [activeTab, setActiveTab] = useState<'all' | 'unread' | 'read' | 'dismissed'>('all');
@@ -340,6 +358,60 @@ export function NotificationCenterClient({
     }
   };
 
+  const handleOrderCancellationDecision = async (params: {
+    notificationId: string;
+    requestId: string;
+    decision: 'APPROVED' | 'REJECTED';
+    customerReason?: string;
+    reviewNote?: string;
+  }) => {
+    if (busyCancelReqId) return;
+    if (params.decision === 'APPROVED') {
+      const check = validateAppropriateCancellationReason(params.customerReason);
+      if (!check.ok) {
+        setCancelApproveError(check.error);
+        return;
+      }
+    }
+
+    setCancelApproveError(null);
+    setBusyCancelReqId(params.requestId);
+    try {
+      const res = await reviewOrderCancellationRequest({
+        requestId: params.requestId,
+        decision: params.decision,
+        customerReason: params.customerReason,
+        reviewNote: params.reviewNote,
+      });
+      if (res.success) {
+        toast.success(
+          res.message ||
+            (params.decision === 'APPROVED'
+              ? 'Order cancelled with customer reason.'
+              : 'Cancellation request rejected.')
+        );
+        setCancelApproveModal(null);
+        setCustomerCancelReason('');
+        setCancelReviewNote('');
+        setData((prev) => ({
+          ...prev,
+          notifications: prev.notifications.filter((n) => n.id !== params.notificationId),
+          stats: {
+            ...prev.stats,
+            total: Math.max(0, prev.stats.total - 1),
+            unread: Math.max(0, prev.stats.unread - 1),
+          },
+        }));
+        router.refresh();
+      } else {
+        setCancelApproveError(res.error || 'Could not process cancellation request.');
+        toast.error(res.error || 'Could not process cancellation request.');
+      }
+    } finally {
+      setBusyCancelReqId(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* ─── Header & Top Actions ────────────────────────────────────────── */}
@@ -515,6 +587,7 @@ export function NotificationCenterClient({
               <SelectItem value="ATTENDANCE_ALERT">Attendance</SelectItem>
               <SelectItem value="LEAVE_REQUEST">Leave Requests</SelectItem>
               <SelectItem value="LEAVE_STATUS">Leave Status</SelectItem>
+              <SelectItem value="ORDER_CANCELLATION_REQUEST">Order Cancel Requests</SelectItem>
               <SelectItem value="BUG_REPORT">Bug Reports</SelectItem>
             </SelectContent>
           </Select>
@@ -610,6 +683,34 @@ export function NotificationCenterClient({
                           {item.message}
                         </p>
 
+                        {item.orderCancellationMeta && (
+                          <div className="pt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold border ${
+                                item.orderCancellationMeta.status === 'APPROVED'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                  : item.orderCancellationMeta.status === 'REJECTED'
+                                    ? 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30'
+                                    : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
+                              }`}
+                            >
+                              Status: {item.orderCancellationMeta.status}
+                            </span>
+                            <span className="text-muted-foreground font-mono">
+                              #{item.orderCancellationMeta.orderNumber} • ₹
+                              {item.orderCancellationMeta.totalAmount.toLocaleString('en-IN')}
+                            </span>
+                            <span className="text-muted-foreground">
+                              Requested by {item.orderCancellationMeta.requestedByName}
+                            </span>
+                            {item.orderCancellationMeta.customerReason && (
+                              <span className="text-foreground font-medium">
+                                Customer reason: &ldquo;{item.orderCancellationMeta.customerReason}&rdquo;
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                         {item.leaveRequestMeta && (
                           <div className="pt-1 flex flex-wrap items-center gap-2 text-[11px]">
                             <span
@@ -639,6 +740,58 @@ export function NotificationCenterClient({
 
                     {/* Action Buttons */}
                     <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto shrink-0">
+                      {item.orderCancellationMeta?.canReview && (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive"
+                            disabled={
+                              isPending || busyCancelReqId === item.orderCancellationMeta.id
+                            }
+                            onClick={() => {
+                              setCustomerCancelReason('');
+                              setCancelReviewNote('');
+                              setCancelApproveError(null);
+                              setCancelApproveModal({
+                                notificationId: item.id,
+                                requestId: item.orderCancellationMeta!.id,
+                                orderNumber: item.orderCancellationMeta!.orderNumber,
+                                requestedByName: item.orderCancellationMeta!.requestedByName,
+                                staffNote: item.orderCancellationMeta!.staffNote,
+                              });
+                            }}
+                            className="h-8 px-3 text-xs font-bold gap-1.5 cursor-pointer"
+                          >
+                            {busyCancelReqId === item.orderCancellationMeta.id ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="size-3.5" />
+                            )}
+                            Approve &amp; Cancel Order
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={
+                              isPending || busyCancelReqId === item.orderCancellationMeta.id
+                            }
+                            onClick={() =>
+                              void handleOrderCancellationDecision({
+                                notificationId: item.id,
+                                requestId: item.orderCancellationMeta!.id,
+                                decision: 'REJECTED',
+                              })
+                            }
+                            className="h-8 px-3 text-xs font-semibold gap-1.5 cursor-pointer"
+                          >
+                            <XCircle className="size-3.5" />
+                            Reject (Keep Order)
+                          </Button>
+                        </>
+                      )}
+
                       {item.leaveRequestMeta?.canReview && (
                         <>
                           <Button
@@ -682,7 +835,9 @@ export function NotificationCenterClient({
                         </>
                       )}
 
-                      {item.actionUrl && !item.leaveRequestMeta && (
+                      {item.actionUrl &&
+                        !item.leaveRequestMeta &&
+                        !item.orderCancellationMeta && (
                         <Link
                           href={item.actionUrl}
                           className={
@@ -855,6 +1010,139 @@ export function NotificationCenterClient({
                 <XCircle className="size-3.5" />
               )}
               Confirm Disapprove
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Approve Staff Order Cancellation Modal — Requires Appropriate Customer Reason */}
+      <Dialog
+        open={Boolean(cancelApproveModal)}
+        onOpenChange={(open) => {
+          if (!open) setCancelApproveModal(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-destructive">
+              <XCircle className="size-4 shrink-0" />
+              <span>
+                Approve Cancellation — Order #{cancelApproveModal?.orderNumber}
+              </span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Requested by{' '}
+              <span className="font-semibold text-foreground">
+                {cancelApproveModal?.requestedByName}
+              </span>
+              . Choose or enter a polite customer-facing reason. Customers will see only this reason on their tracking screen.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-1">
+            {cancelApproveModal?.staffNote && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300">
+                <span className="font-bold">Internal Kitchen Note: </span>
+                {cancelApproveModal.staffNote}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold text-foreground">
+                1-Click Appropriate Customer Reasons:
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {CUSTOMER_CANCELLATION_REASON_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setCustomerCancelReason(preset);
+                      setCancelApproveError(null);
+                    }}
+                    className="text-left text-[11px] px-2.5 py-1 rounded-lg border border-border/80 bg-muted/40 hover:bg-muted text-foreground transition-colors cursor-pointer"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="customer-cancel-reason"
+                className="block text-xs font-semibold text-foreground"
+              >
+                Customer-Facing Cancellation Reason <span className="text-destructive">*</span>
+              </label>
+              <Textarea
+                id="customer-cancel-reason"
+                value={customerCancelReason}
+                onChange={(e) => {
+                  setCustomerCancelReason(e.target.value);
+                  if (cancelApproveError) setCancelApproveError(null);
+                }}
+                placeholder="Write a polite message the customer will see (no internal stock counts)..."
+                maxLength={240}
+                rows={3}
+                className="rounded-xl text-xs"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="cancel-review-note"
+                className="block text-xs font-medium text-muted-foreground"
+              >
+                Internal Manager Note (Optional — not shown to customer)
+              </label>
+              <Input
+                id="cancel-review-note"
+                value={cancelReviewNote}
+                onChange={(e) => setCancelReviewNote(e.target.value)}
+                placeholder="Optional internal audit remark..."
+                maxLength={300}
+                className="h-9 rounded-xl text-xs"
+              />
+            </div>
+
+            {cancelApproveError && (
+              <p className="text-xs font-medium text-destructive">{cancelApproveError}</p>
+            )}
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCancelApproveModal(null)}
+              disabled={Boolean(busyCancelReqId)}
+              className="rounded-xl h-9 text-xs"
+            >
+              Keep Order Active
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={Boolean(busyCancelReqId) || !cancelApproveModal}
+              onClick={() => {
+                if (!cancelApproveModal) return;
+                void handleOrderCancellationDecision({
+                  notificationId: cancelApproveModal.notificationId,
+                  requestId: cancelApproveModal.requestId,
+                  decision: 'APPROVED',
+                  customerReason: customerCancelReason,
+                  reviewNote: cancelReviewNote.trim() || undefined,
+                });
+              }}
+              className="rounded-xl h-9 text-xs font-bold gap-1.5"
+            >
+              {busyCancelReqId ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <XCircle className="size-3.5" />
+              )}
+              Approve &amp; Cancel Order
             </Button>
           </DialogFooter>
         </DialogContent>

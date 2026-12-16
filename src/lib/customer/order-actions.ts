@@ -12,6 +12,7 @@ import { recordCouponUsage } from '@/lib/coupons/coupon-service';
 import { prepareValidatedCustomerOrder } from '@/lib/customer/order-pricing-server';
 import { getProductImage } from '@/lib/customer/menu-utils';
 import { canCustomerCancelOrderStatus } from '@/lib/orders/transitions';
+import { sanitizeCustomerCancellationReason } from '@/lib/orders/cancellation-utils';
 import { generateOrderNumber, formatOrderNumberDateKeyIST } from '@/lib/orders/order-number';
 import { assertBranchCapacityAvailable } from '@/lib/customer/capacity-service';
 import { invalidateDashboardCaches } from '@/lib/cache/cache-service';
@@ -905,7 +906,7 @@ export async function getCustomerOrdersAction() {
       taxAmount: Number(o.taxAmount),
       deliveryCharge: Number(o.deliveryCharge),
       discountAmount: Number(o.discountAmount),
-      cancellationReason: o.cancellationReason || null,
+      cancellationReason: sanitizeCustomerCancellationReason(o.cancellationReason),
       recoveryCouponCode: recoveryCode,
       recoveryCouponTitle: recoveryTitle,
       createdAt: o.createdAt.toISOString(),
@@ -1067,7 +1068,7 @@ export async function getCustomerOrderDetails(orderNumber: string, token?: strin
     deliveryCharge: Number(order.deliveryCharge),
     discountAmount: Number(order.discountAmount),
     totalAmount: Number(order.totalAmount),
-    cancellationReason: order.cancellationReason || null,
+    cancellationReason: sanitizeCustomerCancellationReason(order.cancellationReason),
     recoveryCoupon,
     scheduledFor: order.scheduledFor?.toISOString() || null,
     createdAt: order.createdAt.toISOString(),

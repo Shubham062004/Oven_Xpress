@@ -77,7 +77,11 @@ export async function getNotificationsAction(
         ...parsed,
         branchId: effectiveBranchId,
       },
-      { isOwner: user.role.toUpperCase() === ROLES.OWNER }
+      {
+        isOwner: user.role.toUpperCase() === ROLES.OWNER,
+        userRole: user.role.toUpperCase(),
+        userBranchIds: scope.branchIds,
+      }
     );
 
     return { success: true, data };
@@ -141,6 +145,7 @@ export async function getRecentNotificationsAction(
         missingFields: user.missingProfileFields,
       }).catch(() => {});
     }
+    const scope = await getUserBranchScope(user.id);
     const [listRes, count] = await Promise.all([
       getNotifications(
         user.id,
@@ -149,7 +154,11 @@ export async function getRecentNotificationsAction(
           page: 1,
           isDismissed: false,
         },
-        { isOwner: user.role.toUpperCase() === ROLES.OWNER }
+        {
+          isOwner: user.role.toUpperCase() === ROLES.OWNER,
+          userRole: user.role.toUpperCase(),
+          userBranchIds: scope.branchIds,
+        }
       ),
       getUnreadNotificationCount(user.id),
     ]);

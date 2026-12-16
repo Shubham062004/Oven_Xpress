@@ -54,7 +54,11 @@ export default async function NotificationsPage({ searchParams }: NotificationsP
       limit: 20,
       isDismissed: false,
     },
-    { isOwner: user.role.toUpperCase() === ROLES.OWNER }
+    {
+      isOwner: user.role.toUpperCase() === ROLES.OWNER,
+      userRole: user.role.toUpperCase(),
+      userBranchIds: scope.branchIds,
+    }
   );
 
   return (

@@ -90,6 +90,8 @@ function getTypeIcon(type: string) {
       return <CalendarPlus className="w-3.5 h-3.5" />;
     case 'LEAVE_STATUS':
       return <Calendar className="w-3.5 h-3.5" />;
+    case 'ORDER_CANCELLATION_REQUEST':
+      return <XCircle className="w-3.5 h-3.5 text-rose-500" />;
     default:
       return <Info className="w-3.5 h-3.5" />;
   }
@@ -406,6 +408,15 @@ export function NotificationBell() {
                           <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/60">
                             {item.severity}
                           </span>
+                          {item.orderCancellationMeta?.canReview && (
+                            <Link
+                              href={item.actionUrl || '/notifications'}
+                              onClick={() => setIsOpen(false)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold transition-colors"
+                            >
+                              Review Cancel Request
+                            </Link>
+                          )}
                           {isRecoveryCouponActionUrl(item.actionUrl) && item.actionUrl && (
                             <Link
                               href={item.actionUrl}

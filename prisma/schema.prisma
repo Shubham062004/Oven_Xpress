@@ -154,9 +154,10 @@ model Branch {
   inventoryItems    InventoryItem[]
   stockTransactions StockTransaction[]
   purchaseOrders    PurchaseOrder[]
-  tables            RestaurantTable[]
-  orders            Order[]
-  payments          Payment[]
+  tables               RestaurantTable[]
+  orders               Order[]
+  cancellationRequests OrderCancellationRequest[]
+  payments             Payment[]
   paymentReconciliations PaymentReconciliation[]
   expenses          Expense[]
   expenseTemplates  ExpenseTemplate[]
@@ -752,10 +753,11 @@ model Order {
   payments           Payment[]
   reviews            Review[]
   issues             CustomerIssue[]
-  couponCode         String?
-  couponInstruction  String?
-  couponUsages       CouponUsage[]
-  createdAt          DateTime         @default(now())
+  couponCode           String?
+  couponInstruction    String?
+  couponUsages         CouponUsage[]
+  cancellationRequests OrderCancellationRequest[]
+  createdAt            DateTime                   @default(now())
   updatedAt          DateTime         @updatedAt
 
   @@index([branchId])
@@ -770,6 +772,37 @@ model Order {
   @@index([branchId, status, createdAt])
   @@index([status, createdAt])
   @@index([branchId, createdAt])
+}
+
+enum OrderCancellationRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model OrderCancellationRequest {
+  id                String                         @id @default(cuid())
+  orderId           String
+  order             Order                          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  branchId          String
+  branch            Branch                         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  requestedByUserId String
+  requestedByName   String
+  staffNote         String
+  shortagesJson     Json?
+  status            OrderCancellationRequestStatus @default(PENDING)
+  reviewedByUserId  String?
+  reviewedByName    String?
+  reviewedByRole    String?
+  customerReason    String?
+  reviewNote        String?
+  reviewedAt        DateTime?
+  createdAt         DateTime                       @default(now())
+  updatedAt         DateTime                       @updatedAt
+
+  @@index([orderId, status])
+  @@index([branchId, status])
+  @@index([createdAt])
 }
 
 model OrderItem {
@@ -1382,6 +1415,7 @@ enum NotificationType {
   ORDER_READY
   LEAVE_REQUEST
   LEAVE_STATUS
+  ORDER_CANCELLATION_REQUEST
 }
 
 enum NotificationSeverity {

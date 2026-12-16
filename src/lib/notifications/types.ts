@@ -17,6 +17,23 @@ export interface LeaveRequestNotificationMeta {
   canReview: boolean;
 }
 
+export interface OrderCancellationRequestNotificationMeta {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  branchId: string;
+  branchName: string;
+  customerName: string;
+  totalAmount: number;
+  requestedByName: string;
+  staffNote: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  customerReason: string | null;
+  reviewedByName: string | null;
+  reviewNote: string | null;
+  canReview: boolean;
+}
+
 export interface NotificationItem {
   id: string;
   recipientUserId: string;
@@ -38,6 +55,7 @@ export interface NotificationItem {
   createdAt: string;
   updatedAt: string;
   leaveRequestMeta?: LeaveRequestNotificationMeta | null;
+  orderCancellationMeta?: OrderCancellationRequestNotificationMeta | null;
 }
 
 export interface NotificationSummaryStats {

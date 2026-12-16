@@ -12,8 +12,10 @@ import type {
   NotificationType,
   NotificationSeverity,
   LeaveRequestNotificationMeta,
+  OrderCancellationRequestNotificationMeta,
 } from './types';
 import { ensureLeaveRequestSchema } from '@/lib/attendance/leave-schema-ensure';
+import { ensureOrderCancellationSchema } from '@/lib/kitchen/cancellation-schema-ensure';
 
 function mapNotificationToItem(notification: {
   id: string;
@@ -238,7 +240,11 @@ export async function syncEmployeeProfileNotification(input: {
 export async function getNotifications(
   userId: string,
   params: NotificationFilterParams,
-  options?: { isOwner?: boolean }
+  options?: {
+    isOwner?: boolean;
+    userRole?: string;
+    userBranchIds?: string[];
+  }
 ): Promise<NotificationListResponse> {
   const page = Math.max(1, params.page || 1);
   const limit = Math.min(100, Math.max(1, params.limit || 20));
@@ -375,6 +381,67 @@ export async function getNotifications(
     }
   }
 
+  const cancelRequestIds = Array.from(
+    new Set(
+      items
+        .filter(
+          (n) =>
+            (n.entityType === 'ORDER_CANCELLATION_REQUEST' ||
+              n.type === 'ORDER_CANCELLATION_REQUEST') &&
+            Boolean(n.entityId)
+        )
+        .map((n) => n.entityId as string)
+    )
+  );
+
+  const cancelMetaById = new Map<string, OrderCancellationRequestNotificationMeta>();
+  if (cancelRequestIds.length > 0) {
+    try {
+      await ensureOrderCancellationSchema();
+      const reqRows = await prisma.orderCancellationRequest.findMany({
+        where: { id: { in: cancelRequestIds } },
+        include: {
+          order: {
+            select: {
+              id: true,
+              orderNumber: true,
+              customerName: true,
+              totalAmount: true,
+            },
+          },
+          branch: { select: { name: true } },
+        },
+      });
+      const roleUpper = (options?.userRole || '').toUpperCase();
+      const canOwnerReview = Boolean(options?.isOwner || roleUpper === 'OWNER');
+      for (const req of reqRows) {
+        const isBranchManagerForReq =
+          roleUpper === 'MANAGER' &&
+          Boolean(options?.userBranchIds?.includes(req.branchId));
+        cancelMetaById.set(req.id, {
+          id: req.id,
+          orderId: req.order.id,
+          orderNumber: req.order.orderNumber,
+          branchId: req.branchId,
+          branchName: req.branch.name,
+          customerName: req.order.customerName || 'Customer',
+          totalAmount: Number(req.order.totalAmount),
+          requestedByName: req.requestedByName,
+          staffNote: req.staffNote,
+          status: req.status,
+          customerReason: req.customerReason,
+          reviewedByName: req.reviewedByName,
+          reviewNote: req.reviewNote,
+          canReview:
+            req.status === 'PENDING' &&
+            (canOwnerReview || isBranchManagerForReq),
+        });
+      }
+    } catch (err) {
+      console.error('[notifications] Failed loading order cancellation metadata:', err);
+    }
+  }
+
   const notifications = items.map((item) => {
     const mapped = mapNotificationToItem(item);
     if (
@@ -382,6 +449,13 @@ export async function getNotifications(
       item.entityId
     ) {
       mapped.leaveRequestMeta = leaveMetaById.get(item.entityId) ?? null;
+    }
+    if (
+      (item.entityType === 'ORDER_CANCELLATION_REQUEST' ||
+        item.type === 'ORDER_CANCELLATION_REQUEST') &&
+      item.entityId
+    ) {
+      mapped.orderCancellationMeta = cancelMetaById.get(item.entityId) ?? null;
     }
     return mapped;
   });

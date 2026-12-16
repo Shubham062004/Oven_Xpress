@@ -30,12 +30,12 @@ import type {
 import {
   OrderStatus,
   OrderType,
-  PaymentStatus,
   TableStatus,
   StockTransactionType,
   IngredientUnit,
   NotificationSeverity,
   NotificationType,
+  OrderCancellationRequestStatus,
   Prisma,
 } from '@prisma/client';
 import { isScheduledOrderReadyForKitchen } from '@/lib/kitchen/schedule-utils';
@@ -44,8 +44,6 @@ import {
   getReadyStageTimeoutMinutes,
   type KitchenItemPrepState,
 } from '@/lib/kitchen/sla-utils';
-import { isValidOrderStatusTransition } from '@/lib/orders/transitions';
-import { buildRecoveryCouponUrl } from '@/lib/coupons/recovery-utils';
 import {
   invalidateDashboardCaches,
   invalidateStockCaches,
@@ -59,6 +57,12 @@ import {
   buildOrderItemUnitStates,
 } from '@/lib/kitchen/unit-utils';
 import { checkKitchenShiftLock } from '@/lib/kitchen/shift-guard';
+import { ensureOrderCancellationSchema } from '@/lib/kitchen/cancellation-schema-ensure';
+import { executeApprovedOrderCancellation } from '@/lib/kitchen/order-cancel-execution';
+import {
+  canDirectlyCancelOrderRole,
+  validateAppropriateCancellationReason,
+} from '@/lib/orders/cancellation-utils';
 
 const KITCHEN_TX_OPTIONS = {
   maxWait: 10000,
@@ -132,6 +136,8 @@ export async function getKitchenOrders(
         ? (orderTypeFilter as OrderType)
         : undefined;
 
+    await ensureOrderCancellationSchema();
+
     // Fetch active kitchen orders
     const orders = await prisma.order.findMany({
       where: {
@@ -145,6 +151,17 @@ export async function getKitchenOrders(
       include: {
         branch: { select: { id: true, name: true, code: true } },
         table: { select: { id: true, tableNumber: true } },
+        cancellationRequests: {
+          where: { status: OrderCancellationRequestStatus.PENDING },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            requestedByName: true,
+            staffNote: true,
+            createdAt: true,
+          },
+        },
         auditLogs: {
           where: { notes: 'KITCHEN_ITEM_CHECK' },
           orderBy: { createdAt: 'desc' },
@@ -250,6 +267,14 @@ export async function getKitchenOrders(
         readyTimeoutMinutes: getReadyStageTimeoutMinutes(o.orderType),
         inventoryConsumed: o.inventoryConsumed,
         hasMissingRecipe,
+        pendingCancellationRequest: o.cancellationRequests[0]
+          ? {
+              id: o.cancellationRequests[0].id,
+              requestedByName: o.cancellationRequests[0].requestedByName,
+              staffNote: o.cancellationRequests[0].staffNote,
+              createdAt: o.cancellationRequests[0].createdAt.toISOString(),
+            }
+          : null,
         items,
       };
     });
@@ -1614,10 +1639,8 @@ export async function updateKitchenItemPrepStatus(input: {
 }
 
 /**
- * Cancels a CONFIRMED or PREPARING kitchen order that cannot be fulfilled due to
- * insufficient ingredient inventory, records an audit trail, emits real-time
- * cancellation events, and sends a high-priority notification to all active OWNERS
- * with a direct 1-click button to issue a customer-specific recovery coupon.
+ * Direct Manager / Owner cancellation of a CONFIRMED or PREPARING kitchen order
+ * using a clean, appropriate customer-facing reason (STAFF cannot cancel directly).
  */
 export async function cancelUnfulfillableKitchenOrder(input: {
   orderId: string;
@@ -1644,8 +1667,8 @@ export async function cancelUnfulfillableKitchenOrder(input: {
     const user = auth.user;
 
     if (
+      !canDirectlyCancelOrderRole(user.role) ||
       !hasAnyPermission(user, [
-        PERMISSIONS.KITCHEN_START,
         PERMISSIONS.ORDER_CANCEL,
         PERMISSIONS.ORDER_STATUS,
       ])
@@ -1653,350 +1676,49 @@ export async function cancelUnfulfillableKitchenOrder(input: {
       return {
         success: false,
         error:
-          'Insufficient permissions to cancel unfulfillable kitchen orders',
+          'Forbidden: Staff cannot directly cancel orders. Submit a cancellation request to your Branch Manager.',
       };
     }
+
     const shiftLock = await checkKitchenShiftLock(user);
     if (shiftLock) return shiftLock;
     const scope = await getAuthorizedBranchScope(user);
 
-    const order = await prisma.order.findUnique({
+    const existingOrder = await prisma.order.findUnique({
       where: { id: input.orderId },
-      select: {
-        id: true,
-        orderNumber: true,
-        branchId: true,
-        status: true,
-        orderType: true,
-        tableId: true,
-        customerId: true,
-        customerName: true,
-        customerPhone: true,
-        totalAmount: true,
-        inventoryConsumed: true,
-        createdBy: true,
-        branch: { select: { name: true, slug: true } },
-        customer: {
-          select: {
-            id: true,
-            userId: true,
-            name: true,
-            phone: true,
-            email: true,
-          },
-        },
-        payments: {
-          select: { id: true, method: true, status: true },
-        },
-      },
+      select: { id: true, branchId: true, status: true },
     });
 
-    if (!order) {
+    if (!existingOrder) {
       return { success: false, error: 'Order not found' };
     }
 
-    if (!isBranchAuthorized(scope, order.branchId)) {
+    if (!isBranchAuthorized(scope, existingOrder.branchId)) {
       return {
         success: false,
         error: 'Unauthorized access to this branch order',
       };
     }
 
-    const displayCustomerName = order.customerName || 'Customer';
-
-    if (order.status === OrderStatus.CANCELLED) {
-      const recoveryUrl = buildRecoveryCouponUrl({
-        orderNumber: order.orderNumber,
-        branchId: order.branchId,
-        branchName: order.branch.name,
-        customerUserId: order.customer?.userId || null,
-        customerName: displayCustomerName,
-        customerPhone: order.customerPhone,
-        reason: 'Insufficient branch inventory',
-      });
-      return {
-        success: true,
-        data: {
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          status: OrderStatus.CANCELLED,
-          ownerNotifiedCount: 0,
-          customerUserId: order.customer?.userId || null,
-          recoveryUrl,
-        },
-      };
+    const reasonCheck = validateAppropriateCancellationReason(input.reason);
+    if (!reasonCheck.ok) {
+      return { success: false, error: reasonCheck.error };
     }
 
-    if (
-      (order.status !== OrderStatus.CONFIRMED &&
-        order.status !== OrderStatus.PREPARING) ||
-      !isValidOrderStatusTransition(order.status, OrderStatus.CANCELLED)
-    ) {
-      return {
-        success: false,
-        error: `Cannot cancel order in ${order.status} status from Kitchen Shortage flow.`,
-      };
-    }
-
-    // Resolve registered CUSTOMER User account for targeted recovery coupon
-    let resolvedCustomerUserId: string | null = order.customer?.userId ?? null;
-    if (!resolvedCustomerUserId && order.createdBy) {
-      const creatorUser = await prisma.user.findUnique({
-        where: { id: order.createdBy },
-        select: { id: true, isActive: true, role: { select: { name: true } } },
-      });
-      if (
-        creatorUser &&
-        creatorUser.isActive &&
-        creatorUser.role.name === 'CUSTOMER'
-      ) {
-        resolvedCustomerUserId = creatorUser.id ?? null;
-      }
-    }
-    if (!resolvedCustomerUserId && order.customerPhone) {
-      const phoneMatch = await prisma.user.findFirst({
-        where: {
-          phone: order.customerPhone,
-          isActive: true,
-          role: { name: 'CUSTOMER' },
-        },
-        select: { id: true },
-      });
-      if (phoneMatch) {
-        resolvedCustomerUserId = phoneMatch.id;
-      }
-    }
-
-    const shortageList = input.shortages ?? [];
-    const shortageSummary = shortageList
-      .slice(0, 6)
-      .map(
-        (s) =>
-          `${s.ingredientName} (need ${s.requiredQuantity} ${s.unit}, have ${s.availableQuantity} ${s.unit})`
-      )
-      .join(', ');
-    const extraCount =
-      shortageList.length > 6 ? ` (+${shortageList.length - 6} more)` : '';
-
-    const customReason = input.reason?.trim();
-    const cancellationReason =
-      customReason && shortageSummary
-        ? `${customReason} — Missing stock: ${shortageSummary}${extraCount}`
-        : shortageSummary
-          ? `Cancelled by Kitchen due to insufficient inventory: ${shortageSummary}${extraCount}`
-          : customReason ||
-            'Cancelled by Kitchen due to insufficient branch inventory';
-
-    const prevStatus = order.status;
-    const now = new Date();
-    const hasPaidPayment = order.payments.some(
-      (p) => p.status === PaymentStatus.SUCCESS
-    );
-
-    await prisma.$transaction(async (tx) => {
-      await tx.order.update({
-        where: { id: order.id },
-        data: {
-          status: OrderStatus.CANCELLED,
-          cancelledAt: now,
-          cancelledBy: user.id,
-          cancellationReason,
-        },
-      });
-
-      // Only cancel pending/failed payment attempts; leave captured payments untouched for refund workflow
-      await tx.payment.updateMany({
-        where: {
-          orderId: order.id,
-          status: { in: [PaymentStatus.PENDING, PaymentStatus.FAILED] },
-        },
-        data: { status: PaymentStatus.CANCELLED },
-      });
-
-      if (order.tableId && order.orderType === OrderType.DINE_IN) {
-        const remainingTableOrders = await tx.order.count({
-          where: {
-            tableId: order.tableId,
-            id: { not: order.id },
-            status: {
-              in: [
-                OrderStatus.PENDING,
-                OrderStatus.CONFIRMED,
-                OrderStatus.PREPARING,
-                OrderStatus.READY,
-              ],
-            },
-          },
-        });
-        if (remainingTableOrders === 0) {
-          await tx.restaurantTable.updateMany({
-            where: { id: order.tableId },
-            data: { status: TableStatus.AVAILABLE },
-          });
-        }
-      }
-
-      await tx.orderAuditLog.create({
-        data: {
-          orderId: order.id,
-          fromStatus: prevStatus,
-          toStatus: OrderStatus.CANCELLED,
-          performedBy: user.name,
-          userId: user.id,
-          notes: cancellationReason,
-          metadata: {
-            reasonType: 'INSUFFICIENT_INVENTORY',
-            customerUserId: resolvedCustomerUserId,
-            shortages: shortageList.map((s) => ({
-              ingredientId: s.ingredientId,
-              ingredientName: s.ingredientName,
-              requiredQuantity: s.requiredQuantity,
-              availableQuantity: s.availableQuantity,
-              unit: s.unit,
-            })),
-          },
-        },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          actorUserId: user.id,
-          branchId: order.branchId,
-          action: 'ORDER_CANCELLED_INSUFFICIENT_STOCK',
-          entityType: 'Order',
-          entityId: order.id,
-          description: `Order #${order.orderNumber} (${order.customerName}) cancelled due to insufficient inventory: ${cancellationReason}`,
-          afterData: {
-            orderNumber: order.orderNumber,
-            status: OrderStatus.CANCELLED,
-            cancellationReason,
-            customerUserId: resolvedCustomerUserId,
-          },
-        },
-      });
-    }, KITCHEN_TX_OPTIONS);
-
-    const recoveryUrl = buildRecoveryCouponUrl({
-      orderNumber: order.orderNumber,
-      branchId: order.branchId,
-      branchName: order.branch.name,
-      customerUserId: resolvedCustomerUserId,
-      customerName: displayCustomerName,
-      customerPhone: order.customerPhone,
-      reason: shortageSummary
-        ? `${shortageSummary}${extraCount}`
-        : cancellationReason,
+    const outcome = await executeApprovedOrderCancellation({
+      orderId: existingOrder.id,
+      reviewer: { id: user.id, name: user.name, role: user.role },
+      customerReason: reasonCheck.reason,
+      shortages: input.shortages,
     });
 
-    await safeRevalidateKitchenPaths(order.id, true);
-    try {
-      revalidatePath('/account/orders');
-      revalidatePath(`/track/${order.orderNumber}`);
-    } catch {
-      // Ignore outside request context
-    }
-
-    // Real-time board & customer tracking events
-    try {
-      publishKitchenStatusChanged({
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        branchId: order.branchId,
-        status: OrderStatus.CANCELLED,
-        updatedAt: now.toISOString(),
-      });
-      publishOrderStatusChanged({
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        branchId: order.branchId,
-        fromStatus: prevStatus,
-        toStatus: OrderStatus.CANCELLED,
-        orderType: order.orderType,
-        updatedAt: now.toISOString(),
-      });
-    } catch (realtimeErr) {
-      console.error(
-        '[Realtime] Failed to publish stock cancellation event:',
-        realtimeErr
-      );
-    }
-
-    // Notify all active OWNERS so they know WHY this order was cancelled and can issue a customer-specific coupon
-    let ownerNotifiedCount = 0;
-    try {
-      const owners = await prisma.user.findMany({
-        where: {
-          isActive: true,
-          role: { name: 'OWNER' },
-        },
-        select: { id: true },
-      });
-
-      const orderAmountStr = `₹${Number(order.totalAmount).toLocaleString('en-IN')}`;
-      const refundNote = hasPaidPayment
-        ? ' Online payment was already captured — please also review refund.'
-        : '';
-      const accountNote = resolvedCustomerUserId
-        ? 'Click "Give Recovery Coupon" to issue a private coupon locked strictly to this customer.'
-        : 'Guest order (no linked account yet) — contact customer or issue a targeted coupon once registered.';
-
-      await Promise.all(
-        owners.map(async (owner) => {
-          const notif = await createNotification({
-            recipientUserId: owner.id,
-            branchId: order.branchId,
-            type: NotificationType.OPERATIONAL_EXCEPTION,
-            severity: NotificationSeverity.CRITICAL,
-            title: `Order #${order.orderNumber} Cancelled — Out of Stock`,
-            message: `${order.branch.name}: Order for ${order.customerName} (${order.customerPhone}, ${orderAmountStr}) was cancelled by ${user.name}. Reason: ${cancellationReason}.${refundNote} ${accountNote}`,
-            entityType: 'Order',
-            entityId: order.id,
-            actionUrl: recoveryUrl,
-            dedupeKey: `order-stock-cancel:${order.id}:${owner.id}`,
-          });
-          if (notif) ownerNotifiedCount += 1;
-        })
-      );
-    } catch (notifErr) {
-      console.error(
-        '[Kitchen] Failed to notify owners about stock cancellation:',
-        notifErr
-      );
-    }
-
-    // Notify the customer account too if they are registered
-    if (resolvedCustomerUserId) {
-      try {
-        await createNotification({
-          recipientUserId: resolvedCustomerUserId,
-          branchId: order.branchId,
-          type: NotificationType.OPERATIONAL_EXCEPTION,
-          severity: NotificationSeverity.WARNING,
-          title: `Order #${order.orderNumber} Cancelled`,
-          message: `We're sorry — ${order.branch.name} had to cancel your order (${cancellationReason}).`,
-          entityType: 'Order',
-          entityId: order.id,
-          actionUrl: `/track/${order.orderNumber}`,
-          dedupeKey: `cust-order-cancel:${order.id}:${resolvedCustomerUserId}`,
-        });
-      } catch (custNotifErr) {
-        console.error(
-          '[Kitchen] Failed to notify customer about order cancellation:',
-          custNotifErr
-        );
-      }
+    if (!outcome.success) {
+      return { success: false, error: outcome.error };
     }
 
     return {
       success: true,
-      data: {
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        status: OrderStatus.CANCELLED,
-        ownerNotifiedCount,
-        customerUserId: resolvedCustomerUserId,
-        recoveryUrl,
-      },
+      data: outcome.data,
     };
   } catch (error) {
     if (isRedirectError(error)) throw error;

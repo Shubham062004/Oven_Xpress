@@ -78,6 +78,8 @@ function getTypeIcon(type: string) {
       return <CalendarPlus className="w-3.5 h-3.5" />;
     case 'LEAVE_STATUS':
       return <Calendar className="w-3.5 h-3.5" />;
+    case 'ORDER_CANCELLATION_REQUEST':
+      return <XCircle className="w-3.5 h-3.5 text-rose-500" />;
     default:
       return <Bell className="w-3.5 h-3.5" />;
   }
@@ -392,6 +394,19 @@ export function DashboardAlertWidget({
                           Disapprove
                         </Button>
                       </div>
+                    ) : item.orderCancellationMeta?.canReview ? (
+                      <Link
+                        href={item.actionUrl || '/notifications'}
+                        className={buttonVariants({
+                          variant: 'destructive',
+                          size: 'sm',
+                          className:
+                            'h-7 px-2.5 text-[11px] font-bold gap-1 self-end sm:self-auto shrink-0',
+                        })}
+                      >
+                        <span>Review Request</span>
+                        <ArrowRight className="size-3" />
+                      </Link>
                     ) : (
                       item.actionUrl && (
                         <Link

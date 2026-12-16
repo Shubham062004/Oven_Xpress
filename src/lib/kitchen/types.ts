@@ -7,6 +7,13 @@ export interface KitchenCategoryOption {
   name: string;
 }
 
+export interface PendingOrderCancellationRequest {
+  id: string;
+  requestedByName: string;
+  staffNote: string;
+  createdAt: string;
+}
+
 export interface KitchenOrderItem {
   id: string;
   menuItemId: string;
@@ -49,6 +56,7 @@ export interface KitchenOrderCardData {
   readyTimeoutMinutes: number;
   inventoryConsumed: boolean;
   hasMissingRecipe: boolean;
+  pendingCancellationRequest?: PendingOrderCancellationRequest | null;
   items: KitchenOrderItem[];
 }
 

@@ -14,8 +14,8 @@ function computeKitchenBoardEtag(
   branchId: string | undefined,
   orderType: string | undefined,
   data: {
-    newOrders: Array<{ id: string; status: string; preparingAt: string | null; readyAt: string | null; prepMinutes: number | null; inventoryConsumed: boolean }>;
-    upcomingOrders: Array<{ id: string; status: string; scheduledFor: string | null }>;
+    newOrders: Array<{ id: string; status: string; preparingAt: string | null; readyAt: string | null; prepMinutes: number | null; inventoryConsumed: boolean; pendingCancellationRequest?: { id: string } | null }>;
+    upcomingOrders: Array<{ id: string; status: string; scheduledFor: string | null; pendingCancellationRequest?: { id: string } | null }>;
     preparingOrders: Array<{
       id: string;
       status: string;
@@ -23,6 +23,7 @@ function computeKitchenBoardEtag(
       readyAt: string | null;
       prepMinutes: number | null;
       inventoryConsumed: boolean;
+      pendingCancellationRequest?: { id: string } | null;
       items: Array<{
         id: string;
         prepState: string;
@@ -41,13 +42,14 @@ function computeKitchenBoardEtag(
   const signature = JSON.stringify({
     b: branchId ?? 'ALL',
     t: orderType ?? 'ALL',
-    n: data.newOrders.map((o) => [o.id, o.status, o.inventoryConsumed]),
-    u: data.upcomingOrders.map((o) => [o.id, o.status, o.scheduledFor]),
+    n: data.newOrders.map((o) => [o.id, o.status, o.inventoryConsumed, o.pendingCancellationRequest?.id ?? null]),
+    u: data.upcomingOrders.map((o) => [o.id, o.status, o.scheduledFor, o.pendingCancellationRequest?.id ?? null]),
     p: data.preparingOrders.map((o) => [
       o.id,
       o.status,
       o.preparingAt,
       o.prepMinutes,
+      o.pendingCancellationRequest?.id ?? null,
       o.items.map((i) => [
         i.id,
         i.prepState,

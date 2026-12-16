@@ -1,6 +1,7 @@
 import React from 'react';
 import { requireAuthentication } from '@/lib/auth/guards';
 import { getCustomerOrdersAction } from '@/lib/customer/order-actions';
+import { sanitizeCustomerCancellationReason } from '@/lib/orders/cancellation-utils';
 import Link from 'next/link';
 import { formatCurrency } from '@/lib/utils/currency';
 import {
@@ -120,9 +121,9 @@ export default async function CustomerOrdersPage() {
                         Online payment wasn&apos;t completed — not sent to kitchen. Complete payment or cancel.
                       </p>
                     )}
-                    {isCancelled && order.cancellationReason && (
+                    {isCancelled && sanitizeCustomerCancellationReason(order.cancellationReason) && (
                       <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400 pt-0.5">
-                        Reason: {order.cancellationReason}
+                        Reason: {sanitizeCustomerCancellationReason(order.cancellationReason)}
                       </p>
                     )}
                     {isCancelled && order.recoveryCouponCode && (

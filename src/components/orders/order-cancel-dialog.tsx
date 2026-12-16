@@ -5,6 +5,10 @@ import { AlertTriangle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { cancelOrder } from '@/lib/orders/actions';
+import {
+  CUSTOMER_CANCELLATION_REASON_PRESETS,
+  validateAppropriateCancellationReason,
+} from '@/lib/orders/cancellation-utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -37,8 +41,9 @@ export function OrderCancelDialog({
   const [error, setError] = useState<string | null>(null);
 
   const handleCancel = () => {
-    if (!reason.trim() || reason.trim().length < 3) {
-      setError('Please provide a reason of at least 3 characters');
+    const check = validateAppropriateCancellationReason(reason);
+    if (!check.ok) {
+      setError(check.error);
       return;
     }
 
@@ -46,7 +51,7 @@ export function OrderCancelDialog({
     startTransition(async () => {
       const res = await cancelOrder({
         orderId,
-        reason: reason.trim(),
+        reason: check.reason,
       });
 
       if (res.success) {
@@ -78,14 +83,38 @@ export function OrderCancelDialog({
 
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground">
+              Quick customer-friendly reasons:
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {CUSTOMER_CANCELLATION_REASON_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setReason(preset);
+                    setError(null);
+                  }}
+                  className="text-left text-[11px] px-2.5 py-1 rounded-lg border border-border/80 bg-muted/40 hover:bg-muted text-foreground transition-colors cursor-pointer"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
             <Label htmlFor="cancellationReason" className="text-sm font-medium">
-              Cancellation Reason <span className="text-destructive">*</span>
+              Customer-Facing Reason <span className="text-destructive">*</span>
             </Label>
             <Input
               id="cancellationReason"
-              placeholder="e.g. Customer requested cancellation, out of key ingredient..."
+              placeholder="Polite reason shown to the customer..."
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => {
+                setReason(e.target.value);
+                if (error) setError(null);
+              }}
               disabled={isPending}
               className="w-full"
             />
