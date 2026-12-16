@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth/guards';
 import { ROLES } from '@/lib/permissions/definitions';
 import { getBugReportDetails } from '@/lib/bug-reports/service';
+import { ensureBugReportPersonalCategorySchema } from '@/lib/bug-reports/schema-ensure';
 import { OwnerBugReportDetailClient } from '@/components/dashboard/owner-bug-report-detail-client';
 
 export const metadata: Metadata = {
@@ -17,6 +18,7 @@ interface BugReportDetailPageProps {
 export default async function BugReportDetailPage({
   params,
 }: BugReportDetailPageProps) {
+  await ensureBugReportPersonalCategorySchema();
   const user = await getCurrentUser();
   if (!user) {
     redirect('/login');
@@ -24,6 +26,7 @@ export default async function BugReportDetailPage({
 
   const { id } = await params;
   const isOwner = user.role === ROLES.OWNER;
+  const rolePrefix = user.role.toLowerCase();
   const report = await getBugReportDetails(id, user);
 
   if (!report) {
@@ -32,7 +35,11 @@ export default async function BugReportDetailPage({
 
   return (
     <div className="w-full min-w-0 max-w-7xl mx-auto py-4">
-      <OwnerBugReportDetailClient report={report} isOwner={isOwner} />
+      <OwnerBugReportDetailClient
+        report={report}
+        isOwner={isOwner}
+        rolePrefix={rolePrefix}
+      />
     </div>
   );
 }

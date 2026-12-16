@@ -19,6 +19,8 @@ import {
   Check,
   AlertCircle,
   FileText,
+  Building2,
+  EyeOff,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -38,17 +40,36 @@ import {
 } from '@/lib/validations/bug-reports';
 import type { BugReportItem } from '@/lib/bug-reports/service';
 import { updateBugReportStatusAction } from '@/lib/bug-reports/actions';
+import {
+  extractBugReportOrigin,
+  formatOriginSummary,
+  INTERNAL_ORIGIN_METADATA_KEYS,
+} from '@/lib/bug-reports/helpers';
 
 interface OwnerBugReportDetailClientProps {
   report: BugReportItem;
   isOwner?: boolean;
+  rolePrefix?: string;
 }
 
 export function OwnerBugReportDetailClient({
   report: initialReport,
   isOwner = true,
+  rolePrefix,
 }: OwnerBugReportDetailClientProps) {
+  const resolvedRolePrefix = rolePrefix || (isOwner ? 'owner' : 'staff');
   const [report, setReport] = useState<BugReportItem>(initialReport);
+  const origin = extractBugReportOrigin(
+    report.deviceInfo,
+    report.user,
+    report.pageUrl
+  );
+  const originSummary = formatOriginSummary(origin);
+  const rawDiagnostics = report.deviceInfo
+    ? Object.entries(report.deviceInfo).filter(
+        ([key]) => !INTERNAL_ORIGIN_METADATA_KEYS.has(key)
+      )
+    : [];
   const [selectedStatus, setSelectedStatus] = useState<BugReportStatus>(
     initialReport.status
   );
@@ -122,7 +143,7 @@ export function OwnerBugReportDetailClient({
       {/* ─── Back & Header ──────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <Link
-          href={isOwner ? '/owner/bug-reports' : '/bug-reports'}
+          href={`/${resolvedRolePrefix}/bug-reports`}
           className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors group"
         >
           <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
@@ -283,13 +304,13 @@ export function OwnerBugReportDetailClient({
                 </div>
               )}
 
-              {report.deviceInfo && Object.keys(report.deviceInfo).length > 0 && (
+              {rawDiagnostics.length > 0 && (
                 <div className="p-3 rounded-xl bg-muted/20 border border-border/50 space-y-1">
                   <span className="text-[11px] font-semibold text-muted-foreground block">
                     Device Metadata
                   </span>
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {Object.entries(report.deviceInfo).map(([key, val]) => (
+                    {rawDiagnostics.map(([key, val]) => (
                       <span
                         key={key}
                         className="px-2 py-0.5 rounded-md bg-card border border-border/60 text-[11px] text-foreground font-mono"
@@ -428,42 +449,101 @@ export function OwnerBugReportDetailClient({
             </CardContent>
           </Card>
 
-          {/* Reporter Details Card */}
+          {/* Origin & Reporter Details Card */}
           <Card className="rounded-2xl border border-border/80 shadow-xs">
             <CardHeader className="pb-3 border-b border-border/40">
-              <CardTitle className="text-sm font-bold text-foreground flex items-center gap-2">
-                <User className="w-4 h-4 text-primary" />
-                <span>Reporter Contact</span>
+              <CardTitle className="text-sm font-bold text-foreground flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2">
+                  <User className="w-4 h-4 text-primary" />
+                  <span>Reporter &amp; Origin</span>
+                </span>
+                {origin.isAnonymous && (
+                  <Badge className="bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30 gap-1 text-[10px] font-semibold">
+                    <EyeOff className="w-3 h-3" />
+                    Anonymous
+                  </Badge>
+                )}
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-4 space-y-3 text-xs">
-              <div className="space-y-1">
-                <span className="text-[11px] text-muted-foreground block font-medium">
-                  Name
-                </span>
-                <p className="font-semibold text-foreground">
-                  {report.user?.name || report.reporterName || 'Anonymous Guest'}
-                </p>
-              </div>
+              {originSummary && (
+                <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 space-y-1">
+                  <span className="text-[11px] font-semibold text-primary flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5" />
+                    <span>Report Origin</span>
+                  </span>
+                  <p className="font-semibold text-foreground">{originSummary}</p>
+                  {origin.originEmployeeCode && (
+                    <p className="text-[11px] font-mono text-muted-foreground">
+                      Employee ID: {origin.originEmployeeCode}
+                    </p>
+                  )}
+                </div>
+              )}
 
-              <div className="space-y-1">
-                <span className="text-[11px] text-muted-foreground block font-medium">
-                  Email
-                </span>
-                {report.user?.email || report.reporterEmail ? (
-                  <a
-                    href={`mailto:${report.user?.email || report.reporterEmail}`}
-                    className="text-primary hover:underline flex items-center gap-1.5 font-medium"
-                  >
-                    <Mail className="w-3.5 h-3.5" />
-                    <span>{report.user?.email || report.reporterEmail}</span>
-                  </a>
-                ) : (
-                  <p className="text-muted-foreground">Not provided</p>
-                )}
-              </div>
+              {origin.isAnonymous ? (
+                <>
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-muted-foreground block font-medium">
+                      Submission Mode
+                    </span>
+                    <p className="font-semibold text-foreground flex items-center gap-1.5">
+                      <EyeOff className="w-3.5 h-3.5 text-violet-500" />
+                      <span>Sent as Anonymous</span>
+                    </p>
+                  </div>
 
-              {report.reporterPhone && (
+                  {isOwner && (origin.actualReporterName || report.user) && (
+                    <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-1.5">
+                      <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 block">
+                        Sent By (Owner Traceability)
+                      </span>
+                      <p className="font-semibold text-foreground">
+                        {origin.actualReporterName || report.user?.name}
+                      </p>
+                      {(origin.actualReporterEmail || report.user?.email) && (
+                        <a
+                          href={`mailto:${origin.actualReporterEmail || report.user?.email}`}
+                          className="text-primary hover:underline flex items-center gap-1.5 font-medium"
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                          <span>{origin.actualReporterEmail || report.user?.email}</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-muted-foreground block font-medium">
+                      Name
+                    </span>
+                    <p className="font-semibold text-foreground">
+                      {report.user?.name || report.reporterName || 'Guest'}
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-muted-foreground block font-medium">
+                      Email
+                    </span>
+                    {report.user?.email || report.reporterEmail ? (
+                      <a
+                        href={`mailto:${report.user?.email || report.reporterEmail}`}
+                        className="text-primary hover:underline flex items-center gap-1.5 font-medium"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>{report.user?.email || report.reporterEmail}</span>
+                      </a>
+                    ) : (
+                      <p className="text-muted-foreground">Not provided</p>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {!origin.isAnonymous && report.reporterPhone && (
                 <div className="space-y-1">
                   <span className="text-[11px] text-muted-foreground block font-medium">
                     Phone
@@ -480,10 +560,14 @@ export function OwnerBugReportDetailClient({
 
               <div className="pt-2 border-t border-border/40">
                 <span className="text-[11px] text-muted-foreground block">
-                  User Type
+                  Account Type
                 </span>
                 <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-muted text-foreground">
-                  {report.user ? 'Authenticated Customer' : 'Guest Customer'}
+                  {origin.originRole
+                    ? `${origin.originRole.toUpperCase()} Account`
+                    : report.user
+                      ? 'Authenticated User'
+                      : 'Guest Customer'}
                 </span>
               </div>
             </CardContent>

@@ -1456,6 +1456,7 @@ enum BugReportCategory {
   ORDER_TRACKING
   ACCOUNT
   UI_DISPLAY
+  PERSONAL_ISSUE
   OTHER
 }
 

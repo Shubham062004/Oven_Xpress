@@ -4,6 +4,7 @@ import {
   BugReportStatus,
   NotificationType,
   NotificationSeverity,
+  Prisma,
 } from '@prisma/client';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 import { saveBugReportScreenshot } from '@/lib/storage/bug-reports';
@@ -18,6 +19,14 @@ import {
   type UpdateBugReportStatusInput,
   type BugReportFilterInput,
 } from '@/lib/validations/bug-reports';
+import { ensureBugReportPersonalCategorySchema } from './schema-ensure';
+import {
+  deriveBugReportTitle,
+  extractBugReportOrigin,
+  formatOriginSummary,
+  getBugCategoryLabel,
+  INTERNAL_ORIGIN_METADATA_KEYS,
+} from './helpers';
 
 export interface SubmitBugReportOptions {
   input: CreateBugReportInput;
@@ -137,7 +146,101 @@ export async function createBugReport(
   }
   const data = parsed.data;
 
+  // Enforce operational-role guard & rebuild server-authoritative origin metadata
+  // (protects both server action callers and direct POST /api/bug-reports requests).
+  const sanitizedClientInfo: Record<string, unknown> = {};
+  let requestedOriginPath: string | null = null;
+  if (data.deviceInfo && typeof data.deviceInfo === 'object' && !Array.isArray(data.deviceInfo)) {
+    for (const [key, val] of Object.entries(data.deviceInfo)) {
+      if (key === 'originPath' && typeof val === 'string' && val.trim().startsWith('/')) {
+        requestedOriginPath = val.trim().slice(0, 200);
+      } else if (!INTERNAL_ORIGIN_METADATA_KEYS.has(key)) {
+        sanitizedClientInfo[key] = val;
+      }
+    }
+  }
+
+  let dbUser: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string | null;
+    role: { name: string } | null;
+    employee: {
+      employeeCode: string;
+      designation: string;
+      branch: { id: string; name: string; code: string } | null;
+    } | null;
+  } | null = null;
+
+  if (currentUserId) {
+    dbUser = await prisma.user.findUnique({
+      where: { id: currentUserId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        role: { select: { name: true } },
+        employee: {
+          select: {
+            employeeCode: true,
+            designation: true,
+            branch: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  const callerRole = dbUser?.role?.name || '';
+  const callerIsOperational = Boolean(dbUser && isOperationalRole(callerRole));
+
+  if ((data.category === BugReportCategory.PERSONAL_ISSUE || data.isAnonymous) && !callerIsOperational) {
+    return {
+      success: false,
+      error: 'Forbidden: Only operational team members can submit personal or anonymous staff reports.',
+    };
+  }
+
+  if (!callerIsOperational && (data.title ?? '').trim().length < 3) {
+    return {
+      success: false,
+      error: 'Bug title must be at least 3 characters',
+    };
+  }
+
+  const resolvedAnonymous = callerIsOperational && Boolean(data.isAnonymous);
+  const originMeta: Record<string, unknown> = dbUser
+    ? {
+        isAnonymous: resolvedAnonymous,
+        submittedAs: resolvedAnonymous ? 'ANONYMOUS' : 'NAMED',
+        originBranchId: dbUser.employee?.branch?.id ?? null,
+        originBranchName: dbUser.employee?.branch?.name ?? null,
+        originBranchCode: dbUser.employee?.branch?.code ?? null,
+        originRole: callerRole || null,
+        originDesignation: dbUser.employee?.designation ?? null,
+        originEmployeeCode: dbUser.employee?.employeeCode ?? null,
+        originPath: requestedOriginPath || data.pageUrl || null,
+        actualReporterId: dbUser.id,
+        actualReporterName: dbUser.name,
+        actualReporterEmail: dbUser.email,
+      }
+    : {};
+
+  const authoritativeDeviceInfo =
+    Object.keys(sanitizedClientInfo).length > 0 || Object.keys(originMeta).length > 0
+      ? ({ ...sanitizedClientInfo, ...originMeta } as Prisma.InputJsonObject)
+      : undefined;
+
   // 3. Process optional screenshot file if attached
+  await ensureBugReportPersonalCategorySchema();
   let screenshotUrl: string | null = null;
   if (screenshotFile && screenshotFile.size > 0) {
     try {
@@ -161,20 +264,26 @@ export async function createBugReport(
   const reportNumber = await generateUniqueReportNumber();
 
   // 5. Save report to DB
+  const resolvedTitle = deriveBugReportTitle(
+    data.category,
+    data.title,
+    data.description
+  );
+
   const created = await prisma.bugReport.create({
     data: {
       reportNumber,
-      title: data.title,
+      title: resolvedTitle,
       description: data.description,
       category: data.category,
       status: BugReportStatus.OPEN,
       userId: currentUserId || null,
-      reporterName: data.reporterName || null,
-      reporterEmail: data.reporterEmail || null,
-      reporterPhone: data.reporterPhone || null,
+      reporterName: resolvedAnonymous ? 'Anonymous' : data.reporterName || null,
+      reporterEmail: resolvedAnonymous ? null : data.reporterEmail || null,
+      reporterPhone: resolvedAnonymous ? null : data.reporterPhone || dbUser?.phone || null,
       pageUrl: data.pageUrl || null,
       userAgent: data.userAgent || null,
-      deviceInfo: data.deviceInfo ?? undefined,
+      deviceInfo: authoritativeDeviceInfo,
       screenshotUrl,
     },
     include: {
@@ -187,6 +296,19 @@ export async function createBugReport(
       },
     },
   });
+
+  const origin = extractBugReportOrigin(
+    created.deviceInfo,
+    created.user,
+    created.pageUrl
+  );
+  const originLabel = formatOriginSummary(origin);
+  const senderTrace = origin.isAnonymous
+    ? `Sent as Anonymous • Sent by: ${origin.actualReporterName || created.user?.name || 'Staff User'}`
+    : origin.actualReporterName ||
+      created.user?.name ||
+      created.reporterName ||
+      'Guest';
 
   // 6. Notify OWNER role accounts ONLY
   try {
@@ -204,17 +326,30 @@ export async function createBugReport(
       },
     });
 
+    const ownerTitle =
+      created.category === BugReportCategory.PERSONAL_ISSUE
+        ? `Personal Issue (${created.reportNumber})${origin.isAnonymous ? ' • Anonymous' : ''}`
+        : `Bug Report: ${created.reportNumber}`;
+    const ownerMessage = [
+      `[${getBugCategoryLabel(created.category)}]`,
+      originLabel ? `From ${originLabel}` : null,
+      senderTrace,
+      created.title,
+    ]
+      .filter(Boolean)
+      .join(' • ');
+
     for (const owner of ownerUsers) {
       await createNotification({
         recipientUserId: owner.id,
-        branchId: null, // System-wide technical issue
+        branchId: origin.originBranchId ?? null,
         type: NotificationType.BUG_REPORT,
         severity: NotificationSeverity.WARNING,
-        title: `Bug Report: ${created.reportNumber}`,
-        message: `[${created.category}] ${created.title}`,
+        title: ownerTitle,
+        message: ownerMessage,
         entityType: 'BugReport',
         entityId: created.id,
-        actionUrl: `/bug-reports/${created.id}`,
+        actionUrl: `/owner/bug-reports/${created.id}`,
         dedupeKey: `bug-report:${created.id}:${owner.id}`,
       });
     }

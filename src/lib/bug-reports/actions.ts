@@ -5,6 +5,8 @@ import { revalidatePath } from 'next/cache';
 import { getCurrentUser } from '@/lib/auth/guards';
 import { ROLES } from '@/lib/permissions/definitions';
 import { validateHoneypot } from '@/lib/security/abuse-protection';
+import { ensureBugReportPersonalCategorySchema } from './schema-ensure';
+import { INTERNAL_ORIGIN_METADATA_KEYS } from './helpers';
 import {
   createBugReport,
   getBugReports,
@@ -54,41 +56,60 @@ export async function submitBugReportAction(
 
     const userAgent = headerList.get('user-agent') || undefined;
 
+    await ensureBugReportPersonalCategorySchema();
+
     // Optional logged in user
     const user = await getCurrentUser();
 
-    const title = (formData.get('title') as string) || '';
+    const title = ((formData.get('title') as string) || '').trim();
     const description = (formData.get('description') as string) || '';
     const category = (formData.get('category') as BugReportCategory) || 'OTHER';
+    const isAnonymous = formData.get('isAnonymous') === 'true';
     const reporterName =
-      (formData.get('reporterName') as string) || (user?.name ?? undefined);
+      ((formData.get('reporterName') as string) || '').trim() ||
+      (user?.name ?? undefined);
     const reporterEmail =
-      (formData.get('reporterEmail') as string) || (user?.email ?? undefined);
-    const reporterPhone = (formData.get('reporterPhone') as string) || undefined;
-    const pageUrl = (formData.get('pageUrl') as string) || undefined;
+      ((formData.get('reporterEmail') as string) || '').trim() ||
+      (user?.email ?? undefined);
+    const reporterPhone =
+      ((formData.get('reporterPhone') as string) || '').trim() || undefined;
+    const pageUrl = ((formData.get('pageUrl') as string) || '').trim() || undefined;
+    const originPath =
+      ((formData.get('originPath') as string) || '').trim() || undefined;
 
-    let deviceInfo: Record<string, unknown> | undefined = undefined;
+    const deviceInfo: Record<string, unknown> = {};
     const rawDeviceInfo = formData.get('deviceInfo');
     if (rawDeviceInfo && typeof rawDeviceInfo === 'string') {
       try {
-        deviceInfo = JSON.parse(rawDeviceInfo);
+        const parsedDevice = JSON.parse(rawDeviceInfo);
+        if (parsedDevice && typeof parsedDevice === 'object' && !Array.isArray(parsedDevice)) {
+          for (const [key, val] of Object.entries(parsedDevice as Record<string, unknown>)) {
+            if (!INTERNAL_ORIGIN_METADATA_KEYS.has(key)) {
+              deviceInfo[key] = val;
+            }
+          }
+        }
       } catch {
         // Ignore JSON parse errors for deviceInfo
       }
+    }
+    if (originPath) {
+      deviceInfo.originPath = originPath;
     }
 
     const screenshotFile = formData.get('screenshot') as File | null;
 
     const input: CreateBugReportInput = {
-      title,
+      title: title || undefined,
       description,
       category,
-      reporterName: reporterName || undefined,
-      reporterEmail: reporterEmail || undefined,
-      reporterPhone: reporterPhone || undefined,
-      pageUrl: pageUrl || undefined,
+      isAnonymous,
+      reporterName,
+      reporterEmail,
+      reporterPhone,
+      pageUrl,
       userAgent: userAgent || undefined,
-      deviceInfo,
+      deviceInfo: Object.keys(deviceInfo).length > 0 ? deviceInfo : undefined,
     };
 
     const res = await createBugReport({
@@ -101,6 +122,12 @@ export async function submitBugReportAction(
     if (!res.success) {
       return { success: false, error: res.error };
     }
+
+    revalidatePath('/bug-reports');
+    revalidatePath('/owner/bug-reports');
+    revalidatePath('/staff/bug-reports');
+    revalidatePath('/manager/bug-reports');
+    revalidatePath('/notifications');
 
     return {
       success: true,
@@ -125,6 +152,7 @@ export async function getBugReportsAction(
   filterInput?: Partial<BugReportFilterInput>
 ): Promise<ActionResponse<BugReportListResponse>> {
   try {
+    await ensureBugReportPersonalCategorySchema();
     const user = await getCurrentUser();
     if (!user) {
       return {
@@ -162,6 +190,7 @@ export async function getBugReportDetailsAction(
   id: string
 ): Promise<ActionResponse<BugReportItem>> {
   try {
+    await ensureBugReportPersonalCategorySchema();
     const user = await getCurrentUser();
     if (!user) {
       return {

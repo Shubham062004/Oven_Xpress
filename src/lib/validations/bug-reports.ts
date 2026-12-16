@@ -3,7 +3,14 @@ import { BugReportCategory, BugReportStatus } from '@prisma/client';
 
 export { BugReportCategory, BugReportStatus };
 
-export const BUG_CATEGORIES: { value: BugReportCategory; label: string; description: string }[] = [
+export interface BugCategoryOption {
+  value: BugReportCategory;
+  label: string;
+  description: string;
+  staffOnly?: boolean;
+}
+
+export const BUG_CATEGORIES: BugCategoryOption[] = [
   {
     value: 'LOGIN_REGISTRATION',
     label: 'Login / Registration',
@@ -40,24 +47,37 @@ export const BUG_CATEGORIES: { value: BugReportCategory; label: string; descript
     description: 'Broken layouts, misaligned buttons, or unresponsive views',
   },
   {
+    value: 'PERSONAL_ISSUE',
+    label: 'Personal Issue',
+    description: 'Private workplace, team, shift, or personal concern for the Owner',
+    staffOnly: true,
+  },
+  {
     value: 'OTHER',
     label: 'Other Technical Bug',
     description: 'Any other system bug or unexpected application error',
   },
 ];
 
+export const CUSTOMER_BUG_CATEGORIES: BugCategoryOption[] = BUG_CATEGORIES.filter(
+  (category) => !category.staffOnly
+);
+
+export const STAFF_BUG_CATEGORIES: BugCategoryOption[] = BUG_CATEGORIES;
+
 export const createBugReportSchema = z.object({
   title: z
     .string()
     .trim()
-    .min(3, 'Bug title must be at least 3 characters')
-    .max(120, 'Bug title cannot exceed 120 characters'),
+    .max(120, 'Bug title cannot exceed 120 characters')
+    .optional(),
   description: z
     .string()
     .trim()
     .min(10, 'Please provide more details (at least 10 characters)')
-    .max(3000, 'Description cannot exceed 3,000 characters'),
+    .max(5000, 'Description cannot exceed 5,000 characters'),
   category: z.nativeEnum(BugReportCategory),
+  isAnonymous: z.boolean().optional(),
   reporterName: z
     .string()
     .trim()

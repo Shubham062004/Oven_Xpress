@@ -25,7 +25,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
-  BUG_CATEGORIES,
+  CUSTOMER_BUG_CATEGORIES,
   type BugReportCategory,
 } from '@/lib/validations/bug-reports';
 import { submitBugReportAction } from '@/lib/bug-reports/actions';
@@ -320,8 +320,13 @@ export function ReportBugForm({ initialUser }: ReportBugFormProps) {
             <SelectValue placeholder="Select Category" />
           </SelectTrigger>
           <SelectContent className="rounded-xl">
-            {BUG_CATEGORIES.map((cat) => (
-              <SelectItem key={cat.value} value={cat.value} className="py-2.5">
+            {CUSTOMER_BUG_CATEGORIES.map((cat) => (
+              <SelectItem
+                key={cat.value}
+                value={cat.value}
+                label={cat.label}
+                className="py-2.5"
+              >
                 <div className="flex flex-col text-left">
                   <span className="font-medium text-xs sm:text-sm">{cat.label}</span>
                   <span className="text-[11px] text-muted-foreground font-normal">
