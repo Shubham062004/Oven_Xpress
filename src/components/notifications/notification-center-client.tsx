@@ -2,10 +2,13 @@
 
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import {
   Bell,
   Check,
   CheckCheck,
+  CheckCircle2,
   Trash2,
   ExternalLink,
   RotateCw,
@@ -16,16 +19,28 @@ import {
   Banknote,
   Info,
   Calendar,
+  CalendarPlus,
   ChevronLeft,
   ChevronRight,
   Bug,
   Tag,
+  XCircle,
+  Loader2,
 } from 'lucide-react';
 import { isRecoveryCouponActionUrl } from '@/lib/coupons/recovery-utils';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Select,
   SelectContent,
@@ -40,6 +55,7 @@ import {
   dismissNotificationAction,
   evaluateAlertsAction,
 } from '@/lib/notifications/actions';
+import { reviewLeaveRequestAction } from '@/lib/attendance/leave-actions';
 import type {
   NotificationListResponse,
   NotificationType,
@@ -103,6 +119,10 @@ function getTypeMeta(type: string): { label: string; icon: React.ReactNode } {
       return { label: 'Attendance Alert', icon: <Calendar className="w-3.5 h-3.5" /> };
     case 'BUG_REPORT':
       return { label: 'Bug Report', icon: <Bug className="w-3.5 h-3.5 text-rose-500" /> };
+    case 'LEAVE_REQUEST':
+      return { label: 'Leave Request', icon: <CalendarPlus className="w-3.5 h-3.5 text-amber-500" /> };
+    case 'LEAVE_STATUS':
+      return { label: 'Leave Status', icon: <Calendar className="w-3.5 h-3.5 text-emerald-500" /> };
     default:
       return { label: 'Operational Alert', icon: <Info className="w-3.5 h-3.5" /> };
   }
@@ -125,8 +145,16 @@ export function NotificationCenterClient({
   canFilterBranches,
   selectedBranchId,
 }: NotificationCenterClientProps) {
+  const router = useRouter();
   const [data, setData] = useState<NotificationListResponse>(initialData);
   const [isPending, startTransition] = useTransition();
+  const [busyLeaveId, setBusyLeaveId] = useState<string | null>(null);
+  const [disapproveModal, setDisapproveModal] = useState<{
+    notificationId: string;
+    leaveRequestId: string;
+    employeeName: string;
+  } | null>(null);
+  const [disapproveNote, setDisapproveNote] = useState('');
 
   // Filter States
   const [activeTab, setActiveTab] = useState<'all' | 'unread' | 'read' | 'dismissed'>('all');
@@ -274,6 +302,42 @@ export function NotificationCenterClient({
       await evaluateAlertsAction(effectiveBranch);
       fetchFilteredData();
     });
+  };
+
+  const handleLeaveDecision = async (params: {
+    notificationId: string;
+    leaveRequestId: string;
+    decision: 'APPROVED' | 'DISAPPROVED';
+    reviewNote?: string;
+  }) => {
+    if (busyLeaveId) return;
+    setBusyLeaveId(params.leaveRequestId);
+    try {
+      const res = await reviewLeaveRequestAction({
+        leaveRequestId: params.leaveRequestId,
+        decision: params.decision,
+        reviewNote: params.reviewNote,
+      });
+      if (res.success) {
+        toast.success(res.message || 'Leave decision recorded.');
+        setDisapproveModal(null);
+        setDisapproveNote('');
+        setData((prev) => ({
+          ...prev,
+          notifications: prev.notifications.filter((n) => n.id !== params.notificationId),
+          stats: {
+            ...prev.stats,
+            total: Math.max(0, prev.stats.total - 1),
+            unread: Math.max(0, prev.stats.unread - 1),
+          },
+        }));
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Could not process leave decision.');
+      }
+    } finally {
+      setBusyLeaveId(null);
+    }
   };
 
   return (
@@ -449,6 +513,8 @@ export function NotificationCenterClient({
               <SelectItem value="FAILED_PAYMENT">Failed Payments</SelectItem>
               <SelectItem value="UNPAID_ORDER">Unpaid Orders</SelectItem>
               <SelectItem value="ATTENDANCE_ALERT">Attendance</SelectItem>
+              <SelectItem value="LEAVE_REQUEST">Leave Requests</SelectItem>
+              <SelectItem value="LEAVE_STATUS">Leave Status</SelectItem>
               <SelectItem value="BUG_REPORT">Bug Reports</SelectItem>
             </SelectContent>
           </Select>
@@ -543,12 +609,80 @@ export function NotificationCenterClient({
                         <p className="text-xs text-muted-foreground leading-relaxed">
                           {item.message}
                         </p>
+
+                        {item.leaveRequestMeta && (
+                          <div className="pt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold border ${
+                                item.leaveRequestMeta.status === 'APPROVED'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                  : item.leaveRequestMeta.status === 'DISAPPROVED'
+                                    ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
+                                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                              }`}
+                            >
+                              Status: {item.leaveRequestMeta.status}
+                            </span>
+                            <span className="text-muted-foreground font-mono">
+                              {item.leaveRequestMeta.employeeCode} • {item.leaveRequestMeta.totalDays}{' '}
+                              {item.leaveRequestMeta.totalDays === 1 ? 'day' : 'days'}
+                            </span>
+                            {item.leaveRequestMeta.reviewedByName && (
+                              <span className="text-muted-foreground">
+                                Reviewed by {item.leaveRequestMeta.reviewedByName}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     {/* Action Buttons */}
-                    <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                      {item.actionUrl && (
+                    <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto shrink-0">
+                      {item.leaveRequestMeta?.canReview && (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={isPending || busyLeaveId === item.leaveRequestMeta.id}
+                            onClick={() =>
+                              void handleLeaveDecision({
+                                notificationId: item.id,
+                                leaveRequestId: item.leaveRequestMeta!.id,
+                                decision: 'APPROVED',
+                              })
+                            }
+                            className="h-8 px-3 text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                          >
+                            {busyLeaveId === item.leaveRequestMeta.id ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="size-3.5" />
+                            )}
+                            Approve
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive"
+                            disabled={isPending || busyLeaveId === item.leaveRequestMeta.id}
+                            onClick={() => {
+                              setDisapproveNote('');
+                              setDisapproveModal({
+                                notificationId: item.id,
+                                leaveRequestId: item.leaveRequestMeta!.id,
+                                employeeName: item.leaveRequestMeta!.employeeName,
+                              });
+                            }}
+                            className="h-8 px-3 text-xs font-bold gap-1.5 cursor-pointer"
+                          >
+                            <XCircle className="size-3.5" />
+                            Disapprove
+                          </Button>
+                        </>
+                      )}
+
+                      {item.actionUrl && !item.leaveRequestMeta && (
                         <Link
                           href={item.actionUrl}
                           className={
@@ -658,6 +792,73 @@ export function NotificationCenterClient({
           </div>
         </div>
       )}
+
+      {/* Disapprove Leave Confirmation Dialog */}
+      <Dialog
+        open={Boolean(disapproveModal)}
+        onOpenChange={(open) => {
+          if (!open) setDisapproveModal(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <XCircle className="size-4 text-destructive" />
+              <span>Disapprove Leave Request</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {disapproveModal
+                ? `Add an optional reason for ${disapproveModal.employeeName}. They will receive a notification with this status.`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2 py-1">
+            <Textarea
+              value={disapproveNote}
+              onChange={(e) => setDisapproveNote(e.target.value)}
+              placeholder="Optional note (e.g. Rush hours coverage needed)..."
+              maxLength={300}
+              rows={3}
+              className="rounded-xl text-xs"
+            />
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDisapproveModal(null)}
+              disabled={Boolean(busyLeaveId)}
+              className="rounded-xl h-9 text-xs"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={Boolean(busyLeaveId) || !disapproveModal}
+              onClick={() => {
+                if (!disapproveModal) return;
+                void handleLeaveDecision({
+                  notificationId: disapproveModal.notificationId,
+                  leaveRequestId: disapproveModal.leaveRequestId,
+                  decision: 'DISAPPROVED',
+                  reviewNote: disapproveNote.trim() || undefined,
+                });
+              }}
+              className="rounded-xl h-9 text-xs font-bold gap-1.5"
+            >
+              {busyLeaveId ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <XCircle className="size-3.5" />
+              )}
+              Confirm Disapprove
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

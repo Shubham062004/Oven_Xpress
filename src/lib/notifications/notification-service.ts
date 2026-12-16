@@ -11,7 +11,9 @@ import type {
   CreateNotificationInput,
   NotificationType,
   NotificationSeverity,
+  LeaveRequestNotificationMeta,
 } from './types';
+import { ensureLeaveRequestSchema } from '@/lib/attendance/leave-schema-ensure';
 
 function mapNotificationToItem(notification: {
   id: string;
@@ -235,7 +237,8 @@ export async function syncEmployeeProfileNotification(input: {
  */
 export async function getNotifications(
   userId: string,
-  params: NotificationFilterParams
+  params: NotificationFilterParams,
+  options?: { isOwner?: boolean }
 ): Promise<NotificationListResponse> {
   const page = Math.max(1, params.page || 1);
   const limit = Math.min(100, Math.max(1, params.limit || 20));
@@ -314,7 +317,74 @@ export async function getNotifications(
     else if (group.severity === 'INFO') info += count;
   }
 
-  const notifications = items.map(mapNotificationToItem);
+  const leaveRequestIds = Array.from(
+    new Set(
+      items
+        .filter(
+          (n) =>
+            (n.entityType === 'LEAVE_REQUEST' || n.type === 'LEAVE_REQUEST') &&
+            Boolean(n.entityId)
+        )
+        .map((n) => n.entityId as string)
+    )
+  );
+
+  const leaveMetaById = new Map<string, LeaveRequestNotificationMeta>();
+  if (leaveRequestIds.length > 0) {
+    try {
+      await ensureLeaveRequestSchema();
+      const leaveRows = await prisma.leaveRequest.findMany({
+        where: { id: { in: leaveRequestIds } },
+        select: {
+          id: true,
+          leaveType: true,
+          startDate: true,
+          endDate: true,
+          totalDays: true,
+          reason: true,
+          status: true,
+          reviewedByName: true,
+          reviewNote: true,
+          employee: {
+            select: {
+              firstName: true,
+              lastName: true,
+              employeeCode: true,
+            },
+          },
+        },
+      });
+      for (const lr of leaveRows) {
+        leaveMetaById.set(lr.id, {
+          id: lr.id,
+          employeeName: `${lr.employee.firstName} ${lr.employee.lastName}`.trim(),
+          employeeCode: lr.employee.employeeCode,
+          leaveType: lr.leaveType,
+          startDate: lr.startDate.toISOString().split('T')[0],
+          endDate: lr.endDate.toISOString().split('T')[0],
+          totalDays: lr.totalDays,
+          reason: lr.reason,
+          status: lr.status,
+          reviewedByName: lr.reviewedByName,
+          reviewNote: lr.reviewNote,
+          canReview: Boolean(options?.isOwner && lr.status === 'PENDING'),
+        });
+      }
+    } catch (err) {
+      console.error('[notifications] Failed loading leave metadata:', err);
+    }
+  }
+
+  const notifications = items.map((item) => {
+    const mapped = mapNotificationToItem(item);
+    if (
+      (item.entityType === 'LEAVE_REQUEST' || item.type === 'LEAVE_REQUEST') &&
+      item.entityId
+    ) {
+      mapped.leaveRequestMeta = leaveMetaById.get(item.entityId) ?? null;
+    }
+    return mapped;
+  });
 
   return {
     notifications,

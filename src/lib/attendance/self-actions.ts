@@ -13,6 +13,14 @@ import {
 } from '@/lib/cache/cache-service';
 import { publishAttendanceUpdated } from '@/lib/realtime/event-bus';
 import { formatDateIST, formatTimeIST } from '@/lib/reports/ist-date-utils';
+import {
+  computeMonthlyAttendanceStats,
+  computeRowLunchMinutes,
+  computeRowNetWorkedMinutes,
+  type MonthlyAttendanceStats,
+} from '@/lib/reports/staff-performance-utils';
+import type { StaffDashboardAttendanceRecord } from '@/lib/reports/staff-dashboard-service';
+import { formatMonthTitle, parseMonthKey } from './calendar-utils';
 import { ensureAttendanceLunchColumns } from './schema-ensure';
 import {
   calculateSelfAttendanceMetricsIST,
@@ -546,6 +554,136 @@ export async function markSelfCheckOutAction(
     return {
       success: false,
       error: 'Unable to record night check-out right now. Please try again.',
+    };
+  }
+}
+
+export interface MonthlyAttendanceDatasetResult {
+  monthKey: string;
+  label: string;
+  stats: MonthlyAttendanceStats;
+  records: StaffDashboardAttendanceRecord[];
+}
+
+/**
+ * Fetches an authenticated operational user's attendance records & summary stats
+ * for any requested `YYYY-MM` calendar month (for monthly calendar navigation).
+ */
+export async function getMyMonthlyAttendanceAction(
+  monthKey: string
+): Promise<{ success: boolean; data?: MonthlyAttendanceDatasetResult; error?: string }> {
+  try {
+    const auth = await requireAuthOrActionError();
+    if (!auth.ok) {
+      return {
+        success: false,
+        error:
+          auth.errorResult.error ||
+          auth.errorResult.message ||
+          'Please sign in again.',
+      };
+    }
+
+    const parsed = parseMonthKey(monthKey);
+    if (!parsed) {
+      return { success: false, error: 'Invalid month format.' };
+    }
+
+    await ensureAttendanceLunchColumns();
+
+    const employee = await prisma.employee.findUnique({
+      where: { userId: auth.user.id },
+      select: {
+        id: true,
+        currentShift: { select: { name: true } },
+      },
+    });
+
+    if (!employee) {
+      return {
+        success: true,
+        data: {
+          monthKey,
+          label: formatMonthTitle(monthKey),
+          stats: computeMonthlyAttendanceStats([]),
+          records: [],
+        },
+      };
+    }
+
+    const monthStart = new Date(Date.UTC(parsed.year, parsed.month - 1, 1, 0, 0, 0, 0));
+    const nextMonthStart = new Date(Date.UTC(parsed.year, parsed.month, 1, 0, 0, 0, 0));
+
+    const rows = await prisma.attendance.findMany({
+      where: {
+        employeeId: employee.id,
+        date: {
+          gte: monthStart,
+          lt: nextMonthStart,
+        },
+      },
+      orderBy: { date: 'desc' },
+      select: {
+        id: true,
+        date: true,
+        status: true,
+        checkIn: true,
+        lunchOut: true,
+        lunchIn: true,
+        checkOut: true,
+        lateMinutes: true,
+        earlyDepartureMinutes: true,
+        note: true,
+        shift: { select: { name: true } },
+      },
+    });
+
+    const fallbackShiftName = employee.currentShift?.name ?? null;
+    const records: StaffDashboardAttendanceRecord[] = rows.map((row) => ({
+      id: row.id,
+      dateStr: row.date.toISOString().split('T')[0],
+      dateLabel: row.date.toLocaleDateString('en-IN', {
+        timeZone: 'UTC',
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      }),
+      status: row.status,
+      checkInIso: row.checkIn ? row.checkIn.toISOString() : null,
+      lunchOutIso: row.lunchOut ? row.lunchOut.toISOString() : null,
+      lunchInIso: row.lunchIn ? row.lunchIn.toISOString() : null,
+      checkOutIso: row.checkOut ? row.checkOut.toISOString() : null,
+      checkInTime: row.checkIn ? formatTimeIST(row.checkIn) : null,
+      lunchOutTime: row.lunchOut ? formatTimeIST(row.lunchOut) : null,
+      lunchInTime: row.lunchIn ? formatTimeIST(row.lunchIn) : null,
+      checkOutTime: row.checkOut ? formatTimeIST(row.checkOut) : null,
+      lateMinutes: row.lateMinutes,
+      earlyDepartureMinutes: row.earlyDepartureMinutes,
+      lunchMinutes: computeRowLunchMinutes(row.lunchOut, row.lunchIn),
+      workedMinutes: computeRowNetWorkedMinutes(
+        row.checkIn,
+        row.checkOut,
+        row.lunchOut,
+        row.lunchIn
+      ),
+      shiftName: row.shift?.name ?? fallbackShiftName,
+      note: row.note,
+    }));
+
+    return {
+      success: true,
+      data: {
+        monthKey,
+        label: formatMonthTitle(monthKey),
+        stats: computeMonthlyAttendanceStats(rows),
+        records,
+      },
+    };
+  } catch (error) {
+    console.error('[SelfAttendance] Monthly fetch error:', error);
+    return {
+      success: false,
+      error: 'Unable to load monthly attendance.',
     };
   }
 }

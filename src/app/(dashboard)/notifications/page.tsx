@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { requirePermission } from '@/lib/auth/guards';
-import { PERMISSIONS } from '@/lib/permissions/definitions';
+import { PERMISSIONS, ROLES } from '@/lib/permissions/definitions';
 import { prisma } from '@/lib/db/prisma';
 import { getUserBranchScope } from '@/lib/notifications/recipient-resolver';
 import { evaluateAlerts } from '@/lib/notifications/alert-service';
@@ -30,8 +30,10 @@ export default async function NotificationsPage({ searchParams }: NotificationsP
     effectiveBranchId = branchIdParam;
   }
 
-  // Idempotently evaluate alerts for the active branch scope so the user sees fresh operational status
-  await evaluateAlerts({ branchId: effectiveBranchId });
+  // Idempotently evaluate alerts for operational managers/owners
+  if (user.role.toUpperCase() !== ROLES.STAFF) {
+    await evaluateAlerts({ branchId: effectiveBranchId });
+  }
 
   // Fetch branches if user has global branch access
   let branches: Array<{ id: string; name: string; code: string }> = [];
@@ -44,12 +46,16 @@ export default async function NotificationsPage({ searchParams }: NotificationsP
   }
 
   // Fetch initial notifications
-  const initialData = await getNotifications(user.id, {
-    branchId: effectiveBranchId,
-    page: 1,
-    limit: 20,
-    isDismissed: false,
-  });
+  const initialData = await getNotifications(
+    user.id,
+    {
+      branchId: effectiveBranchId,
+      page: 1,
+      limit: 20,
+      isDismissed: false,
+    },
+    { isOwner: user.role.toUpperCase() === ROLES.OWNER }
+  );
 
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto">

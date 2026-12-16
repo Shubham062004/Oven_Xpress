@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { requirePermission, getCurrentUser } from '@/lib/auth/guards';
 import { hasPermission } from '@/lib/permissions/check';
-import { PERMISSIONS } from '@/lib/permissions/definitions';
+import { PERMISSIONS, ROLES } from '@/lib/permissions/definitions';
 import type { ActionResult } from '@/lib/auth/types';
 import {
   notificationFilterSchema,
@@ -71,10 +71,14 @@ export async function getNotificationsAction(
       }
     }
 
-    const data = await getNotifications(user.id, {
-      ...parsed,
-      branchId: effectiveBranchId,
-    });
+    const data = await getNotifications(
+      user.id,
+      {
+        ...parsed,
+        branchId: effectiveBranchId,
+      },
+      { isOwner: user.role.toUpperCase() === ROLES.OWNER }
+    );
 
     return { success: true, data };
   } catch (error) {
@@ -138,11 +142,15 @@ export async function getRecentNotificationsAction(
       }).catch(() => {});
     }
     const [listRes, count] = await Promise.all([
-      getNotifications(user.id, {
-        limit,
-        page: 1,
-        isDismissed: false,
-      }),
+      getNotifications(
+        user.id,
+        {
+          limit,
+          page: 1,
+          isDismissed: false,
+        },
+        { isOwner: user.role.toUpperCase() === ROLES.OWNER }
+      ),
       getUnreadNotificationCount(user.id),
     ]);
 

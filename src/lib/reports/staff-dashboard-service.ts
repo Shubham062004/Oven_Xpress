@@ -9,6 +9,8 @@ import {
 import { formatDateIST, formatTimeIST, getISTDayBoundsUTC } from './ist-date-utils';
 import { expireStalePendingOnlineOrders } from '@/lib/orders/pending-expiry';
 import { ensureAttendanceLunchColumns } from '@/lib/attendance/schema-ensure';
+import { ensureLeaveRequestSchema } from '@/lib/attendance/leave-schema-ensure';
+import { formatLeaveDateRange, getLeaveTypeLabel } from '@/lib/attendance/leave-utils';
 import { parseISTCalendarDate } from '@/lib/attendance/self-utils';
 import {
   computeMonthlyAttendanceStats,
@@ -40,6 +42,22 @@ export interface StaffDashboardAttendanceRecord {
   workedMinutes: number | null;
   shiftName: string | null;
   note: string | null;
+}
+
+export interface StaffLeaveRequestItem {
+  id: string;
+  leaveType: string;
+  leaveTypeLabel: string;
+  startDateStr: string;
+  endDateStr: string;
+  dateRangeLabel: string;
+  totalDays: number;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'DISAPPROVED';
+  reviewedByName: string | null;
+  reviewedAtIso: string | null;
+  reviewNote: string | null;
+  createdAtIso: string;
 }
 
 export interface StaffDashboardData {
@@ -86,6 +104,7 @@ export interface StaffDashboardData {
     readyCount: number;
     totalActiveCount: number;
   };
+  leaveRequests: StaffLeaveRequestItem[];
 }
 
 function formatCalendarLabelUTC(date: Date, includeYear = false): string {
@@ -143,7 +162,10 @@ function mapAttendanceRecord(
 
 export async function getStaffDashboardData(userId: string): Promise<StaffDashboardData> {
   const fetcher = async () => {
-    await ensureAttendanceLunchColumns();
+    await Promise.all([
+      ensureAttendanceLunchColumns(),
+      ensureLeaveRequestSchema(),
+    ]);
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
@@ -193,6 +215,7 @@ export async function getStaffDashboardData(userId: string): Promise<StaffDashbo
       newOrdersCount,
       preparingCount,
       readyCount,
+      leaveRows,
     ] = await Promise.all([
       employeeId
         ? prisma.attendance.findMany({
@@ -261,6 +284,26 @@ export async function getStaffDashboardData(userId: string): Promise<StaffDashbo
       prisma.order.count({
         where: { ...branchFilter, status: OrderStatus.READY },
       }),
+      employeeId
+        ? prisma.leaveRequest.findMany({
+            where: { employeeId },
+            orderBy: { createdAt: 'desc' },
+            take: 15,
+            select: {
+              id: true,
+              leaveType: true,
+              startDate: true,
+              endDate: true,
+              totalDays: true,
+              reason: true,
+              status: true,
+              reviewedByName: true,
+              reviewedAt: true,
+              reviewNote: true,
+              createdAt: true,
+            },
+          })
+        : Promise.resolve([]),
     ]);
 
     const currentMonthRowsRaw = twoMonthAttendanceRows.filter(
@@ -344,6 +387,21 @@ export async function getStaffDashboardData(userId: string): Promise<StaffDashbo
         readyCount,
         totalActiveCount: newOrdersCount + preparingCount + readyCount,
       },
+      leaveRequests: leaveRows.map((lr) => ({
+        id: lr.id,
+        leaveType: lr.leaveType,
+        leaveTypeLabel: getLeaveTypeLabel(lr.leaveType),
+        startDateStr: lr.startDate.toISOString().split('T')[0],
+        endDateStr: lr.endDate.toISOString().split('T')[0],
+        dateRangeLabel: formatLeaveDateRange(lr.startDate, lr.endDate),
+        totalDays: lr.totalDays,
+        reason: lr.reason,
+        status: lr.status,
+        reviewedByName: lr.reviewedByName,
+        reviewedAtIso: lr.reviewedAt ? lr.reviewedAt.toISOString() : null,
+        reviewNote: lr.reviewNote,
+        createdAtIso: lr.createdAt.toISOString(),
+      })),
     };
   };
 

@@ -233,6 +233,7 @@ export const ROLE_ALLOWED_SUBPATHS: Record<string, string[]> = {
     'dashboard',
     'kitchen',
     'bug-reports',
+    'notifications',
     'profile',
   ],
 };

@@ -30,6 +30,7 @@ model User {
   auditLogs               AuditLog[]
   preference              UserPreference?
   bugReports              BugReport[]
+  leaveRequests           LeaveRequest[]           @relation("LeaveApplicant")
   wishlist                CustomerWishlist[]
   couponUsages            CouponUsage[]
   createdAt               DateTime                 @default(now())
@@ -146,8 +147,9 @@ model Branch {
   slotLengthMinutes          Int          @default(15)
   status                     BranchStatus @default(ACTIVE)
   employees   Employee[]
-  shifts      Shift[]
-  attendances Attendance[]
+  shifts        Shift[]
+  attendances   Attendance[]
+  leaveRequests LeaveRequest[]
   menuItems         BranchMenuItem[]
   inventoryItems    InventoryItem[]
   stockTransactions StockTransaction[]
@@ -209,6 +211,7 @@ model Employee {
   userId                String?          @unique
   user                  User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
   attendances           Attendance[]
+  leaveRequests         LeaveRequest[]
   salaryStructures      SalaryStructure[]
   salaryIncrements      SalaryIncrement[]
   bonuses               Bonus[]
@@ -280,6 +283,46 @@ model Attendance {
   @@index([employeeId, date])
   @@index([status])
   @@index([shiftId])
+}
+
+enum LeaveType {
+  CASUAL
+  SICK
+  EMERGENCY
+  UNPAID
+}
+
+enum LeaveRequestStatus {
+  PENDING
+  APPROVED
+  DISAPPROVED
+}
+
+model LeaveRequest {
+  id               String             @id @default(cuid())
+  employeeId       String
+  employee         Employee           @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User               @relation("LeaveApplicant", fields: [userId], references: [id], onDelete: Cascade)
+  branchId         String
+  branch           Branch             @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  leaveType        LeaveType          @default(CASUAL)
+  startDate        DateTime           @db.Date
+  endDate          DateTime           @db.Date
+  totalDays        Int
+  reason           String
+  status           LeaveRequestStatus @default(PENDING)
+  reviewedByUserId String?
+  reviewedByName   String?
+  reviewedAt       DateTime?
+  reviewNote       String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  @@index([employeeId, status])
+  @@index([branchId, status])
+  @@index([userId, createdAt])
+  @@index([startDate, endDate])
 }
 
 // ─── Menu & Recipe / BOM Management ─────────────────────────────────────────
@@ -1337,6 +1380,8 @@ enum NotificationType {
   OPERATIONAL_EXCEPTION
   BUG_REPORT
   ORDER_READY
+  LEAVE_REQUEST
+  LEAVE_STATUS
 }
 
 enum NotificationSeverity {

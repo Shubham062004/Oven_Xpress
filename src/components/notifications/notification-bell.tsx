@@ -2,10 +2,13 @@
 
 import React, { useState, useEffect, useTransition } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import {
   Bell,
   Check,
   CheckCheck,
+  CheckCircle2,
   ExternalLink,
   Package,
   Receipt,
@@ -13,8 +16,11 @@ import {
   Banknote,
   Info,
   Calendar,
+  CalendarPlus,
   Bug,
   Tag,
+  XCircle,
+  Loader2,
 } from 'lucide-react';
 import { isRecoveryCouponActionUrl } from '@/lib/coupons/recovery-utils';
 import { Button } from '@/components/ui/button';
@@ -29,6 +35,7 @@ import {
   markNotificationAsReadAction,
   markAllNotificationsAsReadAction,
 } from '@/lib/notifications/actions';
+import { reviewLeaveRequestAction } from '@/lib/attendance/leave-actions';
 import type { NotificationItem, NotificationSeverity } from '@/lib/notifications/types';
 import { useRealtime } from '@/lib/realtime/use-realtime';
 import type { RealtimeEventType } from '@/lib/realtime/types';
@@ -79,17 +86,23 @@ function getTypeIcon(type: string) {
       return <Calendar className="w-3.5 h-3.5" />;
     case 'BUG_REPORT':
       return <Bug className="w-3.5 h-3.5" />;
+    case 'LEAVE_REQUEST':
+      return <CalendarPlus className="w-3.5 h-3.5" />;
+    case 'LEAVE_STATUS':
+      return <Calendar className="w-3.5 h-3.5" />;
     default:
       return <Info className="w-3.5 h-3.5" />;
   }
 }
 
 export function NotificationBell() {
+  const router = useRouter();
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [isPending, startTransition] = useTransition();
+  const [busyLeaveId, setBusyLeaveId] = useState<string | null>(null);
 
   const loadNotifications = async () => {
     if (typeof window !== 'undefined' && window.__ox_session_expired) return;
@@ -209,6 +222,34 @@ export function NotificationBell() {
     });
   };
 
+  const handleLeaveDecision = async (
+    e: React.MouseEvent,
+    notificationId: string,
+    leaveRequestId: string,
+    decision: 'APPROVED' | 'DISAPPROVED'
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (busyLeaveId) return;
+    setBusyLeaveId(leaveRequestId);
+    try {
+      const res = await reviewLeaveRequestAction({
+        leaveRequestId,
+        decision,
+      });
+      if (res.success) {
+        toast.success(res.message || `Leave ${decision.toLowerCase()}.`);
+        setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Could not update leave request.');
+      }
+    } finally {
+      setBusyLeaveId(null);
+    }
+  };
+
   return (
     <DropdownMenu open={isOpen} onOpenChange={handleOpenChange}>
       <DropdownMenuTrigger
@@ -313,6 +354,47 @@ export function NotificationBell() {
                       <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
                         {item.message}
                       </p>
+
+                      {item.leaveRequestMeta?.canReview && (
+                        <div className="flex items-center gap-1.5 pt-1">
+                          <button
+                            type="button"
+                            disabled={busyLeaveId === item.leaveRequestMeta.id}
+                            onClick={(e) =>
+                              void handleLeaveDecision(
+                                e,
+                                item.id,
+                                item.leaveRequestMeta!.id,
+                                'APPROVED'
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                          >
+                            {busyLeaveId === item.leaveRequestMeta.id ? (
+                              <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="w-2.5 h-2.5" />
+                            )}
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyLeaveId === item.leaveRequestMeta.id}
+                            onClick={(e) =>
+                              void handleLeaveDecision(
+                                e,
+                                item.id,
+                                item.leaveRequestMeta!.id,
+                                'DISAPPROVED'
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                          >
+                            <XCircle className="w-2.5 h-2.5" />
+                            Disapprove
+                          </button>
+                        </div>
+                      )}
 
                       <div className="flex items-center justify-between gap-2 pt-1">
                         <div className="flex items-center gap-1.5 flex-wrap">

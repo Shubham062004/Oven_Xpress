@@ -114,6 +114,7 @@ const ROLE_ALLOWED_SUBPATHS: Record<string, string[]> = {
   staff: [
     'kitchen',
     'bug-reports',
+    'notifications',
     'profile',
   ],
 };

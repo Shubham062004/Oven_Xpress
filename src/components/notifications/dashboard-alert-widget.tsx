@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useTransition } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import {
   AlertTriangle,
   ArrowRight,
@@ -14,7 +16,10 @@ import {
   CheckCircle2,
   Bell,
   Calendar,
+  CalendarPlus,
   Bug,
+  XCircle,
+  Loader2,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -23,6 +28,7 @@ import {
   getNotificationsAction,
   evaluateAlertsAction,
 } from '@/lib/notifications/actions';
+import { reviewLeaveRequestAction } from '@/lib/attendance/leave-actions';
 import type { NotificationItem } from '@/lib/notifications/types';
 
 interface DashboardAlertWidgetProps {
@@ -68,6 +74,10 @@ function getTypeIcon(type: string) {
       return <Calendar className="w-3.5 h-3.5" />;
     case 'BUG_REPORT':
       return <Bug className="w-3.5 h-3.5" />;
+    case 'LEAVE_REQUEST':
+      return <CalendarPlus className="w-3.5 h-3.5" />;
+    case 'LEAVE_STATUS':
+      return <Calendar className="w-3.5 h-3.5" />;
     default:
       return <Bell className="w-3.5 h-3.5" />;
   }
@@ -78,6 +88,7 @@ export function DashboardAlertWidget({
   initialNotifications,
   initialStats,
 }: DashboardAlertWidgetProps) {
+  const router = useRouter();
   const [notifications, setNotifications] = useState<NotificationItem[]>(
     initialNotifications ?? []
   );
@@ -90,6 +101,7 @@ export function DashboardAlertWidget({
   );
   const [isLoading, setIsLoading] = useState<boolean>(!initialNotifications);
   const [isPending, startTransition] = useTransition();
+  const [busyLeaveId, setBusyLeaveId] = useState<string | null>(null);
 
   // Avoid duplicate initial fetch if server or parent component preloaded the alerts
   const isFirstMountRef = React.useRef(true);
@@ -169,6 +181,35 @@ export function DashboardAlertWidget({
       await evaluateAlertsAction(effectiveBranch);
       await loadAlerts(branchId);
     });
+  };
+
+  const handleLeaveDecision = async (
+    notificationId: string,
+    leaveRequestId: string,
+    decision: 'APPROVED' | 'DISAPPROVED'
+  ) => {
+    if (busyLeaveId) return;
+    setBusyLeaveId(leaveRequestId);
+    try {
+      const res = await reviewLeaveRequestAction({
+        leaveRequestId,
+        decision,
+      });
+      if (res.success) {
+        toast.success(res.message || `Leave ${decision.toLowerCase()}.`);
+        setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
+        setStats((prev) => ({
+          ...prev,
+          unread: Math.max(0, prev.unread - 1),
+          warning: Math.max(0, prev.warning - 1),
+        }));
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to update leave decision.');
+      }
+    } finally {
+      setBusyLeaveId(null);
+    }
   };
 
   const [isMobileExpanded, setIsMobileExpanded] = useState(false);
@@ -311,19 +352,61 @@ export function DashboardAlertWidget({
                       </div>
                     </div>
 
-                    {item.actionUrl && (
-                      <Link
-                        href={item.actionUrl}
-                        className={buttonVariants({
-                          variant: 'outline',
-                          size: 'sm',
-                          className:
-                            'h-6 sm:h-7 px-2 sm:px-2.5 text-[11px] sm:text-xs font-medium gap-1 self-end sm:self-auto shrink-0',
-                        })}
-                      >
-                        <span>Open</span>
-                        <ExternalLink className="size-3" />
-                      </Link>
+                    {item.leaveRequestMeta?.canReview ? (
+                      <div className="flex items-center gap-1.5 self-end sm:self-auto shrink-0">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={isPending || busyLeaveId === item.leaveRequestMeta.id}
+                          onClick={() =>
+                            void handleLeaveDecision(
+                              item.id,
+                              item.leaveRequestMeta!.id,
+                              'APPROVED'
+                            )
+                          }
+                          className="h-7 px-2.5 text-[11px] font-bold gap-1 bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                        >
+                          {busyLeaveId === item.leaveRequestMeta.id ? (
+                            <Loader2 className="size-3 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="size-3" />
+                          )}
+                          Approve
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          disabled={isPending || busyLeaveId === item.leaveRequestMeta.id}
+                          onClick={() =>
+                            void handleLeaveDecision(
+                              item.id,
+                              item.leaveRequestMeta!.id,
+                              'DISAPPROVED'
+                            )
+                          }
+                          className="h-7 px-2.5 text-[11px] font-bold gap-1 cursor-pointer"
+                        >
+                          <XCircle className="size-3" />
+                          Disapprove
+                        </Button>
+                      </div>
+                    ) : (
+                      item.actionUrl && (
+                        <Link
+                          href={item.actionUrl}
+                          className={buttonVariants({
+                            variant: 'outline',
+                            size: 'sm',
+                            className:
+                              'h-6 sm:h-7 px-2 sm:px-2.5 text-[11px] sm:text-xs font-medium gap-1 self-end sm:self-auto shrink-0',
+                          })}
+                        >
+                          <span>Open</span>
+                          <ExternalLink className="size-3" />
+                        </Link>
+                      )
                     )}
                   </div>
                 );

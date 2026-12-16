@@ -2,6 +2,21 @@ import type { NotificationType, NotificationSeverity } from '@prisma/client';
 
 export type { NotificationType, NotificationSeverity };
 
+export interface LeaveRequestNotificationMeta {
+  id: string;
+  employeeName: string;
+  employeeCode: string;
+  leaveType: string;
+  startDate: string;
+  endDate: string;
+  totalDays: number;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'DISAPPROVED';
+  reviewedByName: string | null;
+  reviewNote: string | null;
+  canReview: boolean;
+}
+
 export interface NotificationItem {
   id: string;
   recipientUserId: string;
@@ -22,6 +37,7 @@ export interface NotificationItem {
   dedupeKey: string | null;
   createdAt: string;
   updatedAt: string;
+  leaveRequestMeta?: LeaveRequestNotificationMeta | null;
 }
 
 export interface NotificationSummaryStats {
