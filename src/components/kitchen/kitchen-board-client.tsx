@@ -29,6 +29,7 @@ import {
   Printer,
   Flame,
   CalendarClock,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { KotPrintReceipt } from './kot-print-receipt';
 import { toast } from 'sonner';
@@ -69,8 +70,14 @@ import {
   formatCustomerAttribution,
   getOrderUnitApprovalProgress,
 } from '@/lib/kitchen/unit-utils';
+import {
+  filterKitchenBoardByCategory,
+  itemMatchesFoodCategory,
+  mergeKitchenCategoryOptions,
+} from '@/lib/kitchen/category-filter';
 import type {
   KitchenBoardData,
+  KitchenCategoryOption,
   KitchenOrderCardData,
   InsufficientStockDetail,
 } from '@/lib/kitchen/types';
@@ -108,12 +115,14 @@ interface BranchOption {
 interface KitchenBoardClientProps {
   initialData: KitchenBoardData;
   branches: BranchOption[];
+  categories?: KitchenCategoryOption[];
   userBranchId?: string | null;
 }
 
 export function KitchenBoardClient({
   initialData,
   branches,
+  categories = [],
   userBranchId,
 }: KitchenBoardClientProps) {
   const user = useAuth();
@@ -125,6 +134,7 @@ export function KitchenBoardClient({
     userBranchId || (branches.length > 0 ? branches[0].id : 'ALL')
   );
   const [orderTypeFilter, setOrderTypeFilter] = useState<string>('ALL');
+  const [foodCategoryFilter, setFoodCategoryFilter] = useState<string>('ALL');
   const [activeColumnView, setActiveColumnView] = useState<
     'ALL' | 'NEW' | 'UPCOMING' | 'PREPARING' | 'READY'
   >('ALL');
@@ -270,16 +280,33 @@ export function KitchenBoardClient({
   const exitTitle =
     isStaffView ? 'Back to Staff Dashboard' : 'Exit to Orders Dashboard';
 
+  const availableFoodCategories = useMemo(
+    () => mergeKitchenCategoryOptions(categories, boardData),
+    [categories, boardData]
+  );
+
+  const visibleBoard = useMemo(
+    () => filterKitchenBoardByCategory(boardData, foodCategoryFilter),
+    [boardData, foodCategoryFilter]
+  );
+
+  const selectedFoodCategoryLabel =
+    foodCategoryFilter === 'ALL'
+      ? 'All Categories'
+      : availableFoodCategories.find((c) => c.id === foodCategoryFilter)?.name || 'Category';
+
   // Staff separate-unit expanded queue vs Manager branch bulk demand summary
   const staffPreparingUnits = useMemo(() => {
-    const units = expandOrderItemsToUnitsForStaff(boardData.preparingOrders);
+    const units = expandOrderItemsToUnitsForStaff(visibleBoard.preparingOrders).filter(
+      (unit) => itemMatchesFoodCategory(unit.item, foodCategoryFilter)
+    );
     return [...units].sort((a, b) => {
       const aReady = a.unitState.prepState === 'READY';
       const bReady = b.unitState.prepState === 'READY';
       if (aReady !== bReady) return aReady ? 1 : -1;
       return 0;
     });
-  }, [boardData.preparingOrders]);
+  }, [visibleBoard.preparingOrders, foodCategoryFilter]);
 
   const staffUnitMetrics = useMemo(() => {
     let pending = 0;
@@ -306,16 +333,28 @@ export function KitchenBoardClient({
     [currentTime]
   );
 
-  const managerBulkSummary = useMemo(
-    () =>
-      isStaffView
-        ? []
-        : aggregateBulkItemsForManager([
-            ...boardData.newOrders,
-            ...boardData.preparingOrders,
-          ]),
-    [isStaffView, boardData.newOrders, boardData.preparingOrders]
-  );
+  const managerBulkSummary = useMemo(() => {
+    if (isStaffView) return [];
+    const scopedOrders = [
+      ...visibleBoard.newOrders,
+      ...visibleBoard.preparingOrders,
+    ].map((ord) =>
+      foodCategoryFilter === 'ALL'
+        ? ord
+        : {
+            ...ord,
+            items: ord.items.filter((it) =>
+              itemMatchesFoodCategory(it, foodCategoryFilter)
+            ),
+          }
+    );
+    return aggregateBulkItemsForManager(scopedOrders);
+  }, [
+    isStaffView,
+    visibleBoard.newOrders,
+    visibleBoard.preparingOrders,
+    foodCategoryFilter,
+  ]);
 
   // Ticker for updating live SLA countdowns every second
   useEffect(() => {
@@ -1078,7 +1117,7 @@ export function KitchenBoardClient({
                 variant="secondary"
                 className="h-4 sm:h-5 px-1.5 text-[10px] sm:text-[11px] font-bold tabular-nums"
               >
-                {boardData.stats.totalActiveCount}
+                {visibleBoard.stats.totalActiveCount}
               </Badge>
             </button>
 
@@ -1099,7 +1138,7 @@ export function KitchenBoardClient({
                     : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
                 }`}
               >
-                {boardData.stats.newOrdersCount}
+                {visibleBoard.stats.newOrdersCount}
               </Badge>
             </button>
 
@@ -1120,7 +1159,7 @@ export function KitchenBoardClient({
                     : 'bg-sky-500/20 text-sky-700 dark:text-sky-300'
                 }`}
               >
-                {boardData.stats.upcomingOrdersCount}
+                {visibleBoard.stats.upcomingOrdersCount}
               </Badge>
             </button>
 
@@ -1141,7 +1180,7 @@ export function KitchenBoardClient({
                     : 'bg-primary/20 text-primary'
                 }`}
               >
-                {isStaffView ? staffUnitMetrics.total : boardData.stats.preparingOrdersCount}
+                {isStaffView ? staffUnitMetrics.total : visibleBoard.stats.preparingOrdersCount}
               </Badge>
             </button>
 
@@ -1162,12 +1201,12 @@ export function KitchenBoardClient({
                     : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
                 }`}
               >
-                {boardData.stats.readyOrdersCount}
+                {visibleBoard.stats.readyOrdersCount}
               </Badge>
             </button>
           </div>
 
-          {/* Right: 1-Tap Order Type Filter Pills + Staff Station Progress */}
+          {/* Right: Staff Metrics + Food Category Dropdown + Order Type Filter Pills */}
           <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2">
             {isStaffView && staffUnitMetrics.total > 0 && (
               <div className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-background/70 border border-border/70 text-[11px] font-bold tabular-nums">
@@ -1182,6 +1221,58 @@ export function KitchenBoardClient({
                 </span>
               </div>
             )}
+
+            {/* Food Category Filter (Pizza, Burger, Breads, Sides, etc.) */}
+            <div className="flex items-center gap-1.5">
+              <Select
+                value={foodCategoryFilter}
+                onValueChange={(val) => {
+                  if (val) setFoodCategoryFilter(val);
+                }}
+              >
+                <SelectTrigger
+                  aria-label="Filter by food category"
+                  className={`h-8 text-xs font-bold rounded-xl w-40 sm:w-44 bg-background/80 ${
+                    foodCategoryFilter !== 'ALL'
+                      ? 'border-primary/60 text-primary'
+                      : 'border-border/70'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0 truncate">
+                    <UtensilsCrossed className="h-3.5 w-3.5 text-primary shrink-0" />
+                    <SelectValue placeholder="All Categories">
+                      {() => selectedFoodCategoryLabel}
+                    </SelectValue>
+                  </div>
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  <SelectItem value="ALL" label="All Categories" className="text-xs font-semibold">
+                    All Categories
+                  </SelectItem>
+                  {availableFoodCategories.map((cat) => (
+                    <SelectItem
+                      key={cat.id}
+                      value={cat.id}
+                      label={cat.name}
+                      className="text-xs font-medium"
+                    >
+                      {cat.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {foodCategoryFilter !== 'ALL' && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setFoodCategoryFilter('ALL')}
+                  className="h-8 px-2 text-[11px] font-bold text-primary hover:bg-primary/10 rounded-xl cursor-pointer"
+                >
+                  Reset
+                </Button>
+              )}
+            </div>
 
             <div
               role="group"
@@ -1321,7 +1412,7 @@ export function KitchenBoardClient({
 
         {/* UPCOMING SCHEDULED ORDERS SECTION (auto-promotes to New Orders at scheduledFor - prep - 5m) */}
         {(activeColumnView === 'UPCOMING' ||
-          (activeColumnView === 'ALL' && boardData.upcomingOrders.length > 0)) && (
+          (activeColumnView === 'ALL' && visibleBoard.upcomingOrders.length > 0)) && (
           <section className="rounded-2xl border border-sky-500/30 bg-sky-500/[0.06] overflow-hidden shadow-xs">
             <div className="px-4 py-3 bg-card/50 border-b border-sky-500/20 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -1338,11 +1429,11 @@ export function KitchenBoardClient({
                 </div>
               </div>
               <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 font-mono font-bold text-xs tabular-nums">
-                {boardData.upcomingOrders.length}
+                {visibleBoard.upcomingOrders.length}
               </Badge>
             </div>
 
-            {boardData.upcomingOrders.length === 0 ? (
+            {visibleBoard.upcomingOrders.length === 0 ? (
               <div className="py-10 px-4 text-center space-y-2">
                 <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-500">
                   <CalendarClock className="h-5 w-5" />
@@ -1354,7 +1445,7 @@ export function KitchenBoardClient({
               </div>
             ) : (
               <div className="p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {boardData.upcomingOrders.map((order) => {
+                {visibleBoard.upcomingOrders.map((order) => {
                   const scheduledDisplay = order.scheduledFor
                     ? new Date(order.scheduledFor).toLocaleTimeString('en-IN', {
                         timeZone: 'Asia/Kolkata',
@@ -1441,25 +1532,29 @@ export function KitchenBoardClient({
                   </div>
                 </div>
                 <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-mono font-bold text-xs tabular-nums shrink-0">
-                  {boardData.newOrders.length}
+                  {visibleBoard.newOrders.length}
                 </Badge>
               </div>
 
               <div className="p-3 sm:p-3.5 space-y-3 flex-1 overflow-y-auto">
-                {boardData.newOrders.length === 0 ? (
+                {visibleBoard.newOrders.length === 0 ? (
                   <div className="h-full min-h-60 flex flex-col items-center justify-center text-center px-4 py-10 space-y-2.5">
                     <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500/80">
                       <ChefHat className="h-6 w-6" />
                     </div>
                     <div className="space-y-0.5">
-                      <p className="text-xs font-bold text-foreground">No New Orders Waiting</p>
+                      <p className="text-xs font-bold text-foreground">
+                        {foodCategoryFilter !== 'ALL'
+                          ? `No ${selectedFoodCategoryLabel} Tickets Waiting`
+                          : 'No New Orders Waiting'}
+                      </p>
                       <p className="text-[11px] text-muted-foreground max-w-52">
                         Incoming customer tickets sync automatically every 5 seconds.
                       </p>
                     </div>
                   </div>
                 ) : (
-                  boardData.newOrders.map((order) => {
+                  visibleBoard.newOrders.map((order) => {
                     const isOrderProcessing = processingOrderId === order.id;
                     const newOrderSla = evaluateStageSla({
                       startIso: getEffectiveNewOrderStartIso(order),
@@ -1694,19 +1789,23 @@ export function KitchenBoardClient({
                 <Badge className="bg-primary/15 text-primary border border-primary/30 font-mono font-bold text-xs tabular-nums shrink-0">
                   {isStaffView
                     ? `${staffPreparingUnits.length} ${staffPreparingUnits.length === 1 ? 'item' : 'items'}`
-                    : boardData.preparingOrders.length}
+                    : visibleBoard.preparingOrders.length}
                 </Badge>
               </div>
 
               <div className="p-3 sm:p-3.5 space-y-3 flex-1 overflow-y-auto">
-                {boardData.preparingOrders.length === 0 ? (
+                {(isStaffView ? staffPreparingUnits.length === 0 : visibleBoard.preparingOrders.length === 0) ? (
                   <div className="h-full min-h-60 flex flex-col items-center justify-center text-center px-4 py-10 space-y-2.5">
                     <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 border border-primary/20 text-primary/80">
                       <Flame className="h-6 w-6" />
                     </div>
                     <div className="space-y-0.5">
                       <p className="text-xs font-bold text-foreground">
-                        {isStaffView ? 'Prep Station Clear' : 'Nothing Currently Cooking'}
+                        {foodCategoryFilter !== 'ALL'
+                          ? `No ${selectedFoodCategoryLabel} In Preparation`
+                          : isStaffView
+                            ? 'Prep Station Clear'
+                            : 'Nothing Currently Cooking'}
                       </p>
                       <p className="text-[11px] text-muted-foreground max-w-56">
                         {isStaffView
@@ -1741,7 +1840,7 @@ export function KitchenBoardClient({
                   ))
                 ) : (
                   /* BRANCH MANAGER / OWNER VIEW: Bulk items turning GREEN as staff approve each unit */
-                  boardData.preparingOrders.map((order) => {
+                  visibleBoard.preparingOrders.map((order) => {
                     const isOrderProcessing = processingOrderId === order.id;
                     const prepElapsed = order.preparingAt
                       ? getElapsedString(order.preparingAt)
@@ -1891,25 +1990,29 @@ export function KitchenBoardClient({
                   </div>
                 </div>
                 <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono font-bold text-xs tabular-nums shrink-0">
-                  {boardData.readyOrders.length}
+                  {visibleBoard.readyOrders.length}
                 </Badge>
               </div>
 
               <div className="p-3 sm:p-3.5 space-y-3 flex-1 overflow-y-auto">
-                {boardData.readyOrders.length === 0 ? (
+                {visibleBoard.readyOrders.length === 0 ? (
                   <div className="h-full min-h-60 flex flex-col items-center justify-center text-center px-4 py-10 space-y-2.5">
                     <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500/80">
                       <CheckCircle2 className="h-6 w-6" />
                     </div>
                     <div className="space-y-0.5">
-                      <p className="text-xs font-bold text-foreground">Pass Counter Clear</p>
+                      <p className="text-xs font-bold text-foreground">
+                        {foodCategoryFilter !== 'ALL'
+                          ? `No ${selectedFoodCategoryLabel} Ready`
+                          : 'Pass Counter Clear'}
+                      </p>
                       <p className="text-[11px] text-muted-foreground max-w-56">
                         Orders move here once every dish is approved green by the kitchen.
                       </p>
                     </div>
                   </div>
                 ) : (
-                  boardData.readyOrders.map((order) => {
+                  visibleBoard.readyOrders.map((order) => {
                     const isOrderProcessing = processingOrderId === order.id;
                     const readySla = evaluateStageSla({
                       startIso: order.readyAt || order.createdAt,

@@ -2,10 +2,17 @@ import type { OrderType, OrderStatus, IngredientUnit } from '@prisma/client';
 import type { KitchenItemPrepState } from '@/lib/kitchen/sla-utils';
 import type { KitchenItemUnitState } from '@/lib/kitchen/unit-utils';
 
+export interface KitchenCategoryOption {
+  id: string;
+  name: string;
+}
+
 export interface KitchenOrderItem {
   id: string;
   menuItemId: string;
   itemName: string;
+  categoryId?: string | null;
+  categoryName?: string | null;
   quantity: number;
   notes: string | null;
   preparationTimeMinutes: number;

@@ -25,19 +25,26 @@ export default async function KitchenPage() {
     userBranchId = employee?.branchId ?? null;
   }
 
-  // Fetch branches accessible to the user
-  const branches = await prisma.branch.findMany({
-    where: {
-      status: 'ACTIVE',
-      ...(userBranchId ? { id: userBranchId } : {}),
-    },
-    select: {
-      id: true,
-      name: true,
-      code: true,
-    },
-    orderBy: { name: 'asc' },
-  });
+  // Fetch branches accessible to the user and active menu categories for KDS station filtering
+  const [branches, categories] = await Promise.all([
+    prisma.branch.findMany({
+      where: {
+        status: 'ACTIVE',
+        ...(userBranchId ? { id: userBranchId } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+      },
+      orderBy: { name: 'asc' },
+    }),
+    prisma.menuCategory.findMany({
+      where: { status: 'ACTIVE' },
+      select: { id: true, name: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    }),
+  ]);
 
   // Fetch initial board state
   const initialDataRes = await getKitchenOrders(userBranchId || (branches.length > 0 ? branches[0].id : undefined));
@@ -64,6 +71,7 @@ export default async function KitchenPage() {
       <KitchenBoardClient
         initialData={initialData}
         branches={branches}
+        categories={categories}
         userBranchId={userBranchId}
       />
     </main>
