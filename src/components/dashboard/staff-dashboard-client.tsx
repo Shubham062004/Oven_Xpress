@@ -9,7 +9,6 @@ import {
   ChefHat,
   UserCheck,
   UtensilsCrossed,
-  Receipt,
   PlusCircle,
   Clock,
   CheckCircle2,
@@ -158,7 +157,7 @@ export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
         <h2 className="text-sm sm:text-base font-semibold text-foreground">
           Quick Workspaces
         </h2>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5 min-w-0 w-full">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 min-w-0 w-full">
           {/* Primary POS Terminal - Prominent on mobile */}
           <Link
             href="/staff/orders"
@@ -218,25 +217,8 @@ export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
               Menu Card
             </span>
             <span className="text-[10px] text-muted-foreground hidden sm:block">
-              Items & stock
+              Items &amp; stock
             </span>
-          </Link>
-
-          <Link
-            href="/staff/expenses"
-            className="col-span-2 sm:col-span-1 group flex sm:flex-col items-center justify-start sm:justify-center gap-3 sm:gap-0 rounded-xl border bg-card p-3 sm:p-4 text-left sm:text-center transition-all hover:border-rose-500/50 hover:bg-rose-500/5 hover:shadow-xs min-h-14 sm:min-h-25"
-          >
-            <div className="flex size-9 sm:size-11 shrink-0 items-center justify-center rounded-full bg-rose-500/10 text-rose-500 transition-transform group-hover:scale-110">
-              <Receipt className="size-4 sm:size-5" />
-            </div>
-            <div>
-              <span className="block text-xs font-semibold text-foreground">
-                Petty Cash
-              </span>
-              <span className="block text-[10px] text-muted-foreground">
-                Record expense receipt
-              </span>
-            </div>
           </Link>
         </div>
       </div>

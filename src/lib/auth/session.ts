@@ -11,6 +11,7 @@ import { signRoleCookieValue } from '@/lib/auth/role-cookie';
 import { ensureSessionHistorySchema } from '@/lib/auth/session-schema';
 import { isMissingSessionColumnError } from '@/lib/auth/session-error-utils';
 import { getMissingEmployeeProfileFields } from '@/lib/employees/profile-completeness';
+import { filterEffectiveRolePermissions } from '@/lib/permissions/definitions';
 
 export const SESSION_COOKIE_NAME = 'ox_session';
 export const ROLE_COOKIE_NAME = 'ox_user_role';
@@ -312,9 +313,13 @@ export async function validateSession(): Promise<SessionValidationResult> {
       };
     }
 
-    // Flatten permissions
-    const permissions = sessionRecord.user.role.permissions.map(
+    // Flatten permissions (strip modules explicitly restricted from STAFF)
+    const rawPermissions = sessionRecord.user.role.permissions.map(
       (rp: { permission: { code: string } }) => rp.permission.code
+    );
+    const permissions = filterEffectiveRolePermissions(
+      sessionRecord.user.role.name,
+      rawPermissions
     );
 
     const employee = sessionRecord.user.employee;

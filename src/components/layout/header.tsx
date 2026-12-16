@@ -5,7 +5,6 @@ import {
   LogOut,
   Menu,
   Search,
-  Settings as SettingsIcon,
   User as UserIcon,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -82,22 +81,26 @@ export function Header({ user }: HeaderProps) {
         {/* Theme toggle (Dark Mode logo) */}
         <ThemeToggle />
 
-        {/* Settings icon next to dark mode */}
+        {/* Icon-only Logout button in place of Settings */}
         {user ? (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Link
-                  href={`${rolePrefix}/settings`}
-                  className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                  aria-label="Settings"
-                >
-                  <SettingsIcon className="size-4" />
-                </Link>
-              }
-            />
-            <TooltipContent side="bottom">Settings</TooltipContent>
-          </Tooltip>
+          <form action={logoutAction} className="inline-flex items-center">
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="submit"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 rounded-lg text-destructive hover:bg-destructive/10 hover:text-destructive transition-colors cursor-pointer"
+                    aria-label="Logout"
+                  >
+                    <LogOut className="size-4 shrink-0" />
+                  </Button>
+                }
+              />
+              <TooltipContent side="bottom">Logout</TooltipContent>
+            </Tooltip>
+          </form>
         ) : null}
 
         {/* User Account / Profile Link (landing on /profile) */}
@@ -142,29 +145,6 @@ export function Header({ user }: HeaderProps) {
             <UserIcon className="size-4" />
           </Button>
         )}
-
-        {/* Logout button next to name */}
-        {user ? (
-          <form action={logoutAction} className="inline-flex items-center">
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="submit"
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 gap-1.5 px-2.5 text-xs font-medium text-destructive hover:bg-destructive/10 hover:text-destructive transition-colors cursor-pointer"
-                    aria-label="Logout"
-                  >
-                    <LogOut className="size-3.5 shrink-0" />
-                    <span className="hidden sm:inline">Logout</span>
-                  </Button>
-                }
-              />
-              <TooltipContent side="bottom">Logout</TooltipContent>
-            </Tooltip>
-          </form>
-        ) : null}
       </div>
     </header>
   );
