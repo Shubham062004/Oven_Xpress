@@ -6,9 +6,8 @@ import {
   ArrowLeft,
   Bug,
   Building2,
+  Check,
   CheckCircle2,
-  Eye,
-  EyeOff,
   Loader2,
   Lock,
   Paperclip,
@@ -232,7 +231,7 @@ export function StaffBugReportForm({
               >
                 View Report Details
               </Link>
-              <Link
+              {/* <Link
                 href={backHref}
                 className={buttonVariants({
                   variant: 'outline',
@@ -241,7 +240,7 @@ export function StaffBugReportForm({
                 })}
               >
                 Back to Reports
-              </Link>
+              </Link> */}
               <Button
                 type="button"
                 variant="ghost"
@@ -270,7 +269,7 @@ export function StaffBugReportForm({
 
   return (
     <div className="max-w-2xl mx-auto space-y-5 py-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href={backHref}
           className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground transition-colors group"
@@ -283,7 +282,7 @@ export function StaffBugReportForm({
           <Building2 className="w-3.5 h-3.5 text-primary" />
           <span>{originLabel}</span>
         </span>
-      </div>
+      </div> */}
 
       <Card className="rounded-2xl border border-border/80 shadow-xs">
         <CardHeader className="pb-4 border-b border-border/40">
@@ -295,9 +294,9 @@ export function StaffBugReportForm({
               <CardTitle className="text-lg font-bold text-foreground">
                 Report an Issue
               </CardTitle>
-              <CardDescription className="text-xs">
+              {/* <CardDescription className="text-xs">
                 First pick a category, then write your message.
-              </CardDescription>
+              </CardDescription> */}
             </div>
           </div>
         </CardHeader>
@@ -326,14 +325,9 @@ export function StaffBugReportForm({
                       key={cat.value}
                       value={cat.value}
                       label={cat.label}
-                      className="py-2.5"
+                      className="py-2 text-xs sm:text-sm font-medium"
                     >
-                      <div className="flex flex-col text-left">
-                        <span className="font-medium text-xs sm:text-sm">{cat.label}</span>
-                        <span className="text-[11px] text-muted-foreground font-normal">
-                          {cat.description}
-                        </span>
-                      </div>
+                      {cat.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -375,67 +369,61 @@ export function StaffBugReportForm({
                   />
                 </div>
 
-                {/* Anonymous Button directly below the paragraph */}
-                <button
-                  type="button"
-                  onClick={() => setIsAnonymous((prev) => !prev)}
-                  aria-pressed={isAnonymous}
-                  className={cn(
-                    'w-full rounded-xl border px-4 py-3 text-left transition-all flex items-center justify-between gap-3 cursor-pointer',
-                    isAnonymous
-                      ? 'border-amber-500/60 bg-amber-500/10 text-foreground shadow-xs'
-                      : 'border-border/80 bg-muted/20 text-muted-foreground hover:bg-muted/40 hover:text-foreground'
-                  )}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={cn(
-                        'w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border',
-                        isAnonymous
-                          ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/40'
-                          : 'bg-background text-muted-foreground border-border/60'
-                      )}
-                    >
-                      {isAnonymous ? (
-                        <EyeOff className="w-4 h-4" />
-                      ) : (
-                        <Eye className="w-4 h-4" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-semibold text-foreground flex items-center gap-1.5">
-                        <span>Send as Anonymous</span>
-                        {isAnonymous && (
-                          <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300">
-                            Enabled
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
-                        {isAnonymous
-                          ? 'Marked as Anonymous for privacy, while branch origin & internal submission record are preserved for the Owner.'
-                          : 'Click to mark this report as Anonymous before sending.'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <span
+                {/* Anonymous toggle row directly below the paragraph */}
+                <div className="flex items-center justify-between rounded-xl border border-border/80 bg-muted/20 px-4 py-3">
+                  <Label
+                    htmlFor="personal-issue-anonymous"
+                    className="text-xs sm:text-sm font-medium text-foreground cursor-pointer select-none"
+                  >
+                    Send as Anonymous
+                  </Label>
+                  <button
+                    id="personal-issue-anonymous"
+                    type="button"
+                    role="switch"
+                    aria-checked={isAnonymous}
+                    aria-label="Send as Anonymous"
+                    onClick={() => setIsAnonymous((prev) => !prev)}
                     className={cn(
-                      'text-xs font-semibold px-3 py-1.5 rounded-lg shrink-0 border',
-                      isAnonymous
-                        ? 'bg-amber-500 text-white border-amber-600'
-                        : 'bg-background text-foreground border-border'
+                      'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+                      isAnonymous ? 'bg-primary' : 'bg-muted-foreground/30'
                     )}
                   >
-                    {isAnonymous ? 'Anonymous On' : 'Off'}
-                  </span>
-                </button>
+                    <span
+                      className={cn(
+                        'pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-background shadow-sm transition-transform',
+                        isAnonymous ? 'translate-x-5 text-primary' : 'translate-x-0 text-transparent'
+                      )}
+                    >
+                      <Check className="h-3 w-3 stroke-[3]" />
+                    </span>
+                  </button>
+                </div>
               </>
             )}
 
             {/* Step 2B: Simplified Technical Bug Report */}
             {category && category !== 'PERSONAL_ISSUE' && (
               <>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="staff-bug-title" className="text-xs sm:text-sm font-semibold">
+                      Short Title (Optional)
+                    </Label>
+                    <span className="text-[11px] text-muted-foreground">
+                      {title.length}/120
+                    </span>
+                  </div>
+                  <Input
+                    id="staff-bug-title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Optional short headline (auto-generated if empty)"
+                    maxLength={120}
+                    className="h-10 rounded-xl text-xs sm:text-sm"
+                  />
+                </div>
+
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label
@@ -457,25 +445,6 @@ export function StaffBugReportForm({
                     maxLength={5000}
                     required
                     className="rounded-xl text-xs sm:text-sm leading-relaxed"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="staff-bug-title" className="text-xs font-medium text-muted-foreground">
-                      Short Title (Optional)
-                    </Label>
-                    <span className="text-[11px] text-muted-foreground">
-                      {title.length}/120
-                    </span>
-                  </div>
-                  <Input
-                    id="staff-bug-title"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Optional short headline (auto-generated if empty)"
-                    maxLength={120}
-                    className="h-10 rounded-xl text-xs sm:text-sm"
                   />
                 </div>
 
