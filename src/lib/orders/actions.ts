@@ -49,6 +49,11 @@ import {
 } from '@/lib/kitchen/sla-utils';
 import { generateOrderNumber } from '@/lib/orders/order-number';
 import { formatDateIST, getISTDayBoundsUTC } from '@/lib/reports/ist-date-utils';
+import {
+  isStaffRole,
+  resolveOrderListQueryForRole,
+  redactOrderForStaff,
+} from '@/lib/orders/staff-visibility';
 import { PLACED_ORDER_STATUSES } from '@/lib/reports/constants';
 import { expireStalePendingOnlineOrders } from '@/lib/orders/pending-expiry';
 import {
@@ -122,24 +127,34 @@ export async function getOrders(
 
     await expireStalePendingOnlineOrders(branchFilter ? { branchId: branchFilter } : undefined);
 
+    const staffOnly = isStaffRole(user.role);
+    const todayIST = formatDateIST(new Date());
+    const resolvedQuery = resolveOrderListQueryForRole({
+      role: user.role,
+      todayIST,
+      requestedStartDate: startDate,
+      requestedEndDate: endDate,
+      requestedStatus: status,
+    });
+
     // Date range filter (IST calendar bounds for YYYY-MM-DD inputs)
     let dateFilter: Prisma.DateTimeFilter | undefined;
-    if (startDate || endDate) {
+    if (resolvedQuery.startDate || resolvedQuery.endDate) {
       dateFilter = {};
-      if (startDate) {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
-          dateFilter.gte = getISTDayBoundsUTC(startDate).startDateTime;
+      if (resolvedQuery.startDate) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(resolvedQuery.startDate)) {
+          dateFilter.gte = getISTDayBoundsUTC(resolvedQuery.startDate).startDateTime;
         } else {
-          const start = new Date(startDate);
+          const start = new Date(resolvedQuery.startDate);
           start.setHours(0, 0, 0, 0);
           dateFilter.gte = start;
         }
       }
-      if (endDate) {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
-          dateFilter.lte = getISTDayBoundsUTC(endDate).endDateTime;
+      if (resolvedQuery.endDate) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(resolvedQuery.endDate)) {
+          dateFilter.lte = getISTDayBoundsUTC(resolvedQuery.endDate).endDateTime;
         } else {
-          const end = new Date(endDate);
+          const end = new Date(resolvedQuery.endDate);
           end.setHours(23, 59, 59, 999);
           dateFilter.lte = end;
         }
@@ -149,16 +164,18 @@ export async function getOrders(
     const where: Prisma.OrderWhereInput = {
       ...(branchFilter && { branchId: branchFilter }),
       ...(orderType && orderType !== 'ALL' && { orderType: orderType as OrderType }),
-      ...(status && status !== 'ALL'
-        ? { status: status as OrderStatus }
+      ...(resolvedQuery.status && resolvedQuery.status !== 'ALL'
+        ? { status: resolvedQuery.status as OrderStatus }
         : { status: { not: OrderStatus.PENDING } }),
       ...(dateFilter && { createdAt: dateFilter }),
       ...(search && {
-        OR: [
-          { orderNumber: { contains: search, mode: 'insensitive' } },
-          { customerName: { contains: search, mode: 'insensitive' } },
-          { customerPhone: { contains: search } },
-        ],
+        OR: resolvedQuery.allowCustomerPhoneSearch
+          ? [
+              { orderNumber: { contains: search, mode: 'insensitive' } },
+              { customerName: { contains: search, mode: 'insensitive' } },
+              { customerPhone: { contains: search } },
+            ]
+          : [{ orderNumber: { contains: search, mode: 'insensitive' } }],
       }),
     };
 
@@ -197,39 +214,42 @@ export async function getOrders(
       };
     }>;
 
-    const items: OrderListItem[] = (orders as OrderWithRelations[]).map((o) => ({
-      id: o.id,
-      orderNumber: o.orderNumber,
-      branchId: o.branchId,
-      branchName: o.branch.name,
-      branchCode: o.branch.code,
-      orderType: o.orderType,
-      status: o.status,
-      customerId: o.customerId,
-      customerName: o.customerName,
-      customerPhone: o.customerPhone,
-      tableId: o.tableId,
-      tableNumber: o.table?.tableNumber || null,
-      itemCount: o._count.items,
-      subtotal: o.subtotal.toNumber(),
-      discountAmount: o.discountAmount.toNumber(),
-      taxAmount: o.taxAmount.toNumber(),
-      deliveryCharge: o.deliveryCharge.toNumber(),
-      totalAmount: o.totalAmount.toNumber(),
-      notes: o.notes,
-      createdBy: o.createdBy,
-      createdAt: o.createdAt.toISOString(),
-      confirmedAt: o.confirmedAt?.toISOString() || null,
-      preparingAt: o.preparingAt?.toISOString() || null,
-      readyAt: o.readyAt?.toISOString() || null,
-      scheduledFor: o.scheduledFor?.toISOString() || null,
-      targetPrepMinutes: calculateOrderMaxPrepMinutes(
-        o.items.map((item) => ({
-          preparationTimeMinutes: item.menuItem.preparationTimeMinutes,
-        }))
-      ),
-      readyTimeoutMinutes: getReadyStageTimeoutMinutes(o.orderType),
-    }));
+    const items: OrderListItem[] = (orders as OrderWithRelations[]).map((o) => {
+      const mapped: OrderListItem = {
+        id: o.id,
+        orderNumber: o.orderNumber,
+        branchId: o.branchId,
+        branchName: o.branch.name,
+        branchCode: o.branch.code,
+        orderType: o.orderType,
+        status: o.status,
+        customerId: o.customerId,
+        customerName: o.customerName,
+        customerPhone: o.customerPhone,
+        tableId: o.tableId,
+        tableNumber: o.table?.tableNumber || null,
+        itemCount: o._count.items,
+        subtotal: o.subtotal.toNumber(),
+        discountAmount: o.discountAmount.toNumber(),
+        taxAmount: o.taxAmount.toNumber(),
+        deliveryCharge: o.deliveryCharge.toNumber(),
+        totalAmount: o.totalAmount.toNumber(),
+        notes: o.notes,
+        createdBy: o.createdBy,
+        createdAt: o.createdAt.toISOString(),
+        confirmedAt: o.confirmedAt?.toISOString() || null,
+        preparingAt: o.preparingAt?.toISOString() || null,
+        readyAt: o.readyAt?.toISOString() || null,
+        scheduledFor: o.scheduledFor?.toISOString() || null,
+        targetPrepMinutes: calculateOrderMaxPrepMinutes(
+          o.items.map((item) => ({
+            preparationTimeMinutes: item.menuItem.preparationTimeMinutes,
+          }))
+        ),
+        readyTimeoutMinutes: getReadyStageTimeoutMinutes(o.orderType),
+      };
+      return staffOnly ? redactOrderForStaff(mapped) : mapped;
+    });
 
     return {
       success: true,
@@ -305,10 +325,12 @@ export async function getOrderStats(
       ]);
 
     const completedToday = completedTodayOrders.length;
-    const todayRevenue = completedTodayOrders.reduce(
-      (sum: number, ord) => sum + ord.totalAmount.toNumber(),
-      0
-    );
+    const todayRevenue = isStaffRole(user.role)
+      ? 0
+      : completedTodayOrders.reduce(
+          (sum: number, ord) => sum + ord.totalAmount.toNumber(),
+          0
+        );
 
     return {
       success: true,
@@ -387,6 +409,14 @@ export async function getOrderById(id: string): Promise<ActionResult<OrderDetail
     const scope = await getAuthorizedBranchScope(user);
     if (!isBranchAuthorized(scope, order.branchId)) {
       return { success: false, error: 'Unauthorized branch access' };
+    }
+
+    if (isStaffRole(user.role)) {
+      const todayIST = formatDateIST(new Date());
+      const { startDateTime, endDateTime } = getISTDayBoundsUTC(todayIST);
+      if (order.createdAt < startDateTime || order.createdAt > endDateTime) {
+        return { success: false, error: 'Staff can only view current-day orders' };
+      }
     }
 
     const mappedPayments = order.payments.map((p) => {

@@ -126,6 +126,7 @@ export async function getStaffDashboardData(userId: string): Promise<StaffDashbo
       where: {
         ...orderWhere,
         status: { in: placedStatuses },
+        createdAt: { gte: startOfDay, lte: endOfDay },
       },
       orderBy: { createdAt: 'desc' },
       take: 6,

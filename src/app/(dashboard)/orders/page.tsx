@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
+import { OrderStatus } from '@prisma/client';
 import { requirePermission } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { getOrders, getOrderStats } from '@/lib/orders/actions';
 import { getBranches } from '@/lib/branches/actions';
 import { prisma } from '@/lib/db/prisma';
+import { formatDateIST } from '@/lib/reports/ist-date-utils';
+import { isStaffRole } from '@/lib/orders/staff-visibility';
 import { OrderListClient } from '@/components/orders/order-list-client';
 
 export const metadata: Metadata = {
@@ -13,8 +16,10 @@ export const metadata: Metadata = {
 
 export default async function OrdersPage() {
   const user = await requirePermission(PERMISSIONS.ORDER_READ);
+  const staffOnly = isStaffRole(user.role);
+  const todayIST = formatDateIST(new Date());
 
-  const isRestrictedBranchUser = user.role === 'MANAGER' || user.role === 'STAFF';
+  const isRestrictedBranchUser = user.role === 'MANAGER' || staffOnly;
   let userBranchId: string | null = null;
 
   if (isRestrictedBranchUser) {
@@ -28,6 +33,9 @@ export default async function OrdersPage() {
   const [ordersRes, statsRes, branchesRes] = await Promise.all([
     getOrders({
       branchId: userBranchId || undefined,
+      startDate: todayIST,
+      endDate: todayIST,
+      status: staffOnly ? OrderStatus.COMPLETED : undefined,
       page: 1,
       limit: 20,
     }),

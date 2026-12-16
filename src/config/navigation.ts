@@ -20,6 +20,7 @@ import {
   ScrollText,
   Bug,
   Tag,
+  UserCircle,
 } from 'lucide-react';
 
 import { PERMISSIONS } from '@/lib/permissions/definitions';
@@ -162,6 +163,11 @@ export const mainNavItems: NavItem[] = [
     label: 'Bug Reports',
     href: '/bug-reports',
     icon: Bug,
+  },
+  {
+    label: 'Profile',
+    href: '/profile',
+    icon: UserCircle,
   },
 ];
 

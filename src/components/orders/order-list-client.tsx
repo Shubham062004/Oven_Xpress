@@ -143,6 +143,7 @@ export function OrderListClient({
   const canUpdate = hasPermission(user, PERMISSIONS.ORDER_UPDATE);
   const canCancel = hasPermission(user, PERMISSIONS.ORDER_CANCEL);
   const canManageTables = hasPermission(user, PERMISSIONS.TABLE_READ);
+  const isStaff = user?.role === 'STAFF';
 
   const [orders, setOrders] = useState<OrderListItem[]>(initialOrders);
   const [stats, setStats] = useState<OrderStats>(initialStats);
@@ -262,8 +263,16 @@ export function OrderListClient({
       try {
         const branchVal = overrides?.branch !== undefined ? overrides.branch : selectedBranch;
         const typeVal = overrides?.type !== undefined ? overrides.type : selectedType;
-        const statusVal = overrides?.status !== undefined ? overrides.status : selectedStatus;
-        const dateVal = overrides?.date !== undefined ? overrides.date : dateFilter;
+        const statusVal = isStaff
+          ? OrderStatus.COMPLETED
+          : overrides?.status !== undefined
+            ? overrides.status
+            : selectedStatus;
+        const dateVal = isStaff
+          ? 'today'
+          : overrides?.date !== undefined
+            ? overrides.date
+            : dateFilter;
         const searchVal = overrides?.search !== undefined ? overrides.search : search;
         const limitVal = overrides?.limit !== undefined ? overrides.limit : pageSize;
 
@@ -305,7 +314,7 @@ export function OrderListClient({
         setIsLoading(false);
       }
     },
-    [selectedBranch, selectedType, selectedStatus, search, dateFilter, pageSize]
+    [isStaff, selectedBranch, selectedType, selectedStatus, search, dateFilter, pageSize]
   );
 
   // Subscribe to live order updates
@@ -445,7 +454,7 @@ export function OrderListClient({
   const hasActiveFilters =
     selectedBranch !== (userBranchId || 'ALL') ||
     selectedType !== 'ALL' ||
-    selectedStatus !== 'ALL';
+    (!isStaff && selectedStatus !== 'ALL');
 
   const getStatusBadge = (status: OrderStatus) => {
     switch (status) {
@@ -524,8 +533,12 @@ export function OrderListClient({
     <div className="space-y-6">
       {/* Header */}
       <PageHeader
-        title="Order Management"
-        description="Live order operations, dine-in tables, takeaway fulfillment, and direct delivery dispatch."
+        title={isStaff ? "Today's Completed Orders" : 'Order Management'}
+        description={
+          isStaff
+            ? 'Completed orders fulfilled at your branch today.'
+            : 'Live order operations, dine-in tables, takeaway fulfillment, and direct delivery dispatch.'
+        }
       >
         <div className="flex flex-wrap items-center gap-2">
           {canManageTables && (
@@ -552,7 +565,27 @@ export function OrderListClient({
       </PageHeader>
 
       {/* KPI Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+      {isStaff ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <Card className="border-border/60 shadow-xs">
+            <CardHeader className="pb-1.5 pt-4 px-4">
+              <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Completed Today
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-4 pb-4">
+              <div className="flex items-center justify-between">
+                <span className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
+                  {stats.completedToday}
+                </span>
+                <CheckCircle2 className="size-4 text-emerald-600" />
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-1">Fulfilled today</p>
+            </CardContent>
+          </Card>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
         <Card className="border-border/60 shadow-xs">
           <CardHeader className="pb-1.5 pt-4 px-4">
             <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -638,46 +671,53 @@ export function OrderListClient({
           </CardContent>
         </Card>
       </div>
+      )}
 
-      {/* Search & Date Controls Bar (Three dropdowns removed, space cleaned up) */}
+      {/* Search & Date Controls Bar */}
       <Card className="border-border/60 shadow-xs">
         <CardContent className="p-3 sm:p-4">
           <div className="flex flex-col sm:flex-row gap-3 items-center">
             <div className="relative flex-1 w-full">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
               <Input
-                placeholder="Search by order #, customer name, or phone..."
+                placeholder={
+                  isStaff
+                    ? "Search today's completed order #..."
+                    : 'Search by order #, customer name, or phone...'
+                }
                 value={search}
                 onChange={handleSearchChange}
                 className="pl-9 text-sm w-full"
               />
             </div>
 
-            {/* Date filter toggle */}
-            <div className="flex items-center gap-1 bg-muted/40 p-1 rounded-lg border border-border/50 shrink-0 w-full sm:w-auto justify-center">
-              <button
-                type="button"
-                onClick={() => handleDateFilter('today')}
-                className={`flex-1 sm:flex-initial px-3 py-1.5 min-h-9 text-xs font-medium rounded-md transition-all cursor-pointer ${
-                  dateFilter === 'today'
-                    ? 'bg-background shadow-xs text-foreground font-semibold'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Today&apos;s Orders
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDateFilter('all')}
-                className={`flex-1 sm:flex-initial px-3 py-1.5 min-h-9 text-xs font-medium rounded-md transition-all cursor-pointer ${
-                  dateFilter === 'all'
-                    ? 'bg-background shadow-xs text-foreground font-semibold'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                All Dates
-              </button>
-            </div>
+            {/* Date filter toggle (hidden for Staff; locked to Today) */}
+            {!isStaff && (
+              <div className="flex items-center gap-1 bg-muted/40 p-1 rounded-lg border border-border/50 shrink-0 w-full sm:w-auto justify-center">
+                <button
+                  type="button"
+                  onClick={() => handleDateFilter('today')}
+                  className={`flex-1 sm:flex-initial px-3 py-1.5 min-h-9 text-xs font-medium rounded-md transition-all cursor-pointer ${
+                    dateFilter === 'today'
+                      ? 'bg-background shadow-xs text-foreground font-semibold'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  Today&apos;s Orders
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDateFilter('all')}
+                  className={`flex-1 sm:flex-initial px-3 py-1.5 min-h-9 text-xs font-medium rounded-md transition-all cursor-pointer ${
+                    dateFilter === 'all'
+                      ? 'bg-background shadow-xs text-foreground font-semibold'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  All Dates
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Active filter summary pill bar (visible when column filters applied) */}
@@ -746,16 +786,18 @@ export function OrderListClient({
         <CardContent className="p-0">
           {isLoading ? (
             <div className="p-6">
-              <TableSkeleton columns={8} rows={6} />
+              <TableSkeleton columns={isStaff ? 4 : 8} rows={6} />
             </div>
           ) : sortedOrders.length === 0 ? (
             <div className="p-8">
               <EmptyState
                 icon={ShoppingCart}
-                title="No orders found"
+                title={isStaff ? 'No completed orders today' : 'No orders found'}
                 description={
                   search || selectedStatus !== 'ALL' || selectedType !== 'ALL' || selectedBranch !== 'ALL'
                     ? 'No orders match your filter criteria. Try adjusting or clearing filters.'
+                    : isStaff
+                    ? 'Completed orders from today will appear here.'
                     : dateFilter === 'today'
                     ? 'No orders have been recorded today yet.'
                     : 'No orders exist in the system yet.'
@@ -883,98 +925,102 @@ export function OrderListClient({
                         </div>
                       </TableHead>
 
-                      {/* Customer (Sortable) */}
-                      <TableHead>
-                        <button
-                          type="button"
-                          onClick={() => handleSort('customer')}
-                          className="flex items-center gap-1.5 hover:text-foreground font-medium text-xs transition-colors cursor-pointer select-none group text-left"
-                          aria-label={`Sort by Customer, currently ${sortColumn === 'customer' ? sortDirection : 'none'}`}
-                        >
-                          <span>Customer</span>
-                          <SortIndicator
-                            column="customer"
-                            currentColumn={sortColumn}
-                            direction={sortDirection}
-                          />
-                        </button>
-                      </TableHead>
-
-                      {/* Branch (Sortable + Filter) */}
-                      <TableHead>
-                        <div className="flex items-center justify-between gap-1.5">
+                      {/* Customer (Sortable) — hidden for Staff */}
+                      {!isStaff && (
+                        <TableHead>
                           <button
                             type="button"
-                            onClick={() => handleSort('branch')}
+                            onClick={() => handleSort('customer')}
                             className="flex items-center gap-1.5 hover:text-foreground font-medium text-xs transition-colors cursor-pointer select-none group text-left"
-                            aria-label={`Sort by Branch, currently ${sortColumn === 'branch' ? sortDirection : 'none'}`}
+                            aria-label={`Sort by Customer, currently ${sortColumn === 'customer' ? sortDirection : 'none'}`}
                           >
-                            <span>Branch</span>
+                            <span>Customer</span>
                             <SortIndicator
-                              column="branch"
+                              column="customer"
                               currentColumn={sortColumn}
                               direction={sortDirection}
                             />
                           </button>
-                          {branches.length > 1 && !userBranchId && (
-                            <DropdownMenu>
-                              <DropdownMenuTrigger
-                                render={
-                                  <button
-                                    type="button"
-                                    onClick={(e) => e.stopPropagation()}
-                                    className={`p-1 rounded transition-colors cursor-pointer ${
-                                      selectedBranch !== 'ALL'
-                                        ? 'text-primary bg-primary/15 hover:bg-primary/20 ring-1 ring-primary/40'
-                                        : 'text-muted-foreground/60 hover:text-foreground hover:bg-muted'
-                                    }`}
-                                    title="Filter by Branch"
-                                    aria-label="Filter by Branch"
-                                  >
-                                    <Filter className="size-3.5" />
-                                  </button>
-                                }
+                        </TableHead>
+                      )}
+
+                      {/* Branch (Sortable + Filter) — hidden for Staff */}
+                      {!isStaff && (
+                        <TableHead>
+                          <div className="flex items-center justify-between gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleSort('branch')}
+                              className="flex items-center gap-1.5 hover:text-foreground font-medium text-xs transition-colors cursor-pointer select-none group text-left"
+                              aria-label={`Sort by Branch, currently ${sortColumn === 'branch' ? sortDirection : 'none'}`}
+                            >
+                              <span>Branch</span>
+                              <SortIndicator
+                                column="branch"
+                                currentColumn={sortColumn}
+                                direction={sortDirection}
                               />
-                              <DropdownMenuContent align="start" className="w-52 z-50">
-                                <DropdownMenuLabel className="text-xs">Filter by Branch</DropdownMenuLabel>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  onClick={() => handleBranchFilter('ALL')}
-                                  className={`text-xs flex items-center justify-between cursor-pointer ${
-                                    selectedBranch === 'ALL' ? 'font-semibold text-primary' : ''
-                                  }`}
-                                >
-                                  <span>All Branches</span>
-                                  {selectedBranch === 'ALL' && <Check className="size-3.5 text-primary" />}
-                                </DropdownMenuItem>
-                                {branches.map((b) => (
+                            </button>
+                            {branches.length > 1 && !userBranchId && (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger
+                                  render={
+                                    <button
+                                      type="button"
+                                      onClick={(e) => e.stopPropagation()}
+                                      className={`p-1 rounded transition-colors cursor-pointer ${
+                                        selectedBranch !== 'ALL'
+                                          ? 'text-primary bg-primary/15 hover:bg-primary/20 ring-1 ring-primary/40'
+                                          : 'text-muted-foreground/60 hover:text-foreground hover:bg-muted'
+                                      }`}
+                                      title="Filter by Branch"
+                                      aria-label="Filter by Branch"
+                                    >
+                                      <Filter className="size-3.5" />
+                                    </button>
+                                  }
+                                />
+                                <DropdownMenuContent align="start" className="w-52 z-50">
+                                  <DropdownMenuLabel className="text-xs">Filter by Branch</DropdownMenuLabel>
+                                  <DropdownMenuSeparator />
                                   <DropdownMenuItem
-                                    key={b.id}
-                                    onClick={() => handleBranchFilter(b.id)}
+                                    onClick={() => handleBranchFilter('ALL')}
                                     className={`text-xs flex items-center justify-between cursor-pointer ${
-                                      selectedBranch === b.id ? 'font-semibold text-primary' : ''
+                                      selectedBranch === 'ALL' ? 'font-semibold text-primary' : ''
                                     }`}
                                   >
-                                    <span className="truncate">{b.name} ({b.code})</span>
-                                    {selectedBranch === b.id && <Check className="size-3.5 text-primary shrink-0" />}
+                                    <span>All Branches</span>
+                                    {selectedBranch === 'ALL' && <Check className="size-3.5 text-primary" />}
                                   </DropdownMenuItem>
-                                ))}
-                                {selectedBranch !== 'ALL' && (
-                                  <>
-                                    <DropdownMenuSeparator />
+                                  {branches.map((b) => (
                                     <DropdownMenuItem
-                                      onClick={() => handleBranchFilter('ALL')}
-                                      className="text-xs text-muted-foreground justify-center cursor-pointer"
+                                      key={b.id}
+                                      onClick={() => handleBranchFilter(b.id)}
+                                      className={`text-xs flex items-center justify-between cursor-pointer ${
+                                        selectedBranch === b.id ? 'font-semibold text-primary' : ''
+                                      }`}
                                     >
-                                      Clear filter
+                                      <span className="truncate">{b.name} ({b.code})</span>
+                                      {selectedBranch === b.id && <Check className="size-3.5 text-primary shrink-0" />}
                                     </DropdownMenuItem>
-                                  </>
-                                )}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          )}
-                        </div>
-                      </TableHead>
+                                  ))}
+                                  {selectedBranch !== 'ALL' && (
+                                    <>
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem
+                                        onClick={() => handleBranchFilter('ALL')}
+                                        className="text-xs text-muted-foreground justify-center cursor-pointer"
+                                      >
+                                        Clear filter
+                                      </DropdownMenuItem>
+                                    </>
+                                  )}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            )}
+                          </div>
+                        </TableHead>
+                      )}
 
                       {/* Items (Sortable) */}
                       <TableHead className="text-center">
@@ -993,22 +1039,24 @@ export function OrderListClient({
                         </button>
                       </TableHead>
 
-                      {/* Total (Sortable) */}
-                      <TableHead className="text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleSort('total')}
-                          className="inline-flex items-center gap-1.5 hover:text-foreground font-medium text-xs transition-colors cursor-pointer select-none group ml-auto"
-                          aria-label={`Sort by Total amount, currently ${sortColumn === 'total' ? sortDirection : 'none'}`}
-                        >
-                          <span>Total</span>
-                          <SortIndicator
-                            column="total"
-                            currentColumn={sortColumn}
-                            direction={sortDirection}
-                          />
-                        </button>
-                      </TableHead>
+                      {/* Total (Sortable) — hidden for Staff */}
+                      {!isStaff && (
+                        <TableHead className="text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleSort('total')}
+                            className="inline-flex items-center gap-1.5 hover:text-foreground font-medium text-xs transition-colors cursor-pointer select-none group ml-auto"
+                            aria-label={`Sort by Total amount, currently ${sortColumn === 'total' ? sortDirection : 'none'}`}
+                          >
+                            <span>Total</span>
+                            <SortIndicator
+                              column="total"
+                              currentColumn={sortColumn}
+                              direction={sortDirection}
+                            />
+                          </button>
+                        </TableHead>
+                      )}
 
                       {/* Status (Sortable + Filter) */}
                       <TableHead>
@@ -1026,77 +1074,87 @@ export function OrderListClient({
                               direction={sortDirection}
                             />
                           </button>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger
-                              render={
-                                <button
-                                  type="button"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className={`p-1 rounded transition-colors cursor-pointer ${
-                                    selectedStatus !== 'ALL'
-                                      ? 'text-primary bg-primary/15 hover:bg-primary/20 ring-1 ring-primary/40'
-                                      : 'text-muted-foreground/60 hover:text-foreground hover:bg-muted'
-                                  }`}
-                                  title="Filter by Status"
-                                  aria-label="Filter by Status"
-                                >
-                                  <Filter className="size-3.5" />
-                                </button>
-                              }
-                            />
-                            <DropdownMenuContent align="end" className="w-44 z-50">
-                              <DropdownMenuLabel className="text-xs">Order Status</DropdownMenuLabel>
-                              <DropdownMenuSeparator />
-                              {[
-                                { label: 'All Statuses', value: 'ALL' },
-                                { label: 'Unpaid / Pending Payment', value: OrderStatus.PENDING },
-                                { label: 'Confirmed', value: OrderStatus.CONFIRMED },
-                                { label: 'Preparing', value: OrderStatus.PREPARING },
-                                { label: 'Ready', value: OrderStatus.READY },
-                                { label: 'Completed', value: OrderStatus.COMPLETED },
-                                { label: 'Cancelled', value: OrderStatus.CANCELLED },
-                              ].map((item) => (
-                                <DropdownMenuItem
-                                  key={item.value}
-                                  onClick={() => handleStatusFilter(item.value)}
-                                  className={`text-xs flex items-center justify-between cursor-pointer ${
-                                    selectedStatus === item.value ? 'font-semibold text-primary' : ''
-                                  }`}
-                                >
-                                  <span>{item.label}</span>
-                                  {selectedStatus === item.value && <Check className="size-3.5 text-primary" />}
-                                </DropdownMenuItem>
-                              ))}
-                              {selectedStatus !== 'ALL' && (
-                                <>
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem
-                                    onClick={() => handleStatusFilter('ALL')}
-                                    className="text-xs text-muted-foreground justify-center cursor-pointer"
+                          {!isStaff && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger
+                                render={
+                                  <button
+                                    type="button"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className={`p-1 rounded transition-colors cursor-pointer ${
+                                      selectedStatus !== 'ALL'
+                                        ? 'text-primary bg-primary/15 hover:bg-primary/20 ring-1 ring-primary/40'
+                                        : 'text-muted-foreground/60 hover:text-foreground hover:bg-muted'
+                                    }`}
+                                    title="Filter by Status"
+                                    aria-label="Filter by Status"
                                   >
-                                    Clear filter
+                                    <Filter className="size-3.5" />
+                                  </button>
+                                }
+                              />
+                              <DropdownMenuContent align="end" className="w-44 z-50">
+                                <DropdownMenuLabel className="text-xs">Order Status</DropdownMenuLabel>
+                                <DropdownMenuSeparator />
+                                {[
+                                  { label: 'All Statuses', value: 'ALL' },
+                                  { label: 'Unpaid / Pending Payment', value: OrderStatus.PENDING },
+                                  { label: 'Confirmed', value: OrderStatus.CONFIRMED },
+                                  { label: 'Preparing', value: OrderStatus.PREPARING },
+                                  { label: 'Ready', value: OrderStatus.READY },
+                                  { label: 'Completed', value: OrderStatus.COMPLETED },
+                                  { label: 'Cancelled', value: OrderStatus.CANCELLED },
+                                ].map((item) => (
+                                  <DropdownMenuItem
+                                    key={item.value}
+                                    onClick={() => handleStatusFilter(item.value)}
+                                    className={`text-xs flex items-center justify-between cursor-pointer ${
+                                      selectedStatus === item.value ? 'font-semibold text-primary' : ''
+                                    }`}
+                                  >
+                                    <span>{item.label}</span>
+                                    {selectedStatus === item.value && <Check className="size-3.5 text-primary" />}
                                   </DropdownMenuItem>
-                                </>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                                ))}
+                                {selectedStatus !== 'ALL' && (
+                                  <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                      onClick={() => handleStatusFilter('ALL')}
+                                      className="text-xs text-muted-foreground justify-center cursor-pointer"
+                                    >
+                                      Clear filter
+                                    </DropdownMenuItem>
+                                  </>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
                         </div>
                       </TableHead>
 
-                      {/* Directly Visible Icon Actions Column */}
-                      <TableHead className="text-right w-24">Actions</TableHead>
+                      {/* Directly Visible Icon Actions Column — hidden for Staff */}
+                      {!isStaff && (
+                        <TableHead className="text-right w-24">Actions</TableHead>
+                      )}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {sortedOrders.map((ord) => (
                       <TableRow key={ord.id} className="hover:bg-muted/40 transition-colors">
                         <TableCell className="font-semibold text-sm">
-                          <Link
-                            href={`/orders/${ord.id}`}
-                            className="hover:underline text-primary flex items-center gap-1.5"
-                          >
-                            {ord.orderNumber}
-                          </Link>
+                          {isStaff ? (
+                            <span className="font-semibold text-foreground">
+                              {ord.orderNumber}
+                            </span>
+                          ) : (
+                            <Link
+                              href={`/orders/${ord.id}`}
+                              className="hover:underline text-primary flex items-center gap-1.5"
+                            >
+                              {ord.orderNumber}
+                            </Link>
+                          )}
                           <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
                             <Clock className="size-3" />
                             {new Date(ord.createdAt).toLocaleTimeString([], {
@@ -1110,31 +1168,35 @@ export function OrderListClient({
                           {getTypeBadge(ord.orderType, ord.tableNumber)}
                         </TableCell>
 
-                        <TableCell>
-                          {ord.customerName ? (
-                            <div>
-                              <div className="font-medium text-xs text-foreground flex items-center gap-1">
-                                <User className="size-3 text-muted-foreground" />
-                                {ord.customerName}
-                              </div>
-                              {ord.customerPhone && (
-                                <div className="text-[11px] text-muted-foreground">
-                                  {ord.customerPhone}
+                        {!isStaff && (
+                          <TableCell>
+                            {ord.customerName ? (
+                              <div>
+                                <div className="font-medium text-xs text-foreground flex items-center gap-1">
+                                  <User className="size-3 text-muted-foreground" />
+                                  {ord.customerName}
                                 </div>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-xs text-muted-foreground italic">Guest Diner</span>
-                          )}
-                        </TableCell>
+                                {ord.customerPhone && (
+                                  <div className="text-[11px] text-muted-foreground">
+                                    {ord.customerPhone}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground italic">Guest Diner</span>
+                            )}
+                          </TableCell>
+                        )}
 
-                        <TableCell className="text-xs">
-                          <div className="font-medium flex items-center gap-1 text-foreground">
-                            <Building2 className="size-3 text-muted-foreground" />
-                            {ord.branchName}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground">{ord.branchCode}</div>
-                        </TableCell>
+                        {!isStaff && (
+                          <TableCell className="text-xs">
+                            <div className="font-medium flex items-center gap-1 text-foreground">
+                              <Building2 className="size-3 text-muted-foreground" />
+                              {ord.branchName}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground">{ord.branchCode}</div>
+                          </TableCell>
+                        )}
 
                         <TableCell className="text-center text-xs">
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-muted font-medium">
@@ -1142,52 +1204,56 @@ export function OrderListClient({
                           </span>
                         </TableCell>
 
-                        <TableCell className="text-right font-semibold text-sm">
-                          ₹{ord.totalAmount.toFixed(2)}
-                        </TableCell>
+                        {!isStaff && (
+                          <TableCell className="text-right font-semibold text-sm">
+                            ₹{ord.totalAmount.toFixed(2)}
+                          </TableCell>
+                        )}
 
                         <TableCell>
                           <div className="flex flex-col items-start">
                             {getStatusBadge(ord.status)}
-                            {renderOrderSlaPill(ord)}
+                            {!isStaff && renderOrderSlaPill(ord)}
                           </div>
                         </TableCell>
 
                         {/* Directly Visible Icon Buttons (Edit & Delete/Cancel) */}
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            {canUpdate && (
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label="Edit order"
-                                title="Edit order"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleEditOrder(ord);
-                                }}
-                                className="h-8 w-8 text-muted-foreground hover:text-foreground cursor-pointer"
-                              >
-                                <Pencil className="size-3.5" />
-                              </Button>
-                            )}
-                            {canCancel && (
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label="Delete order"
-                                title="Delete order"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleDeleteOrder(ord);
-                                }}
-                                className="h-8 w-8 text-destructive/80 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-                              >
-                                <Trash2 className="size-3.5" />
-                              </Button>
-                            )}
-                          </div>
-                        </TableCell>
+                        {!isStaff && (
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              {canUpdate && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label="Edit order"
+                                  title="Edit order"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleEditOrder(ord);
+                                  }}
+                                  className="h-8 w-8 text-muted-foreground hover:text-foreground cursor-pointer"
+                                >
+                                  <Pencil className="size-3.5" />
+                                </Button>
+                              )}
+                              {canCancel && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label="Delete order"
+                                  title="Delete order"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteOrder(ord);
+                                  }}
+                                  className="h-8 w-8 text-destructive/80 hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </Button>
+                              )}
+                            </div>
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>
@@ -1200,20 +1266,30 @@ export function OrderListClient({
                   <div key={ord.id} className="p-4 space-y-2.5">
                     <div className="flex items-start justify-between">
                       <div>
-                        <Link
-                          href={`/orders/${ord.id}`}
-                          className="font-semibold text-sm text-primary hover:underline"
-                        >
-                          {ord.orderNumber}
-                        </Link>
+                        {isStaff ? (
+                          <span className="font-semibold text-sm text-foreground">
+                            {ord.orderNumber}
+                          </span>
+                        ) : (
+                          <Link
+                            href={`/orders/${ord.id}`}
+                            className="font-semibold text-sm text-primary hover:underline"
+                          >
+                            {ord.orderNumber}
+                          </Link>
+                        )}
                         <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
                           <Clock className="size-3" />
                           {new Date(ord.createdAt).toLocaleTimeString([], {
                             hour: '2-digit',
                             minute: '2-digit',
                           })}
-                          <span>•</span>
-                          <span>{ord.branchName}</span>
+                          {!isStaff && (
+                            <>
+                              <span>•</span>
+                              <span>{ord.branchName}</span>
+                            </>
+                          )}
                         </div>
                       </div>
                       {getStatusBadge(ord.status)}
@@ -1221,49 +1297,57 @@ export function OrderListClient({
 
                     <div className="flex items-center justify-between text-xs pt-1">
                       <div>{getTypeBadge(ord.orderType, ord.tableNumber)}</div>
-                      <div className="font-bold text-sm text-foreground">
-                        ₹{ord.totalAmount.toFixed(2)}
-                      </div>
+                      {isStaff ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-muted font-medium">
+                          {ord.itemCount} items
+                        </span>
+                      ) : (
+                        <div className="font-bold text-sm text-foreground">
+                          ₹{ord.totalAmount.toFixed(2)}
+                        </div>
+                      )}
                     </div>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-border/40 text-xs">
-                      <div className="text-muted-foreground truncate mr-2">
-                        {ord.customerName ? ord.customerName : 'Guest'} • {ord.itemCount} items
+                    {!isStaff && (
+                      <div className="flex items-center justify-between pt-2 border-t border-border/40 text-xs">
+                        <div className="text-muted-foreground truncate mr-2">
+                          {ord.customerName ? ord.customerName : 'Guest'} • {ord.itemCount} items
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Link
+                            href={`/orders/${ord.id}`}
+                            className={buttonVariants({
+                              variant: 'ghost',
+                              size: 'sm',
+                              className: 'h-8 px-2 text-xs',
+                            })}
+                          >
+                            <Eye className="size-3.5 mr-1" />
+                            Details
+                          </Link>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Edit order"
+                            title="Edit order"
+                            onClick={() => handleEditOrder(ord)}
+                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                          >
+                            <Pencil className="size-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Delete order"
+                            title="Delete order"
+                            onClick={() => handleDeleteOrder(ord)}
+                            className="h-8 w-8 text-destructive/80 hover:text-destructive hover:bg-destructive/10"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <Link
-                          href={`/orders/${ord.id}`}
-                          className={buttonVariants({
-                            variant: 'ghost',
-                            size: 'sm',
-                            className: 'h-8 px-2 text-xs',
-                          })}
-                        >
-                          <Eye className="size-3.5 mr-1" />
-                          Details
-                        </Link>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Edit order"
-                          title="Edit order"
-                          onClick={() => handleEditOrder(ord)}
-                          className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                        >
-                          <Pencil className="size-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Delete order"
-                          title="Delete order"
-                          onClick={() => handleDeleteOrder(ord)}
-                          className="h-8 w-8 text-destructive/80 hover:text-destructive hover:bg-destructive/10"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                      </div>
-                    </div>
+                    )}
                   </div>
                 ))}
               </div>
