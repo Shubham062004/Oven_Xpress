@@ -27,6 +27,8 @@ import {
   SlidersHorizontal,
   BellRing,
   Printer,
+  Flame,
+  CalendarClock,
 } from 'lucide-react';
 import { KotPrintReceipt } from './kot-print-receipt';
 import { toast } from 'sonner';
@@ -278,6 +280,31 @@ export function KitchenBoardClient({
       return 0;
     });
   }, [boardData.preparingOrders]);
+
+  const staffUnitMetrics = useMemo(() => {
+    let pending = 0;
+    let approved = 0;
+    for (const unit of staffPreparingUnits) {
+      if (unit.unitState.prepState === 'READY') {
+        approved += 1;
+      } else {
+        pending += 1;
+      }
+    }
+    return { pending, approved, total: staffPreparingUnits.length };
+  }, [staffPreparingUnits]);
+
+  const liveIstClock = useMemo(
+    () =>
+      new Date(currentTime).toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true,
+      }),
+    [currentTime]
+  );
 
   const managerBulkSummary = useMemo(
     () =>
@@ -832,277 +859,359 @@ export function KitchenBoardClient({
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col select-none">
-      {/* ── Operational KDS Header Bar ────────────────────────────────────────── */}
-      <header className="sticky top-0 z-30 bg-card border-b shadow-xs px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-        {/* Left: Branding, Branch Indicator & Link */}
-        <div className="flex items-center justify-between w-full sm:w-auto gap-3">
-          <Link
-            href={exitHref}
-            className="flex items-center gap-2 text-foreground hover:opacity-80 transition-opacity"
-            title={exitTitle}
-          >
-            <div className="relative size-8 rounded-lg overflow-hidden bg-white/95 dark:bg-zinc-900 border border-border shadow-xs shrink-0 flex items-center justify-center">
-              <Image
-                src="/logo.png"
-                alt="Oven Xpress"
-                fill
-                sizes="32px"
-                className="object-contain p-0.5"
-                priority
-              />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm sm:text-base font-black tracking-tight uppercase">
-                  Oven Xpress
-                </span>
-                <span className="text-[10px] sm:text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-400 uppercase">
-                  KDS Live
-                </span>
-                <span
-                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase border ${
-                    isStaffView
-                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                      : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30'
-                  }`}
-                >
-                  {isStaffView ? 'Item View' : 'Bulk View'}
+      {/* ── Two-Tier Operational KDS Command Header ─────────────────────────── */}
+      <header className="sticky top-0 z-30 bg-card/95 backdrop-blur-md border-b border-border/80 shadow-xs">
+        {/* Top Row: Station Identity & Global Utilities */}
+        <div className="px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          {/* Left: Branding, Mode Pill & Branch */}
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 min-w-0">
+            <Link
+              href={exitHref}
+              className="flex items-center gap-2.5 text-foreground hover:opacity-85 transition-opacity min-w-0"
+              title={exitTitle}
+            >
+              <div className="relative size-9 rounded-xl overflow-hidden bg-white/95 dark:bg-zinc-900 border border-border/80 shadow-xs shrink-0 flex items-center justify-center">
+                <Image
+                  src="/logo.png"
+                  alt="Oven Xpress"
+                  fill
+                  sizes="36px"
+                  className="object-contain p-1"
+                  priority
+                />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-sm sm:text-base font-black tracking-tight uppercase">
+                    Oven Xpress
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 uppercase tracking-wider">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                    KDS Live
+                  </span>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase border ${
+                      isStaffView
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                        : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30'
+                    }`}
+                  >
+                    {isStaffView ? 'Station Unit View' : 'Supervisor Bulk View'}
+                  </span>
+                </div>
+                <span className="text-[11px] text-muted-foreground block -mt-0.5 truncate">
+                  Kitchen Display System
                 </span>
               </div>
-              <span className="text-[10px] text-muted-foreground block -mt-0.5">
-                Kitchen Display System
+            </Link>
+
+            {/* Assigned Branch Pill or Multi-Branch Switcher */}
+            <div className="flex items-center gap-1.5 sm:pl-3 sm:border-l border-border/70">
+              <Building2 className="h-3.5 w-3.5 text-primary shrink-0" />
+              {userBranchId ? (
+                <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-muted/50 border border-border/60 text-foreground truncate max-w-36 sm:max-w-44">
+                  {branches.find((b) => b.id === userBranchId)?.name || 'Assigned Branch'}
+                </span>
+              ) : (
+                <Select value={selectedBranch} onValueChange={(val) => { if (val) handleBranchChange(val); }}>
+                  <SelectTrigger className="h-8 text-xs w-40 sm:w-48 font-semibold bg-muted/50 border-border/60 rounded-lg">
+                    <SelectValue placeholder="All Branches">
+                      {(val) => {
+                        if (!val || val === 'ALL') return 'All Branches';
+                        const b = branches.find((item) => item.id === val);
+                        return b ? `${b.name} (${b.code})` : String(val);
+                      }}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">All Branches</SelectItem>
+                    {branches.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.name} ({b.code})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Live Clock, Sync Controls, Out-of-Stock, Operator & Navigation */}
+          <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+            {/* Live IST Clock */}
+            <div
+              suppressHydrationWarning
+              className="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-muted/40 border border-border/60 font-mono text-xs font-bold tabular-nums text-foreground"
+              title="Current kitchen time (IST)"
+            >
+              <Clock className="h-3.5 w-3.5 text-primary" />
+              <span>{liveIstClock} IST</span>
+            </div>
+
+            {/* Auto-Refresh Poll Status Toggle */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsAutoRefresh(!isAutoRefresh)}
+              className="h-8 px-2.5 rounded-xl text-xs gap-1.5 shrink-0 border-border/70 bg-background/60 cursor-pointer"
+              title={isAutoRefresh ? 'Pause 5s live sync' : 'Resume 5s live sync'}
+            >
+              {isAutoRefresh ? (
+                <>
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="font-mono font-bold tabular-nums">{countdown}s</span>
+                </>
+              ) : (
+                <>
+                  <Pause className="h-3.5 w-3.5 text-amber-500" />
+                  <span className="font-semibold">Paused</span>
+                </>
+              )}
+            </Button>
+
+            {/* Out-of-Stock Quick Toggle */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={openStockDrawer}
+              className="h-8 px-2.5 rounded-xl text-xs gap-1.5 shrink-0 border-border/70 bg-background/60 cursor-pointer"
+              title="Mark dishes Sold Out for this branch"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
+              <span className="hidden md:inline font-semibold">Out of Stock</span>
+            </Button>
+
+            {/* Utility Icon Dock */}
+            <div className="flex items-center rounded-xl border border-border/70 bg-muted/30 p-0.5">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsSoundMuted((m) => !m)}
+                className="h-7 w-7 p-0 rounded-lg shrink-0 cursor-pointer"
+                title={isSoundMuted ? 'Unmute order chime' : 'Mute order chime'}
+                aria-label={isSoundMuted ? 'Unmute order chime' : 'Mute order chime'}
+              >
+                {isSoundMuted ? (
+                  <VolumeX className="h-3.5 w-3.5 text-muted-foreground" />
+                ) : (
+                  <Volume2 className="h-3.5 w-3.5 text-emerald-500" />
+                )}
+              </Button>
+
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void fetchBoard(selectedBranch, orderTypeFilter, true)}
+                disabled={isRefreshing}
+                className="h-7 w-7 p-0 rounded-lg shrink-0 cursor-pointer"
+                title="Refresh Queue Now"
+                aria-label="Refresh kitchen queue"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-primary' : ''}`}
+                />
+              </Button>
+
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={toggleFullscreen}
+                className="h-7 w-7 p-0 rounded-lg hidden sm:flex shrink-0 cursor-pointer"
+                title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" />
+                )}
+              </Button>
+            </div>
+
+            {/* Operator Chip */}
+            <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-muted/50 border border-border/60 text-xs">
+              <User className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span className="font-semibold text-foreground max-w-28 truncate">
+                {user.name}
               </span>
             </div>
-          </Link>
 
-          {/* Branch Switcher (or locked badge) */}
-          <div className="sm:ml-2 sm:pl-3 sm:border-l flex items-center gap-1.5 sm:gap-2">
-            <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
-            {userBranchId ? (
-              <span className="text-xs font-bold text-foreground truncate max-w-32 sm:max-w-none">
-                {branches.find((b) => b.id === userBranchId)?.name || 'Assigned Branch'}
-              </span>
-            ) : (
-              <Select value={selectedBranch} onValueChange={(val) => { if (val) handleBranchChange(val); }}>
-                <SelectTrigger className="h-7 text-xs w-36 sm:w-44 font-semibold bg-muted/50 border-none">
-                  <SelectValue placeholder="All Branches">
-                    {(val) => {
-                      if (!val || val === 'ALL') return 'All Branches';
-                      const b = branches.find((item) => item.id === val);
-                      return b ? `${b.name} (${b.code})` : String(val);
-                    }}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">All Branches</SelectItem>
-                  {branches.map((b) => (
-                    <SelectItem key={b.id} value={b.id}>
-                      {b.name} ({b.code})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
-        </div>
-
-        {/* Center: Operational KPI Counters & Column Switcher (Grid on phone for easy thumb reach) */}
-        <div className="grid grid-cols-5 sm:flex items-center gap-1 bg-muted/40 p-1 rounded-xl border w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={() => setActiveColumnView('ALL')}
-            className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-all min-h-10 sm:min-h-8 ${
-              activeColumnView === 'ALL'
-                ? 'bg-background shadow-xs text-foreground'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <span>All</span>
-            <Badge variant="secondary" className="h-4 sm:h-5 px-1 sm:px-1.5 text-[10px] sm:text-[11px] font-bold">
-              {boardData.stats.totalActiveCount}
-            </Badge>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveColumnView('NEW')}
-            className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-all min-h-10 sm:min-h-8 ${
-              activeColumnView === 'NEW'
-                ? 'bg-amber-500 text-white shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <span>New</span>
-            <Badge className="h-4 sm:h-5 px-1 sm:px-1.5 text-[10px] sm:text-[11px] font-bold bg-amber-600 text-white">
-              {boardData.stats.newOrdersCount}
-            </Badge>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveColumnView('UPCOMING')}
-            className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-all min-h-10 sm:min-h-8 ${
-              activeColumnView === 'UPCOMING'
-                ? 'bg-sky-600 text-white shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <span>Upcoming</span>
-            <Badge className="h-4 sm:h-5 px-1 sm:px-1.5 text-[10px] sm:text-[11px] font-bold bg-sky-700 text-white">
-              {boardData.stats.upcomingOrdersCount}
-            </Badge>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveColumnView('PREPARING')}
-            className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-all min-h-10 sm:min-h-8 ${
-              activeColumnView === 'PREPARING'
-                ? 'bg-purple-600 text-white shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <span>Prep</span>
-            <Badge className="h-4 sm:h-5 px-1 sm:px-1.5 text-[10px] sm:text-[11px] font-bold bg-purple-700 text-white">
-              {boardData.stats.preparingOrdersCount}
-            </Badge>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveColumnView('READY')}
-            className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-all min-h-10 sm:min-h-8 ${
-              activeColumnView === 'READY'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <span>Ready</span>
-            <Badge className="h-4 sm:h-5 px-1 sm:px-1.5 text-[10px] sm:text-[11px] font-bold bg-emerald-700 text-white">
-              {boardData.stats.readyOrdersCount}
-            </Badge>
-          </button>
-        </div>
-
-        {/* Right: Controls (Filter, Auto-refresh, Fullscreen, User, Exit) */}
-        <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
-          {/* Order Type Filter */}
-          <Select value={orderTypeFilter} onValueChange={(val) => { if (val) handleTypeChange(val); }}>
-            <SelectTrigger className="h-8 text-xs flex-1 sm:w-32 font-medium">
-              <SelectValue placeholder="All Types" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All Types</SelectItem>
-              <SelectItem value={OrderType.DINE_IN}>Dine-In</SelectItem>
-              <SelectItem value={OrderType.TAKEAWAY}>Takeaway</SelectItem>
-              <SelectItem value={OrderType.DELIVERY}>Delivery</SelectItem>
-            </SelectContent>
-          </Select>
-
-          {/* Auto-Refresh Toggle Button */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsAutoRefresh(!isAutoRefresh)}
-            className="h-8 px-2.5 text-xs gap-1.5 shrink-0"
-            title={isAutoRefresh ? 'Pause Auto-Refresh' : 'Enable Auto-Refresh'}
-          >
-            {isAutoRefresh ? (
-              <>
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="font-semibold">{countdown}s</span>
-              </>
-            ) : (
-              <>
-                <Pause className="h-3.5 w-3.5 text-amber-500" />
-                <span>Paused</span>
-              </>
-            )}
-          </Button>
-
-          {/* Out-of-Stock Quick Toggle & Sound Alert Mute */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={openStockDrawer}
-            className="h-8 px-2.5 text-xs gap-1.5 shrink-0"
-            title="Mark items Sold Out for this branch"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
-            <span className="hidden md:inline">Out of Stock</span>
-          </Button>
-
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setIsSoundMuted((m) => !m)}
-            className="h-8 w-8 p-0 shrink-0"
-            title={isSoundMuted ? 'Unmute order chime' : 'Mute order chime'}
-            aria-label={isSoundMuted ? 'Unmute order chime' : 'Mute order chime'}
-          >
-            {isSoundMuted ? (
-              <VolumeX className="h-4 w-4 text-muted-foreground" />
-            ) : (
-              <Volume2 className="h-4 w-4 text-emerald-500" />
-            )}
-          </Button>
-
-          {/* Instant Manual Refresh */}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void fetchBoard(selectedBranch, orderTypeFilter, true)}
-            disabled={isRefreshing}
-            className="h-8 w-8 p-0 shrink-0"
-            title="Refresh Now"
-          >
-            <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin text-primary' : ''}`} />
-          </Button>
-
-          {/* Fullscreen Toggle */}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={toggleFullscreen}
-            className="h-8 w-8 p-0 hidden sm:flex shrink-0"
-            title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-          >
-            {isFullscreen ? (
-              <Minimize2 className="h-4 w-4" />
-            ) : (
-              <Maximize2 className="h-4 w-4" />
-            )}
-          </Button>
-
-          {/* Current User */}
-          <div className="hidden md:flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted/60 text-xs text-muted-foreground">
-            <User className="h-3.5 w-3.5" />
-            <span className="font-medium text-foreground max-w-28 truncate">
-              {user.name}
-            </span>
-          </div>
-
-          {/* Exit / Return to dashboard */}
-          <Link
-            href={exitHref}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground px-2 py-1 rounded hover:bg-muted shrink-0"
-            title={exitTitle}
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Exit</span>
-          </Link>
-
-          {/* Kitchen Logout */}
-          <form action={logoutAction} className="shrink-0">
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-red-400 hover:text-red-300 px-2 py-1 rounded hover:bg-red-500/10 transition-colors min-h-8"
-              title="Logout"
+            {/* Back to Dashboard / Orders */}
+            <Link
+              href={exitHref}
+              className="inline-flex items-center gap-1.5 h-8 text-xs font-semibold text-muted-foreground hover:text-foreground px-2.5 rounded-xl border border-border/60 bg-background/60 hover:bg-muted transition-colors shrink-0"
+              title={exitTitle}
             >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Logout</span>
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{isStaffView ? 'Dashboard' : 'Exit'}</span>
+            </Link>
+
+            {/* Kitchen Logout */}
+            <form action={logoutAction} className="shrink-0">
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 h-8 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/15 px-2.5 rounded-xl border border-red-500/25 transition-colors cursor-pointer"
+                title="Logout"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Logout</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        {/* Sub-Toolbar: Stage Queue Filter Tabs & Service Type Pills */}
+        <div className="px-3 sm:px-5 py-2 bg-muted/25 border-t border-border/50 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+          {/* Stage Switcher Tabs */}
+          <div className="grid grid-cols-5 sm:flex items-center gap-1 bg-background/70 p-1 rounded-xl border border-border/70 w-full lg:w-auto">
+            <button
+              type="button"
+              onClick={() => setActiveColumnView('ALL')}
+              className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                activeColumnView === 'ALL'
+                  ? 'bg-card shadow-xs text-foreground ring-1 ring-border/70'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span>All</span>
+              <Badge
+                variant="secondary"
+                className="h-4 sm:h-5 px-1.5 text-[10px] sm:text-[11px] font-bold tabular-nums"
+              >
+                {boardData.stats.totalActiveCount}
+              </Badge>
             </button>
-          </form>
+
+            <button
+              type="button"
+              onClick={() => setActiveColumnView('NEW')}
+              className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                activeColumnView === 'NEW'
+                  ? 'bg-amber-500 text-stone-950 shadow-xs font-bold'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span>New</span>
+              <Badge
+                className={`h-4 sm:h-5 px-1.5 text-[10px] sm:text-[11px] font-bold tabular-nums border-0 ${
+                  activeColumnView === 'NEW'
+                    ? 'bg-stone-950/20 text-stone-950'
+                    : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                }`}
+              >
+                {boardData.stats.newOrdersCount}
+              </Badge>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveColumnView('UPCOMING')}
+              className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                activeColumnView === 'UPCOMING'
+                  ? 'bg-sky-600 text-white shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span className="truncate">Scheduled</span>
+              <Badge
+                className={`h-4 sm:h-5 px-1.5 text-[10px] sm:text-[11px] font-bold tabular-nums border-0 ${
+                  activeColumnView === 'UPCOMING'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-sky-500/20 text-sky-700 dark:text-sky-300'
+                }`}
+              >
+                {boardData.stats.upcomingOrdersCount}
+              </Badge>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveColumnView('PREPARING')}
+              className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                activeColumnView === 'PREPARING'
+                  ? 'bg-primary text-primary-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span>Prep</span>
+              <Badge
+                className={`h-4 sm:h-5 px-1.5 text-[10px] sm:text-[11px] font-bold tabular-nums border-0 ${
+                  activeColumnView === 'PREPARING'
+                    ? 'bg-black/20 text-white'
+                    : 'bg-primary/20 text-primary'
+                }`}
+              >
+                {isStaffView ? staffUnitMetrics.total : boardData.stats.preparingOrdersCount}
+              </Badge>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveColumnView('READY')}
+              className={`flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                activeColumnView === 'READY'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span>Ready</span>
+              <Badge
+                className={`h-4 sm:h-5 px-1.5 text-[10px] sm:text-[11px] font-bold tabular-nums border-0 ${
+                  activeColumnView === 'READY'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                {boardData.stats.readyOrdersCount}
+              </Badge>
+            </button>
+          </div>
+
+          {/* Right: 1-Tap Order Type Filter Pills + Staff Station Progress */}
+          <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2">
+            {isStaffView && staffUnitMetrics.total > 0 && (
+              <div className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-background/70 border border-border/70 text-[11px] font-bold tabular-nums">
+                <span className="inline-flex items-center gap-1 text-primary">
+                  <Flame className="h-3.5 w-3.5" />
+                  {staffUnitMetrics.pending} cooking
+                </span>
+                <span className="text-border">•</span>
+                <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {staffUnitMetrics.approved} green
+                </span>
+              </div>
+            )}
+
+            <div
+              role="group"
+              aria-label="Filter by order type"
+              className="flex items-center gap-1 bg-background/70 p-1 rounded-xl border border-border/70"
+            >
+              {[
+                { value: 'ALL', label: 'All Types' },
+                { value: OrderType.TAKEAWAY, label: 'Pickup' },
+                { value: OrderType.DINE_IN, label: 'Dine-In' },
+                { value: OrderType.DELIVERY, label: 'Delivery' },
+              ].map((tab) => {
+                const active = orderTypeFilter === tab.value;
+                return (
+                  <button
+                    key={tab.value}
+                    type="button"
+                    onClick={() => handleTypeChange(tab.value)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-foreground text-background shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </header>
 
@@ -1110,16 +1219,20 @@ export function KitchenBoardClient({
       {newOrderFlash && (
         <div
           role="status"
-          className="bg-amber-500 text-stone-950 px-4 py-2 text-xs font-extrabold flex items-center justify-between animate-pulse"
+          className="bg-amber-500 text-stone-950 px-4 py-2 text-xs font-extrabold flex items-center justify-between border-b border-amber-600/40"
         >
           <div className="flex items-center gap-2">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-stone-950 opacity-50" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-stone-950" />
+            </span>
             <BellRing className="size-4 shrink-0" />
-            <span>Incoming Kitchen Order: {newOrderFlash}</span>
+            <span>Incoming Kitchen Ticket: {newOrderFlash}</span>
           </div>
           <button
             type="button"
             onClick={() => setNewOrderFlash(null)}
-            className="underline font-bold cursor-pointer"
+            className="rounded-md bg-stone-950/15 hover:bg-stone-950/25 px-2.5 py-0.5 font-bold cursor-pointer transition-colors"
           >
             Dismiss
           </button>
@@ -1130,26 +1243,26 @@ export function KitchenBoardClient({
       {(slaSummary.overdueCount > 0 || slaSummary.lowCount > 0 || slaSummary.dishAlertCount > 0) && (
         <div
           role="status"
-          className={`px-4 py-1.5 border-b text-xs font-bold flex flex-wrap items-center gap-3 ${
+          className={`px-4 py-2 border-b text-xs font-bold flex flex-wrap items-center gap-3 ${
             slaSummary.overdueCount > 0
-              ? 'bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-300'
-              : 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300'
+              ? 'bg-red-500/12 border-red-500/30 text-red-700 dark:text-red-300'
+              : 'bg-amber-500/12 border-amber-500/30 text-amber-800 dark:text-amber-300'
           }`}
         >
           {slaSummary.overdueCount > 0 && (
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-red-500/15 border border-red-500/30">
               <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
               Overdue SLA: {slaSummary.overdueCount}
             </span>
           )}
           {slaSummary.lowCount > 0 && (
-            <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300">
               <span className="h-2 w-2 rounded-full bg-amber-400" />
               Low Time: {slaSummary.lowCount}
             </span>
           )}
           {slaSummary.dishAlertCount > 0 && (
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-background/60 border border-border/60">
               Dish Readiness Alerts: {slaSummary.dishAlertCount}
             </span>
           )}
@@ -1209,28 +1322,38 @@ export function KitchenBoardClient({
         {/* UPCOMING SCHEDULED ORDERS SECTION (auto-promotes to New Orders at scheduledFor - prep - 5m) */}
         {(activeColumnView === 'UPCOMING' ||
           (activeColumnView === 'ALL' && boardData.upcomingOrders.length > 0)) && (
-          <section className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-sky-500/20">
-              <div className="flex items-center gap-2">
-                <div className="h-3 w-3 rounded-full bg-sky-500" />
-                <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
-                  Upcoming Scheduled Orders
-                </h2>
-                <span className="text-[11px] text-muted-foreground hidden sm:inline">
-                  Auto-promotes with chime before kitchen prep window
-                </span>
+          <section className="rounded-2xl border border-sky-500/30 bg-sky-500/[0.06] overflow-hidden shadow-xs">
+            <div className="px-4 py-3 bg-card/50 border-b border-sky-500/20 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/25 shrink-0">
+                  <CalendarClock className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-foreground">
+                    Scheduled Upcoming Orders
+                  </h2>
+                  <p className="text-[11px] text-muted-foreground hidden sm:block">
+                    Automatically enters New Orders before each prep window with chime
+                  </p>
+                </div>
               </div>
-              <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300 font-bold text-xs">
+              <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 font-mono font-bold text-xs tabular-nums">
                 {boardData.upcomingOrders.length}
               </Badge>
             </div>
 
             {boardData.upcomingOrders.length === 0 ? (
-              <div className="py-6 text-center text-xs text-muted-foreground">
-                No upcoming scheduled orders waiting for kitchen promotion.
+              <div className="py-10 px-4 text-center space-y-2">
+                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-500">
+                  <CalendarClock className="h-5 w-5" />
+                </div>
+                <p className="text-xs font-bold text-foreground">No Scheduled Orders Queued</p>
+                <p className="text-[11px] text-muted-foreground">
+                  Pre-ordered pickup/delivery tickets will appear here ahead of their kitchen slot.
+                </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {boardData.upcomingOrders.map((order) => {
                   const scheduledDisplay = order.scheduledFor
                     ? new Date(order.scheduledFor).toLocaleTimeString('en-IN', {
@@ -1243,14 +1366,14 @@ export function KitchenBoardClient({
                   return (
                     <Card
                       key={order.id}
-                      className="border-l-4 border-l-sky-500 shadow-xs bg-card"
+                      className="rounded-2xl border-l-4 border-l-sky-500 shadow-xs bg-card overflow-hidden"
                     >
-                      <CardHeader className="p-3 pb-2 space-y-1">
+                      <CardHeader className="p-3.5 pb-2.5 bg-muted/25 border-b border-dashed border-border/60 space-y-1.5">
                         <div className="flex items-center justify-between gap-1">
                           <button
                             type="button"
                             onClick={() => setDetailOrder(order)}
-                            className="text-sm font-black text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+                            className="font-mono text-sm font-black text-foreground hover:text-primary hover:underline cursor-pointer text-left"
                           >
                             {order.orderNumber}
                           </button>
@@ -1260,37 +1383,37 @@ export function KitchenBoardClient({
                               size="icon"
                               variant="ghost"
                               onClick={() => handlePrintKot(order)}
-                              className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                              className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground"
                               title="Print 80mm KOT"
                               aria-label={`Print KOT for ${order.orderNumber}`}
                             >
                               <Printer className="h-3.5 w-3.5" />
                             </Button>
-                            <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[11px] font-bold">
-                              Slot: {scheduledDisplay} IST
+                            <Badge className="bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[11px] font-mono font-bold">
+                              {scheduledDisplay} IST
                             </Badge>
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5">
                           {getOrderTypeBadge(order)}
                           {order.customerName && (
-                            <span className="text-xs text-muted-foreground truncate">
+                            <span className="text-xs font-semibold text-foreground truncate">
                               • {order.customerName}
                             </span>
                           )}
                         </div>
                       </CardHeader>
-                      <CardContent className="p-3 pt-1 text-xs space-y-1">
+                      <CardContent className="p-3.5 text-xs space-y-1.5">
                         {order.items.map((item) => (
                           <div key={item.id} className="font-semibold text-foreground">
-                            <span className="text-sky-600 dark:text-sky-400 mr-1">
+                            <span className="text-sky-600 dark:text-sky-400 font-black mr-1.5">
                               {item.quantity}×
                             </span>
                             {item.itemName}
                           </div>
                         ))}
-                        <p className="text-[11px] text-muted-foreground pt-1">
-                          Enters New Orders {order.targetPrepMinutes + 5} min before slot
+                        <p className="text-[11px] text-muted-foreground pt-1 border-t border-border/40">
+                          Enters New Orders {order.targetPrepMinutes + 5}m before slot
                         </p>
                       </CardContent>
                     </Card>
@@ -1301,27 +1424,39 @@ export function KitchenBoardClient({
           </section>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full h-full items-start">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 w-full items-start">
           {/* COLUMN 1: NEW / CONFIRMED ORDERS */}
           {(activeColumnView === 'ALL' || activeColumnView === 'NEW') && (
-            <div className="space-y-3 flex flex-col h-full bg-muted/20 p-3 rounded-xl border">
-              <div className="flex items-center justify-between pb-2 border-b border-border/60">
-                <div className="flex items-center gap-2">
-                  <div className="h-3 w-3 rounded-full bg-amber-500" />
-                  <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
-                    New Orders
-                  </h2>
+            <section className="flex flex-col rounded-2xl border border-border/75 bg-muted/15 dark:bg-zinc-900/35 md:min-h-[calc(100vh-14.5rem)] overflow-hidden shadow-xs">
+              <div className="px-4 py-3 bg-card/70 border-b border-border/60 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500 shrink-0 ring-4 ring-amber-500/15" />
+                  <div className="min-w-0">
+                    <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-foreground">
+                      New Orders
+                    </h2>
+                    <p className="text-[11px] text-muted-foreground truncate">
+                      {isStaffView ? 'Verify items & start prep' : 'Confirmed tickets awaiting kitchen start'}
+                    </p>
+                  </div>
                 </div>
-                <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 font-bold text-xs">
+                <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-mono font-bold text-xs tabular-nums shrink-0">
                   {boardData.newOrders.length}
                 </Badge>
               </div>
 
-              <div className="space-y-3 flex-1 overflow-y-auto">
+              <div className="p-3 sm:p-3.5 space-y-3 flex-1 overflow-y-auto">
                 {boardData.newOrders.length === 0 ? (
-                  <div className="py-12 text-center text-muted-foreground text-xs">
-                    <ChefHat className="h-8 w-8 mx-auto mb-2 text-muted-foreground/30" />
-                    No new orders waiting.
+                  <div className="h-full min-h-60 flex flex-col items-center justify-center text-center px-4 py-10 space-y-2.5">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500/80">
+                      <ChefHat className="h-6 w-6" />
+                    </div>
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-bold text-foreground">No New Orders Waiting</p>
+                      <p className="text-[11px] text-muted-foreground max-w-52">
+                        Incoming customer tickets sync automatically every 5 seconds.
+                      </p>
+                    </div>
                   </div>
                 ) : (
                   boardData.newOrders.map((order) => {
@@ -1344,17 +1479,17 @@ export function KitchenBoardClient({
                     return (
                       <Card
                         key={order.id}
-                        className={`border-l-4 ${getSlaCardBorderClass(
+                        className={`rounded-2xl border-l-4 ${getSlaCardBorderClass(
                           newOrderSla.urgency,
                           'border-l-amber-500'
-                        )} shadow-sm bg-card hover:shadow-md transition-shadow`}
+                        )} shadow-xs bg-card hover:shadow-md transition-all overflow-hidden`}
                       >
-                        <CardHeader className="p-3 pb-2 space-y-1">
+                        <CardHeader className="p-3.5 pb-2.5 bg-muted/25 border-b border-dashed border-border/60 space-y-2">
                           <div className="flex items-center justify-between gap-1">
                             <button
                               type="button"
                               onClick={() => setDetailOrder(order)}
-                              className="text-base font-black tracking-tight text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+                              className="font-mono text-sm sm:text-base font-black tracking-tight px-2 py-0.5 rounded-md bg-background/80 border border-border/70 text-foreground hover:border-primary/60 hover:text-primary cursor-pointer text-left transition-colors"
                               title="View full order ticket details"
                             >
                               {order.orderNumber}
@@ -1365,14 +1500,14 @@ export function KitchenBoardClient({
                                 size="icon"
                                 variant="ghost"
                                 onClick={() => handlePrintKot(order)}
-                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground"
                                 title="Print 80mm KOT"
                                 aria-label={`Print KOT for ${order.orderNumber}`}
                               >
                                 <Printer className="h-3.5 w-3.5" />
                               </Button>
                               <span
-                                className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${getElapsedUrgencyStyle(
+                                className={`text-xs font-mono tabular-nums font-bold px-2 py-0.5 rounded-md border ${getElapsedUrgencyStyle(
                                   newOrderSla.elapsedSeconds / 60,
                                   getNewOrderTimeoutMinutes(order.targetPrepMinutes)
                                 )}`}
@@ -1385,10 +1520,10 @@ export function KitchenBoardClient({
 
                           <KitchenSlaHeaderBadge
                             sla={newOrderSla}
-                            label={`Accept SLA ${getNewOrderTimeoutMinutes(order.targetPrepMinutes)}m • Max ${order.targetPrepMinutes}m`}
+                            label={`Accept ${getNewOrderTimeoutMinutes(order.targetPrepMinutes)}m • Max ${order.targetPrepMinutes}m`}
                           />
                           {unstartedDelayedItems.length > 0 && (
-                            <div className="rounded-md bg-red-500/15 border border-red-500/35 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 dark:text-red-300 space-y-0.5">
+                            <div className="rounded-xl bg-red-500/15 border border-red-500/35 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 dark:text-red-300 space-y-0.5">
                               <div>Alert: Order not started yet! Prep time elapsed for:</div>
                               <div className="font-bold">
                                 {unstartedDelayedItems
@@ -1404,24 +1539,25 @@ export function KitchenBoardClient({
                           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                             {getOrderTypeBadge(order)}
                             {order.customerName && (
-                              <span className="text-xs text-muted-foreground font-medium truncate max-w-36">
-                                • {order.customerName}
+                              <span className="inline-flex items-center gap-1 text-xs text-foreground font-semibold truncate max-w-40">
+                                <User className="h-3 w-3 text-primary shrink-0" />
+                                <span className="truncate">{order.customerName}</span>
                               </span>
                             )}
                           </div>
                         </CardHeader>
 
-                        <CardContent className="p-3 pt-1 space-y-2.5">
+                        <CardContent className="p-3.5 space-y-2.5">
                           {/* Ordered Items List: Separate per unit for STAFF, Bulk for Manager/Owner */}
                           {isStaffView ? (
-                            <div className="space-y-1.5 divide-y divide-border/40">
+                            <div className="space-y-1.5">
                               {order.items.flatMap((item) => {
                                 const qty = Math.max(1, item.quantity || 1);
                                 const customerAttr = formatCustomerAttribution(order);
                                 return Array.from({ length: qty }, (_, idx) => (
                                   <div
                                     key={`${item.id}:${idx + 1}`}
-                                    className="pt-1.5 first:pt-0 space-y-0.5"
+                                    className="rounded-xl bg-muted/30 border border-border/60 px-2.5 py-2 space-y-1"
                                   >
                                     <div className="flex items-start justify-between gap-2">
                                       <div className="min-w-0">
@@ -1429,15 +1565,15 @@ export function KitchenBoardClient({
                                           {item.itemName}
                                         </span>
                                         {qty > 1 && (
-                                          <span className="ml-1.5 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                                          <span className="ml-1.5 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25">
                                             {idx + 1}/{qty}
                                           </span>
                                         )}
-                                        <span className="block text-[11px] font-semibold text-primary">
+                                        <span className="block text-[11px] font-semibold text-primary mt-0.5">
                                           by {customerAttr}
                                         </span>
                                       </div>
-                                      <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border/60 shrink-0">
+                                      <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-background text-muted-foreground border border-border/60 shrink-0 tabular-nums">
                                         {item.preparationTimeMinutes > 0
                                           ? item.preparationTimeMinutes
                                           : 1}
@@ -1445,7 +1581,7 @@ export function KitchenBoardClient({
                                       </span>
                                     </div>
                                     {item.notes && idx === 0 && (
-                                      <div className="text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded px-1.5 py-0.5 inline-block">
+                                      <div className="text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-md px-2 py-0.5 inline-block">
                                         Note: {item.notes}
                                       </div>
                                     )}
@@ -1459,20 +1595,20 @@ export function KitchenBoardClient({
                                 <div key={item.id} className="pt-1.5 first:pt-0">
                                   <div className="flex items-start justify-between gap-2">
                                     <div className="flex items-start gap-1.5 flex-wrap">
-                                      <span className="text-sm font-black text-amber-600 dark:text-amber-400 shrink-0">
+                                      <span className="text-sm font-black text-amber-600 dark:text-amber-400 shrink-0 tabular-nums">
                                         {item.quantity}×
                                       </span>
                                       <span className="text-sm font-bold text-foreground">
                                         {item.itemName}
                                       </span>
-                                      <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border/60">
+                                      <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground border border-border/60 tabular-nums">
                                         {item.preparationTimeMinutes > 0 ? item.preparationTimeMinutes : 1}m
                                       </span>
                                     </div>
 
                                     {!item.hasRecipe && (
                                       <span
-                                        className="text-[9px] px-1 py-0.5 rounded bg-muted text-muted-foreground uppercase font-semibold shrink-0"
+                                        className="text-[9px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground uppercase font-semibold shrink-0"
                                         title="No Recipe/BOM configured for this item"
                                       >
                                         No BOM
@@ -1481,7 +1617,7 @@ export function KitchenBoardClient({
                                   </div>
 
                                   {item.notes && (
-                                    <div className="text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded px-1.5 py-0.5 mt-1 inline-block">
+                                    <div className="text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-md px-2 py-0.5 mt-1 inline-block">
                                       Note: {item.notes}
                                     </div>
                                   )}
@@ -1492,30 +1628,30 @@ export function KitchenBoardClient({
 
                           {/* Order Operational Notes */}
                           {order.notes && (
-                            <div className="text-xs text-blue-800 dark:text-blue-300 bg-blue-500/10 border border-blue-500/20 rounded p-1.5 font-medium">
+                            <div className="text-xs text-blue-800 dark:text-blue-300 bg-blue-500/10 border border-blue-500/20 rounded-xl p-2 font-medium">
                               {order.notes}
                             </div>
                           )}
 
                           {order.deliveryNotes && (
-                            <div className="text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded p-1.5 font-medium">
+                            <div className="text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-2 font-medium">
                               Delivery: {order.deliveryNotes}
                             </div>
                           )}
                         </CardContent>
 
-                        <CardFooter className="p-3 pt-0">
+                        <CardFooter className="p-3.5 pt-0">
                           {canStart ? (
                             <Button
                               type="button"
                               onClick={() => handleStartPreparing(order)}
                               disabled={isPending || isOrderProcessing}
-                              className="w-full min-h-11 h-11 bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm gap-2 shadow-xs"
+                              className="w-full min-h-11 h-11 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black text-xs sm:text-sm gap-2 shadow-xs cursor-pointer"
                             >
                               {isOrderProcessing ? (
                                 <>
                                   <Loader2 className="h-4 w-4 animate-spin" />
-                                  Starting...
+                                  Starting Prep...
                                 </>
                               ) : (
                                 <>
@@ -1535,31 +1671,49 @@ export function KitchenBoardClient({
                   })
                 )}
               </div>
-            </div>
+            </section>
           )}
 
           {/* COLUMN 2: PREPARING ORDERS */}
           {(activeColumnView === 'ALL' || activeColumnView === 'PREPARING') && (
-            <div className="space-y-3 flex flex-col h-full bg-muted/20 p-3 rounded-xl border">
-              <div className="flex items-center justify-between pb-2 border-b border-border/60">
-                <div className="flex items-center gap-2">
-                  <div className="h-3 w-3 rounded-full bg-purple-500" />
-                  <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
-                    {isStaffView ? 'Items In Preparation' : 'In Preparation (Bulk)'}
-                  </h2>
+            <section className="flex flex-col rounded-2xl border border-border/75 bg-muted/15 dark:bg-zinc-900/35 md:min-h-[calc(100vh-14.5rem)] overflow-hidden shadow-xs">
+              <div className="px-4 py-3 bg-card/70 border-b border-border/60 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="h-2.5 w-2.5 rounded-full bg-primary shrink-0 ring-4 ring-primary/15" />
+                  <div className="min-w-0">
+                    <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-foreground">
+                      {isStaffView ? 'Items In Preparation' : 'In Preparation (Bulk)'}
+                    </h2>
+                    <p className="text-[11px] text-muted-foreground truncate">
+                      {isStaffView
+                        ? 'Individual unit chits — mark green when ready'
+                        : 'Bulk order view — moves to Ready when all units green'}
+                    </p>
+                  </div>
                 </div>
-                <Badge className="bg-purple-500/15 text-purple-700 dark:text-purple-400 font-bold text-xs">
+                <Badge className="bg-primary/15 text-primary border border-primary/30 font-mono font-bold text-xs tabular-nums shrink-0">
                   {isStaffView
                     ? `${staffPreparingUnits.length} ${staffPreparingUnits.length === 1 ? 'item' : 'items'}`
                     : boardData.preparingOrders.length}
                 </Badge>
               </div>
 
-              <div className="space-y-3 flex-1 overflow-y-auto">
+              <div className="p-3 sm:p-3.5 space-y-3 flex-1 overflow-y-auto">
                 {boardData.preparingOrders.length === 0 ? (
-                  <div className="py-12 text-center text-muted-foreground text-xs">
-                    <ChefHat className="h-8 w-8 mx-auto mb-2 text-muted-foreground/30" />
-                    No orders currently in preparation.
+                  <div className="h-full min-h-60 flex flex-col items-center justify-center text-center px-4 py-10 space-y-2.5">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 border border-primary/20 text-primary/80">
+                      <Flame className="h-6 w-6" />
+                    </div>
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-bold text-foreground">
+                        {isStaffView ? 'Prep Station Clear' : 'Nothing Currently Cooking'}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground max-w-56">
+                        {isStaffView
+                          ? 'Dishes appear separately here once an order starts preparing.'
+                          : 'Active bulk orders will track live staff approvals here.'}
+                      </p>
+                    </div>
                   </div>
                 ) : isStaffView ? (
                   /* STAFF STATION VIEW: Individual expanded units ("burger by user, burger by user, pizza by user") */
@@ -1603,21 +1757,21 @@ export function KitchenBoardClient({
                     return (
                       <Card
                         key={order.id}
-                        className={`border-l-4 ${
+                        className={`rounded-2xl border-l-4 ${
                           approvalProgress.allApproved
                             ? 'border-l-emerald-500 ring-1 ring-emerald-500/40 bg-emerald-500/5'
                             : getSlaCardBorderClass(
                                 prepSla.urgency,
-                                'border-l-purple-500'
+                                'border-l-primary'
                               )
-                        } shadow-sm bg-card hover:shadow-md transition-shadow`}
+                        } shadow-xs bg-card hover:shadow-md transition-all overflow-hidden`}
                       >
-                        <CardHeader className="p-3 pb-2 space-y-1">
+                        <CardHeader className="p-3.5 pb-2.5 bg-muted/25 border-b border-dashed border-border/60 space-y-2">
                           <div className="flex items-center justify-between gap-1">
                             <button
                               type="button"
                               onClick={() => setDetailOrder(order)}
-                              className="text-base font-black tracking-tight text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+                              className="font-mono text-sm sm:text-base font-black tracking-tight px-2 py-0.5 rounded-md bg-background/80 border border-border/70 text-foreground hover:border-primary/60 hover:text-primary cursor-pointer text-left transition-colors"
                               title="View full order ticket details"
                             >
                               {order.orderNumber}
@@ -1628,14 +1782,14 @@ export function KitchenBoardClient({
                                 size="icon"
                                 variant="ghost"
                                 onClick={() => handlePrintKot(order)}
-                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground"
                                 title="Print 80mm KOT"
                                 aria-label={`Print KOT for ${order.orderNumber}`}
                               >
                                 <Printer className="h-3.5 w-3.5" />
                               </Button>
                               <span
-                                className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${getElapsedUrgencyStyle(
+                                className={`text-xs font-mono tabular-nums font-bold px-2 py-0.5 rounded-md border ${getElapsedUrgencyStyle(
                                   prepSla.elapsedSeconds / 60,
                                   order.targetPrepMinutes
                                 )}`}
@@ -1654,18 +1808,18 @@ export function KitchenBoardClient({
                             <div className="flex items-center gap-1.5">
                               {getOrderTypeBadge(order)}
                               {order.customerName && (
-                                <span className="text-xs text-muted-foreground font-medium truncate max-w-28">
+                                <span className="text-xs text-foreground font-semibold truncate max-w-28">
                                   • {order.customerName}
                                 </span>
                               )}
                             </div>
-                            <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                            <span className="text-xs font-mono font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
                               {approvalProgress.approvedUnits}/{approvalProgress.totalUnits} green
                             </span>
                           </div>
                         </CardHeader>
 
-                        <CardContent className="p-3 pt-1 space-y-2.5">
+                        <CardContent className="p-3.5 space-y-2.5">
                           {/* Bulk Ordered Items List — specific items turn GREEN on staff approval */}
                           <div className="space-y-2">
                             {order.items.map((item) => (
@@ -1685,19 +1839,19 @@ export function KitchenBoardClient({
 
                           {/* Operational Notes */}
                           {order.notes && (
-                            <div className="text-xs text-blue-800 dark:text-blue-300 bg-blue-500/10 border border-blue-500/20 rounded p-1.5 font-medium">
+                            <div className="text-xs text-blue-800 dark:text-blue-300 bg-blue-500/10 border border-blue-500/20 rounded-xl p-2 font-medium">
                               {order.notes}
                             </div>
                           )}
                         </CardContent>
 
-                        <CardFooter className="p-3 pt-0">
+                        <CardFooter className="p-3.5 pt-0">
                           {canReady && approvalProgress.allApproved ? (
                             <Button
                               type="button"
                               onClick={() => handleMarkReady(order)}
                               disabled={isPending || isOrderProcessing}
-                              className="w-full min-h-11 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm gap-2 shadow-xs"
+                              className="w-full min-h-11 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm gap-2 shadow-xs cursor-pointer"
                             >
                               {isOrderProcessing ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -1707,7 +1861,7 @@ export function KitchenBoardClient({
                               All Green • Move to Ready
                             </Button>
                           ) : (
-                            <div className="w-full rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-center text-xs text-muted-foreground font-semibold">
+                            <div className="w-full rounded-xl border border-border/70 bg-muted/40 px-3 py-2.5 text-center text-xs text-muted-foreground font-semibold tabular-nums">
                               Waiting for staff green approval ({approvalProgress.approvedUnits}/
                               {approvalProgress.totalUnits})
                             </div>
@@ -1718,29 +1872,41 @@ export function KitchenBoardClient({
                   })
                 )}
               </div>
-            </div>
+            </section>
           )}
 
           {/* COLUMN 3: READY ORDERS */}
           {(activeColumnView === 'ALL' || activeColumnView === 'READY') && (
-            <div className="space-y-3 flex flex-col h-full bg-muted/20 p-3 rounded-xl border">
-              <div className="flex items-center justify-between pb-2 border-b border-border/60">
-                <div className="flex items-center gap-2">
-                  <div className="h-3 w-3 rounded-full bg-emerald-500" />
-                  <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
-                    Ready for Service
-                  </h2>
+            <section className="flex flex-col rounded-2xl border border-border/75 bg-muted/15 dark:bg-zinc-900/35 md:min-h-[calc(100vh-14.5rem)] overflow-hidden shadow-xs">
+              <div className="px-4 py-3 bg-card/70 border-b border-border/60 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shrink-0 ring-4 ring-emerald-500/15" />
+                  <div className="min-w-0">
+                    <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-foreground">
+                      Ready for Service
+                    </h2>
+                    <p className="text-[11px] text-muted-foreground truncate">
+                      All items green — verify ticket & hand over
+                    </p>
+                  </div>
                 </div>
-                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-bold text-xs">
+                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono font-bold text-xs tabular-nums shrink-0">
                   {boardData.readyOrders.length}
                 </Badge>
               </div>
 
-              <div className="space-y-3 flex-1 overflow-y-auto">
+              <div className="p-3 sm:p-3.5 space-y-3 flex-1 overflow-y-auto">
                 {boardData.readyOrders.length === 0 ? (
-                  <div className="py-12 text-center text-muted-foreground text-xs">
-                    <CheckCircle2 className="h-8 w-8 mx-auto mb-2 text-muted-foreground/30" />
-                    No orders waiting to be served or picked up.
+                  <div className="h-full min-h-60 flex flex-col items-center justify-center text-center px-4 py-10 space-y-2.5">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500/80">
+                      <CheckCircle2 className="h-6 w-6" />
+                    </div>
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-bold text-foreground">Pass Counter Clear</p>
+                      <p className="text-[11px] text-muted-foreground max-w-56">
+                        Orders move here once every dish is approved green by the kitchen.
+                      </p>
+                    </div>
                   </div>
                 ) : (
                   boardData.readyOrders.map((order) => {
@@ -1754,17 +1920,17 @@ export function KitchenBoardClient({
                     return (
                       <Card
                         key={order.id}
-                        className={`border-l-4 ${getSlaCardBorderClass(
+                        className={`rounded-2xl border-l-4 ${getSlaCardBorderClass(
                           readySla.urgency,
                           'border-l-emerald-500'
-                        )} shadow-sm bg-card hover:shadow-md transition-shadow`}
+                        )} shadow-xs bg-card hover:shadow-md transition-all overflow-hidden`}
                       >
-                        <CardHeader className="p-3 pb-2 space-y-1">
+                        <CardHeader className="p-3.5 pb-2.5 bg-emerald-500/[0.06] border-b border-dashed border-emerald-500/30 space-y-2">
                           <div className="flex items-center justify-between gap-1">
                             <button
                               type="button"
                               onClick={() => setDetailOrder(order)}
-                              className="text-base font-black tracking-tight text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+                              className="font-mono text-sm sm:text-base font-black tracking-tight px-2 py-0.5 rounded-md bg-background/80 border border-border/70 text-foreground hover:border-primary/60 hover:text-primary cursor-pointer text-left transition-colors"
                               title="View full order ticket details"
                             >
                               {order.orderNumber}
@@ -1775,22 +1941,22 @@ export function KitchenBoardClient({
                                 size="icon"
                                 variant="ghost"
                                 onClick={() => handlePrintKot(order)}
-                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground"
                                 title="Print 80mm KOT"
                                 aria-label={`Print KOT for ${order.orderNumber}`}
                               >
                                 <Printer className="h-3.5 w-3.5" />
                               </Button>
                               <Badge
-                                className={`font-bold text-[10px] px-2 border ${getSlaBadgeClass(
+                                className={`font-bold text-[10px] px-2 py-0.5 rounded-md border ${getSlaBadgeClass(
                                   readySla.urgency
                                 )}`}
                               >
                                 {readySla.urgency === 'overdue'
                                   ? 'OVERDUE'
                                   : readySla.urgency === 'low'
-                                  ? 'DUE SOON'
-                                  : 'READY'}
+                                    ? 'DUE SOON'
+                                    : 'READY'}
                               </Badge>
                             </div>
                           </div>
@@ -1800,36 +1966,41 @@ export function KitchenBoardClient({
                             label={`${order.orderType === 'TAKEAWAY' ? 'Pickup' : order.orderType} SLA ${order.readyTimeoutMinutes || 10}m`}
                           />
 
-                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                            {getOrderTypeBadge(order)}
-                            {order.customerName && (
-                              <span className="text-xs text-muted-foreground font-medium truncate max-w-32">
-                                • {order.customerName}
-                              </span>
-                            )}
-                            <span className="text-xs text-muted-foreground font-mono">
-                              Total: {getElapsedString(order.createdAt)}
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {getOrderTypeBadge(order)}
+                              {order.customerName && (
+                                <span className="inline-flex items-center gap-1 text-xs font-bold text-foreground truncate max-w-36">
+                                  <User className="h-3 w-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                  <span className="truncate">{order.customerName}</span>
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-muted-foreground font-mono tabular-nums">
+                              Total {getElapsedString(order.createdAt)}
                             </span>
                           </div>
                         </CardHeader>
 
-                        <CardContent className="p-3 pt-1 space-y-2">
+                        <CardContent className="p-3.5 space-y-2">
                           {/* All items approved green — Ready to Serve / Pass */}
                           {isStaffView ? (
-                            <div className="space-y-1">
+                            <div className="space-y-1.5">
                               {order.items.flatMap((item) => {
                                 const qty = Math.max(1, item.quantity || 1);
                                 const customerAttr = formatCustomerAttribution(order);
                                 return Array.from({ length: qty }, (_, idx) => (
                                   <div
                                     key={`${item.id}:${idx + 1}`}
-                                    className="rounded-md bg-emerald-500/10 border border-emerald-500/30 px-2 py-1 flex items-center justify-between gap-2 text-xs"
+                                    className="rounded-xl bg-emerald-500/12 border border-emerald-500/35 px-2.5 py-2 flex items-center justify-between gap-2 text-xs"
                                   >
-                                    <span className="font-semibold text-foreground truncate">
-                                      <CheckCircle2 className="h-3 w-3 inline mr-1.5 text-emerald-600 dark:text-emerald-400" />
-                                      {item.itemName}
-                                      {qty > 1 ? ` (${idx + 1}/${qty})` : ''}
-                                      <span className="text-primary font-medium ml-1.5">
+                                    <span className="font-semibold text-foreground truncate flex items-center gap-1.5">
+                                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                      <span className="truncate">
+                                        {item.itemName}
+                                        {qty > 1 ? ` (${idx + 1}/${qty})` : ''}
+                                      </span>
+                                      <span className="text-primary font-semibold shrink-0">
                                         by {customerAttr}
                                       </span>
                                     </span>
@@ -1838,18 +2009,18 @@ export function KitchenBoardClient({
                               })}
                             </div>
                           ) : (
-                            <div className="space-y-1">
+                            <div className="space-y-1.5">
                               {order.items.map((item) => (
                                 <div
                                   key={item.id}
-                                  className="rounded-md bg-emerald-500/15 border border-emerald-500/40 px-2.5 py-1.5 flex items-center justify-between"
+                                  className="rounded-xl bg-emerald-500/15 border border-emerald-500/40 px-2.5 py-2 flex items-center justify-between"
                                 >
                                   <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5">
                                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                                     <strong>{item.quantity}×</strong>
                                     {item.itemName}
                                   </span>
-                                  <span className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                                  <span className="text-[10px] font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
                                     {item.quantity}/{item.quantity} ✓
                                   </span>
                                 </div>
@@ -1858,24 +2029,23 @@ export function KitchenBoardClient({
                           )}
                         </CardContent>
 
-                        <CardFooter className="p-3 pt-0">
+                        <CardFooter className="p-3.5 pt-0">
                           {canComplete ? (
                             <Button
                               type="button"
                               onClick={() => handleCompleteOrder(order)}
                               disabled={isPending || isOrderProcessing}
-                              variant="outline"
-                              className="w-full min-h-11 h-11 border-emerald-500/50 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 font-bold text-sm gap-2"
+                              className="w-full min-h-11 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm gap-2 shadow-xs cursor-pointer"
                             >
                               {isOrderProcessing ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />
                               ) : (
                                 <CheckCircle2 className="h-4 w-4" />
                               )}
-                              Pass / Complete Order
+                              Pass / Complete Order ✓
                             </Button>
                           ) : (
-                            <div className="w-full text-center py-1 text-xs text-muted-foreground font-semibold flex items-center justify-center gap-1 bg-muted/40 rounded">
+                            <div className="w-full text-center py-2 text-xs text-muted-foreground font-semibold flex items-center justify-center gap-1.5 bg-muted/40 rounded-xl border border-border/50">
                               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                               Awaiting Service / Dispatch
                             </div>
@@ -1886,7 +2056,7 @@ export function KitchenBoardClient({
                   })
                 )}
               </div>
-            </div>
+            </section>
           )}
         </div>
       </main>
