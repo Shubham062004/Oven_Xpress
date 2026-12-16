@@ -178,6 +178,13 @@ export async function proxy(request: NextRequest) {
       MUTATING_METHODS.has(request.method.toUpperCase()) &&
       !pathname.startsWith('/api/webhooks')
     ) {
+      const secFetchSite = request.headers.get('sec-fetch-site');
+      if (secFetchSite === 'cross-site') {
+        return NextResponse.json(
+          { success: false, error: 'Forbidden: Cross-site request blocked' },
+          { status: 403 }
+        );
+      }
       const originHeader = request.headers.get('origin');
       if (originHeader && host) {
         try {
@@ -321,12 +328,12 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(loginUrl);
     }
 
-    // 8. Authenticated user visiting /login or /staff/login
-    if (pathname === '/login' || pathname === '/staff/login') {
+    // 8. Authenticated user visiting /login, /staff/login, or /register
+    if (pathname === '/login' || pathname === '/staff/login' || pathname === '/register') {
       const reason = request.nextUrl.searchParams.get('reason');
       const isReset = request.nextUrl.searchParams.has('reset');
 
-      if (reason || isReset) {
+      if ((pathname === '/login' || pathname === '/staff/login') && (reason || isReset)) {
         const loginResponse = NextResponse.next();
         if (sessionCookie) {
           loginResponse.cookies.delete(SESSION_COOKIE_NAME);
@@ -340,9 +347,18 @@ export async function proxy(request: NextRequest) {
         const rawCallback =
           request.nextUrl.searchParams.get('callbackUrl') ||
           request.nextUrl.searchParams.get('returnTo');
-        const safeDestination = rawCallback
+        const sanitized = rawCallback
           ? sanitizeRedirectUrl(rawCallback, roleHome)
           : roleHome;
+        const mismatchWorkspace =
+          (verifiedRole === 'customer' &&
+            (sanitized.startsWith('/owner') ||
+              sanitized.startsWith('/manager') ||
+              sanitized.startsWith('/staff'))) ||
+          (verifiedRole === 'staff' &&
+            (sanitized.startsWith('/owner') || sanitized.startsWith('/manager'))) ||
+          (verifiedRole === 'manager' && sanitized.startsWith('/owner'));
+        const safeDestination = mismatchWorkspace ? roleHome : sanitized;
         return NextResponse.redirect(new URL(safeDestination, request.nextUrl.origin));
       }
     }
@@ -527,6 +543,25 @@ export async function proxy(request: NextRequest) {
     return response;
   } catch (error) {
     console.error('Proxy execution error:', error);
+    const pathname = request.nextUrl.pathname;
+    if (
+      pathname.startsWith('/api/owner') ||
+      pathname.startsWith('/api/manager') ||
+      pathname.startsWith('/api/staff')
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Security gateway error' },
+        { status: 500 }
+      );
+    }
+    if (
+      pathname.startsWith('/owner') ||
+      pathname.startsWith('/manager') ||
+      pathname.startsWith('/staff') ||
+      pathname.startsWith('/account')
+    ) {
+      return NextResponse.redirect(new URL('/login', request.nextUrl.origin));
+    }
     return NextResponse.next();
   }
 }

@@ -9,7 +9,7 @@ import {
   getSessionTtlSeconds,
 } from '@/lib/auth/session';
 import { signRoleCookieValue } from '@/lib/auth/role-cookie';
-import { getRoleHomePath } from '@/lib/permissions/definitions';
+import { getRoleHomePath, isOperationalRole } from '@/lib/permissions/definitions';
 import {
   exchangeGoogleCodeForToken,
   fetchGoogleUserProfile,
@@ -21,6 +21,18 @@ import { logAuthAttempt } from '@/lib/security/security-logger';
 import { sanitizeRedirectUrl } from '@/lib/security/url-validation';
 
 export const dynamic = 'force-dynamic';
+
+function safeEqualTokens(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a).digest();
+  const hashB = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function clearOauthTempCookies(response: NextResponse): NextResponse {
+  response.cookies.delete('ox_oauth_state');
+  response.cookies.delete('ox_oauth_callback');
+  return response;
+}
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
@@ -47,14 +59,11 @@ export async function GET(request: NextRequest) {
     return response;
   }
 
-  // Verify state against CSRF cookie and ensure code is present
-  if (!code || !state || !cookieState || state !== cookieState) {
+  // Verify state against CSRF cookie in constant time and ensure code is present
+  if (!code || !state || !cookieState || !safeEqualTokens(state, cookieState)) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('error', 'invalid-state');
-    const response = NextResponse.redirect(loginUrl);
-    response.cookies.delete('ox_oauth_state');
-    response.cookies.delete('ox_oauth_callback');
-    return response;
+    return clearOauthTempCookies(NextResponse.redirect(loginUrl));
   }
 
   const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
@@ -63,7 +72,7 @@ export async function GET(request: NextRequest) {
   if (!clientId || !clientSecret) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('error', 'google-not-configured');
-    return NextResponse.redirect(loginUrl);
+    return clearOauthTempCookies(NextResponse.redirect(loginUrl));
   }
 
   const redirectUri = getGoogleOAuthRedirectUri(request);
@@ -79,7 +88,7 @@ export async function GET(request: NextRequest) {
   if (!tokenData?.access_token) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('error', 'google-token-failed');
-    return NextResponse.redirect(loginUrl);
+    return clearOauthTempCookies(NextResponse.redirect(loginUrl));
   }
 
   // Fetch Google user profile
@@ -87,7 +96,7 @@ export async function GET(request: NextRequest) {
   if (!googleProfile?.email) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('error', 'google-missing-email');
-    return NextResponse.redirect(loginUrl);
+    return clearOauthTempCookies(NextResponse.redirect(loginUrl));
   }
 
   const email = googleProfile.email.toLowerCase().trim();
@@ -105,7 +114,7 @@ export async function GET(request: NextRequest) {
       if (!user.isActive) {
         const loginUrl = new URL('/login', request.url);
         loginUrl.searchParams.set('error', 'account-inactive');
-        return NextResponse.redirect(loginUrl);
+        return clearOauthTempCookies(NextResponse.redirect(loginUrl));
       }
 
       // Always sync latest Google avatar profile photo and ensure email is verified
@@ -157,9 +166,9 @@ export async function GET(request: NextRequest) {
           include: { role: true },
         });
 
-        // Link with existing customer record or create one
+        // Link only unlinked Customer record so existing user-owned records are never overwritten
         const existingCustomer = await tx.customer.findFirst({
-          where: { email },
+          where: { email, userId: null },
         });
 
         if (existingCustomer) {
@@ -216,23 +225,37 @@ export async function GET(request: NextRequest) {
       metadata: { roleId: user.roleId, provider: 'google' },
     }).catch(() => {});
 
-    // Determine target redirect based on role using centralized map
+    // Determine target redirect based on role using centralized map & workspace boundary guard
     const roleName = user.role?.name || 'CUSTOMER';
+    const roleUpper = roleName.toUpperCase();
     const roleSlug = roleName.toLowerCase();
     const isCustomer = roleSlug === 'customer';
     const defaultRolePath = getRoleHomePath(roleName);
 
     let destinationPath: string;
-    if (isCustomer) {
+    if (user.mustChangePassword && isOperationalRole(roleUpper)) {
+      destinationPath = `${defaultRolePath}/profile/password?force=1`;
+    } else if (isCustomer) {
       destinationPath =
         targetCallback && targetCallback !== '/dashboard' && targetCallback !== '/'
           ? sanitizeRedirectUrl(targetCallback, defaultRolePath)
           : defaultRolePath;
     } else {
+      const sanitized = targetCallback
+        ? sanitizeRedirectUrl(targetCallback, defaultRolePath)
+        : defaultRolePath;
+      const belongsToDifferentWorkspace =
+        (sanitized.startsWith('/owner') && roleUpper !== 'OWNER') ||
+        (sanitized.startsWith('/manager') && roleUpper !== 'MANAGER' && roleUpper !== 'OWNER') ||
+        (sanitized.startsWith('/staff') && roleUpper !== 'STAFF' && roleUpper !== 'OWNER');
       destinationPath =
-        targetCallback && targetCallback !== '/' && targetCallback !== '/dashboard'
-          ? sanitizeRedirectUrl(targetCallback, defaultRolePath)
-          : defaultRolePath;
+        !targetCallback ||
+        sanitized === '/' ||
+        sanitized === '/dashboard' ||
+        sanitized === '/account' ||
+        belongsToDifferentWorkspace
+          ? defaultRolePath
+          : sanitized;
     }
 
     const response = NextResponse.redirect(new URL(destinationPath, request.url));

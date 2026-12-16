@@ -5,6 +5,8 @@
 
 const VALID_ROLES = new Set(['owner', 'manager', 'staff', 'customer']);
 
+let warnedMissingCookieSecret = false;
+
 function getCookieSecret(): string {
   const secret =
     process.env.AUTH_COOKIE_SECRET ||
@@ -14,6 +16,12 @@ function getCookieSecret(): string {
 
   if (secret) return secret;
   if (process.env.NODE_ENV === 'production') {
+    if (!warnedMissingCookieSecret && process.env.NEXT_PHASE !== 'phase-production-build') {
+      warnedMissingCookieSecret = true;
+      console.warn(
+        '[SECURITY][RoleCookie] AUTH_COOKIE_SECRET / SESSION_SECRET is unset in production; configure a dedicated secret env var.'
+      );
+    }
     // Fallback deterministic runtime key per process if env var is omitted
     return `ox-prod-${process.env.VERCEL_PROJECT_ID || process.env.DATABASE_URL?.slice(-16) || 'session-key'}`;
   }
