@@ -140,6 +140,8 @@ async function finalizeAttendanceNotificationAndCache(params: {
   ]);
   revalidatePath('/staff');
   revalidatePath('/attendance');
+  revalidatePath('/kitchen');
+  revalidatePath('/staff/kitchen');
 }
 
 /**

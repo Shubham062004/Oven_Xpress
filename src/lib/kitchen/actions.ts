@@ -58,6 +58,7 @@ import {
   areAllOrderItemsApprovedGreen,
   buildOrderItemUnitStates,
 } from '@/lib/kitchen/unit-utils';
+import { checkKitchenShiftLock } from '@/lib/kitchen/shift-guard';
 
 const KITCHEN_TX_OPTIONS = {
   maxWait: 10000,
@@ -112,6 +113,8 @@ export async function getKitchenOrders(
 ): Promise<ActionResult<KitchenBoardData>> {
   try {
     const user = await requirePermission(PERMISSIONS.KITCHEN_READ);
+    const shiftLock = await checkKitchenShiftLock(user);
+    if (shiftLock) return shiftLock;
     const scope = await getAuthorizedBranchScope(user);
 
     let branchWhere: Prisma.OrderWhereInput['branchId'] | undefined;
@@ -325,6 +328,8 @@ export async function startOrderPreparation(
         error: 'Unauthorized: Missing kitchen preparation permission.',
       };
     }
+    const shiftLock = await checkKitchenShiftLock(user);
+    if (shiftLock) return shiftLock;
     const scope = await getAuthorizedBranchScope(user);
 
     type TxOutcome =
@@ -781,6 +786,8 @@ export async function markOrderReady(
         error: 'Unauthorized: Missing permission to mark orders ready.',
       };
     }
+    const shiftLock = await checkKitchenShiftLock(user);
+    if (shiftLock) return shiftLock;
     const scope = await getAuthorizedBranchScope(user);
 
     type ReadyTxOutcome =
@@ -1001,6 +1008,8 @@ export async function completeKitchenOrder(
         error: 'Unauthorized: Missing order completion permission.',
       };
     }
+    const shiftLock = await checkKitchenShiftLock(user);
+    if (shiftLock) return shiftLock;
     const scope = await getAuthorizedBranchScope(user);
 
     type CompleteTxOutcome =
@@ -1174,6 +1183,8 @@ export async function getKitchenBranchStock(
         error: 'Forbidden: Missing kitchen/menu permission',
       };
     }
+    const shiftLock = await checkKitchenShiftLock(user);
+    if (shiftLock) return shiftLock;
     const scope = await getAuthorizedBranchScope(user);
 
     if (!isBranchAuthorized(scope, branchId)) {
@@ -1230,6 +1241,8 @@ export async function toggleKitchenMenuItemStock(
         error: 'Forbidden: Missing kitchen/menu update permission',
       };
     }
+    const shiftLock = await checkKitchenShiftLock(user);
+    if (shiftLock) return shiftLock;
     const scope = await getAuthorizedBranchScope(user);
 
     if (!isBranchAuthorized(scope, branchId)) {
@@ -1287,8 +1300,6 @@ export async function updateKitchenItemPrepStatus(input: {
       };
     }
     const user = auth.user;
-    const scope = await getAuthorizedBranchScope(user);
-
     if (
       !hasAnyPermission(user, [
         PERMISSIONS.KITCHEN_START,
@@ -1300,6 +1311,9 @@ export async function updateKitchenItemPrepStatus(input: {
         error: 'Insufficient permissions to update dish preparation state',
       };
     }
+    const shiftLock = await checkKitchenShiftLock(user);
+    if (shiftLock) return shiftLock;
+    const scope = await getAuthorizedBranchScope(user);
 
     type ItemCheckTxOutcome =
       | { kind: 'ERROR'; error: string }
@@ -1628,7 +1642,6 @@ export async function cancelUnfulfillableKitchenOrder(input: {
       };
     }
     const user = auth.user;
-    const scope = await getAuthorizedBranchScope(user);
 
     if (
       !hasAnyPermission(user, [
@@ -1643,6 +1656,9 @@ export async function cancelUnfulfillableKitchenOrder(input: {
           'Insufficient permissions to cancel unfulfillable kitchen orders',
       };
     }
+    const shiftLock = await checkKitchenShiftLock(user);
+    if (shiftLock) return shiftLock;
+    const scope = await getAuthorizedBranchScope(user);
 
     const order = await prisma.order.findUnique({
       where: { id: input.orderId },

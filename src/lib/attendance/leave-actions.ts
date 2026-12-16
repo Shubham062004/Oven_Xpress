@@ -487,6 +487,8 @@ export async function reviewLeaveRequestAction(input: {
     await invalidateDashboardCaches();
     revalidatePath('/staff');
     revalidatePath('/attendance');
+    revalidatePath('/kitchen');
+    revalidatePath('/staff/kitchen');
     revalidatePath('/owner');
     revalidatePath('/owner/notifications');
     revalidatePath('/notifications');

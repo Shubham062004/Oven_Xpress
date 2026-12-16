@@ -3,6 +3,10 @@ import { NextResponse } from 'next/server';
 import { validateSession } from '@/lib/auth/session';
 import { isOperationalRole } from '@/lib/permissions/definitions';
 import { getKitchenOrders } from '@/lib/kitchen/actions';
+import {
+  KITCHEN_SHIFT_LOCK_CODE,
+  verifyStaffKitchenAccess,
+} from '@/lib/kitchen/shift-guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,6 +73,22 @@ export async function GET(request: Request) {
     return NextResponse.json(
       { success: false, error: 'Forbidden: Requires operational kitchen role' },
       { status: 403 }
+    );
+  }
+
+  const shiftAccess = await verifyStaffKitchenAccess(user);
+  if (!shiftAccess.allowed) {
+    return NextResponse.json(
+      {
+        success: false,
+        code: KITCHEN_SHIFT_LOCK_CODE,
+        shiftAccess,
+        error: shiftAccess.message,
+      },
+      {
+        status: 403,
+        headers: { 'Cache-Control': 'private, no-store' },
+      }
     );
   }
 

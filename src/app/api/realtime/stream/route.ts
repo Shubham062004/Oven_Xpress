@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db/prisma';
 import { validateSession } from '@/lib/auth/session';
 import { realtimeBus } from '@/lib/realtime/event-bus';
 import { authorizeOrderAccess } from '@/lib/customer/tracking-token';
+import { verifyStaffKitchenAccess } from '@/lib/kitchen/shift-guard';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -44,7 +45,14 @@ export async function GET(request: NextRequest) {
     // 3. Branch-scoped staff / manager channels
     else if (user.branchId) {
       channels.push(`branch:${user.branchId}`);
-      channels.push(`kitchen:${user.branchId}`);
+      if (roleUpper === 'STAFF') {
+        const shiftAccess = await verifyStaffKitchenAccess(user);
+        if (shiftAccess.allowed) {
+          channels.push(`kitchen:${user.branchId}`);
+        }
+      } else {
+        channels.push(`kitchen:${user.branchId}`);
+      }
     }
 
     // 4. Order tracking channel for authenticated users

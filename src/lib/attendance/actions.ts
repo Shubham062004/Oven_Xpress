@@ -786,6 +786,9 @@ export async function markAttendance(
     }).catch((e: unknown) => console.error('Failed to create attendance audit log:', e));
 
     revalidatePath('/attendance');
+    revalidatePath('/staff');
+    revalidatePath('/kitchen');
+    revalidatePath('/staff/kitchen');
 
     // Emit real-time attendance update
     try {
@@ -963,6 +966,9 @@ export async function updateAttendance(
 
     revalidatePath('/attendance');
     revalidatePath(`/attendance/${id}`);
+    revalidatePath('/staff');
+    revalidatePath('/kitchen');
+    revalidatePath('/staff/kitchen');
 
     // Emit real-time attendance update
     try {
@@ -1081,6 +1087,9 @@ export async function quickCheckIn(
     });
 
     revalidatePath('/attendance');
+    revalidatePath('/staff');
+    revalidatePath('/kitchen');
+    revalidatePath('/staff/kitchen');
     return { success: true, data: record };
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -1160,6 +1169,9 @@ export async function quickCheckOut(
 
     revalidatePath('/attendance');
     revalidatePath(`/attendance/${attendanceId}`);
+    revalidatePath('/staff');
+    revalidatePath('/kitchen');
+    revalidatePath('/staff/kitchen');
     return { success: true, data: record };
   } catch (error) {
     if (isRedirectError(error)) throw error;

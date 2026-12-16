@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useTransition, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import {
   ChefHat,
   Clock,
@@ -75,6 +76,11 @@ import {
   itemMatchesFoodCategory,
   mergeKitchenCategoryOptions,
 } from '@/lib/kitchen/category-filter';
+import {
+  KITCHEN_SHIFT_LOCK_CODE,
+  type StaffKitchenAccessStatus,
+} from '@/lib/kitchen/shift-guard-utils';
+import { KitchenShiftLockedView } from './kitchen-shift-locked-view';
 import type {
   KitchenBoardData,
   KitchenCategoryOption,
@@ -126,7 +132,9 @@ export function KitchenBoardClient({
   userBranchId,
 }: KitchenBoardClientProps) {
   const user = useAuth();
+  const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [shiftLockState, setShiftLockState] = useState<StaffKitchenAccessStatus | null>(null);
 
   // Active board state
   const [boardData, setBoardData] = useState<KitchenBoardData>(initialData);
@@ -169,6 +177,41 @@ export function KitchenBoardClient({
   const [isLoadingStock, setIsLoadingStock] = useState<boolean>(false);
   const prevNewCountRef = useRef<number>(initialData.stats.newOrdersCount);
 
+  const handleShiftLockResponse = useCallback(
+    (res: {
+      code?: string;
+      error?: string;
+      shiftAccess?: StaffKitchenAccessStatus;
+    }): boolean => {
+      if (res?.code !== KITCHEN_SHIFT_LOCK_CODE) {
+        return false;
+      }
+      setIsAutoRefresh(false);
+      setDetailOrder(null);
+      setShortageDialogData(null);
+      setStockModalOpen(false);
+      setShiftLockState(
+        res.shiftAccess ?? {
+          allowed: false,
+          phase: 'NOT_STARTED',
+          reasonCode: 'NOT_CHECKED_IN',
+          title: 'Kitchen Locked — Active Shift Required',
+          message:
+            res.error ||
+            'Staff can only access Kitchen Display while checked in (locked before check-in, during lunch break, and after check-out).',
+          checkInTime: null,
+          lunchOutTime: null,
+          lunchInTime: null,
+          checkOutTime: null,
+        }
+      );
+      toast.error(res.error || 'Kitchen access locked until checked in.');
+      router.refresh();
+      return true;
+    },
+    [router]
+  );
+
   const playNewOrderChime = useCallback(() => {
     if (isSoundMuted || typeof window === 'undefined') return;
     try {
@@ -209,6 +252,7 @@ export function KitchenBoardClient({
       if (res.success && res.data) {
         setStockItems(res.data);
       } else {
+        if (handleShiftLockResponse(res)) return;
         toast.error(res.error || 'Unable to load menu items');
       }
     } finally {
@@ -235,6 +279,7 @@ export function KitchenBoardClient({
       setStockItems((prev) =>
         prev.map((i) => (i.id === item.id ? { ...i, isAvailable: item.isAvailable } : i))
       );
+      if (handleShiftLockResponse(res)) return;
       toast.error(res.error || 'Failed to update stock');
     }
   };
@@ -493,6 +538,8 @@ export function KitchenBoardClient({
 
         const res = (await response.json()) as {
           success: boolean;
+          code?: string;
+          shiftAccess?: StaffKitchenAccessStatus;
           data?: KitchenBoardData;
           error?: string;
         };
@@ -510,6 +557,8 @@ export function KitchenBoardClient({
           }
           prevNewCountRef.current = res.data.stats.newOrdersCount;
           setBoardData(res.data);
+        } else if (handleShiftLockResponse(res)) {
+          return;
         } else {
           toast.error(res.error || 'Failed to update kitchen board');
         }
@@ -520,12 +569,14 @@ export function KitchenBoardClient({
         setCountdown(5);
       }
     },
-    [selectedBranch, orderTypeFilter, playNewOrderChime]
+    [selectedBranch, orderTypeFilter, playNewOrderChime, handleShiftLockResponse]
   );
 
   // Single-node dev SSE supplement (production Vercel instances rely on 5s ETag polling)
   useRealtime({
-    enabled: process.env.NODE_ENV !== 'production',
+    enabled:
+      process.env.NODE_ENV !== 'production' &&
+      !(shiftLockState && !shiftLockState.allowed),
     branchId: selectedBranch !== 'ALL' ? selectedBranch : userBranchId || undefined,
     eventTypes: ['order:created', 'order:status_changed', 'kitchen:status_changed'],
     onEvent: (evt) => {
@@ -539,7 +590,7 @@ export function KitchenBoardClient({
 
   // Auto-refresh ~5s ETag polling countdown loop
   useEffect(() => {
-    if (!isAutoRefresh) return;
+    if (!isAutoRefresh || (shiftLockState && !shiftLockState.allowed)) return;
 
     const interval = setInterval(() => {
       setCountdown((prev) => {
@@ -552,7 +603,7 @@ export function KitchenBoardClient({
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isAutoRefresh, fetchBoard]);
+  }, [isAutoRefresh, fetchBoard, shiftLockState]);
 
   // Handle branch switch
   const handleBranchChange = (newBranch: string) => {
@@ -604,6 +655,8 @@ export function KitchenBoardClient({
               orderNumber: order.orderNumber,
               shortages: res.data.shortages,
             });
+          } else if (handleShiftLockResponse(res)) {
+            return;
           } else {
             toast.error(res.error || 'Failed to start preparation');
             await fetchBoard(selectedBranch, orderTypeFilter, true);
@@ -627,6 +680,8 @@ export function KitchenBoardClient({
         if (res.success) {
           toast.success(`Order ${order.orderNumber} is READY!`);
           await fetchBoard(selectedBranch, orderTypeFilter, true);
+        } else if (handleShiftLockResponse(res)) {
+          return;
         } else {
           toast.error(res.error || 'Failed to mark order ready');
           await fetchBoard(selectedBranch, orderTypeFilter, true);
@@ -649,6 +704,8 @@ export function KitchenBoardClient({
         if (res.success) {
           toast.success(`Order ${order.orderNumber} completed!`);
           await fetchBoard(selectedBranch, orderTypeFilter, true);
+        } else if (handleShiftLockResponse(res)) {
+          return;
         } else {
           toast.error(res.error || 'Failed to complete order');
           await fetchBoard(selectedBranch, orderTypeFilter, true);
@@ -748,6 +805,8 @@ export function KitchenBoardClient({
               : 'All units of dish approved green!'
           );
         }
+      } else if (handleShiftLockResponse(res)) {
+        return;
       } else {
         toast.error(res.error || 'Could not approve dish');
       }
@@ -811,6 +870,8 @@ export function KitchenBoardClient({
           ),
         }));
         toast.info('Snoozed check within max order prep window.');
+      } else if (handleShiftLockResponse(res)) {
+        return;
       } else {
         toast.error(res.error || 'Cannot delay past max order prep time');
       }
@@ -849,6 +910,8 @@ export function KitchenBoardClient({
           },
         }));
         void fetchBoard(selectedBranch, orderTypeFilter, true);
+      } else if (handleShiftLockResponse(res)) {
+        return;
       } else {
         toast.error(res.error || 'Failed to cancel unfulfillable order');
       }
@@ -895,6 +958,12 @@ export function KitchenBoardClient({
         );
     }
   };
+
+  if (shiftLockState && !shiftLockState.allowed) {
+    return (
+      <KitchenShiftLockedView access={shiftLockState} userName={user?.name} />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col select-none">
