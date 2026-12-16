@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import { requirePermission } from '@/lib/auth/guards';
-import { PERMISSIONS } from '@/lib/permissions/definitions';
+import { requirePermission, requireRole } from '@/lib/auth/guards';
+import { PERMISSIONS, ROLES } from '@/lib/permissions/definitions';
 import {
   getOwnerCouponsAction,
   getBranchesForCouponsAction,
@@ -20,6 +20,8 @@ export default async function CouponsDashboardPage({
 }: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  // Strictly Owner-only portal
+  await requireRole([ROLES.OWNER], '/owner/coupons');
   await requirePermission(PERMISSIONS.COUPON_READ);
 
   const resolvedSearchParams = searchParams ? await searchParams : undefined;

@@ -76,3 +76,7 @@ export interface CreateCouponInput {
   endDate?: string;
   recoveryOrderNumber?: string;
 }
+
+export interface UpdateCouponInput extends CreateCouponInput {
+  id: string;
+}

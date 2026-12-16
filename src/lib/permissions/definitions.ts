@@ -516,8 +516,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly PermissionCode[
     PERMISSIONS.NOTIFICATION_DISMISS,
     PERMISSIONS.MENU_ITEM_CREATE,
     PERMISSIONS.MENU_ITEM_UPDATE,
-    PERMISSIONS.COUPON_READ,
-    PERMISSIONS.COUPON_MANAGE,
   ],
   STAFF: [
     PERMISSIONS.DASHBOARD_READ,
@@ -588,11 +586,23 @@ export function filterEffectiveRolePermissions(
   roleName: string,
   permissionCodes: readonly string[]
 ): string[] {
-  if (roleName.toUpperCase() !== ROLES.STAFF) {
-    return [...permissionCodes];
+  const upperRole = roleName.toUpperCase();
+
+  // Coupons & Promotions portal is strictly Owner-only
+  const basePermissions =
+    upperRole === ROLES.OWNER
+      ? [...permissionCodes]
+      : permissionCodes.filter(
+          (code) =>
+            code !== PERMISSIONS.COUPON_READ &&
+            code !== PERMISSIONS.COUPON_MANAGE
+        );
+
+  if (upperRole !== ROLES.STAFF) {
+    return basePermissions;
   }
 
-  const filtered = permissionCodes.filter(
+  const filtered = basePermissions.filter(
     (code) => !STAFF_RESTRICTED_PERMISSIONS.has(code)
   );
 

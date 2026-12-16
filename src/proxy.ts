@@ -109,7 +109,6 @@ const ROLE_ALLOWED_SUBPATHS: Record<string, string[]> = {
     'settings',
     'notifications',
     'profile',
-    'coupons',
   ],
   staff: [
     'kitchen',

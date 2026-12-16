@@ -16,7 +16,7 @@ import {
   CheckCircle2,
   ChefHat,
   UtensilsCrossed,
-  Tag,
+  Bell,
 } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -187,11 +187,11 @@ export function ManagerDashboardClient({ data }: ManagerDashboardClientProps) {
             <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Menu</span>
           </Link>
           <Link
-            href="/manager/coupons"
+            href="/manager/notifications"
             className="group flex flex-col items-center justify-center rounded-xl border bg-card p-3 sm:p-3.5 text-center transition-all hover:border-pink-500/50 hover:bg-pink-500/5 min-h-18 sm:min-h-20 min-w-0"
           >
-            <Tag className="size-5 text-pink-500 group-hover:scale-110 transition-transform" />
-            <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Coupons</span>
+            <Bell className="size-5 text-pink-500 group-hover:scale-110 transition-transform" />
+            <span className="mt-1.5 sm:mt-2 text-xs font-semibold truncate max-w-full">Alerts</span>
           </Link>
           <Link
             href="/manager/inventory"
