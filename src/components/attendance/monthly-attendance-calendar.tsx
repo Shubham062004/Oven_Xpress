@@ -48,6 +48,7 @@ interface MonthlyAttendanceCalendarProps {
   leaveRequests: StaffLeaveRequestItem[];
   onApplyLeaveForDate?: (dateStr: string) => void;
   canApplyLeave?: boolean;
+  className?: string;
 }
 
 function renderStatusBadge(status: string, hasCheckedOut: boolean, isOnLunch = false) {
@@ -106,6 +107,7 @@ export function MonthlyAttendanceCalendar({
   leaveRequests,
   onApplyLeaveForDate,
   canApplyLeave = true,
+  className,
 }: MonthlyAttendanceCalendarProps) {
   const currentMonthKey = getMonthKeyFromDateStr(todayIST);
   const prevMonthKey = shiftMonthKey(currentMonthKey, -1);
@@ -224,7 +226,12 @@ export function MonthlyAttendanceCalendar({
   }, [selectedCell, selectedDateStr]);
 
   return (
-    <Card className="lg:col-span-7 rounded-2xl border border-border/80 shadow-xs overflow-hidden">
+    <Card
+      className={cn(
+        'rounded-2xl border border-border/80 shadow-xs overflow-hidden flex flex-col',
+        className
+      )}
+    >
       <CardHeader className="pb-3 border-b border-border/40 space-y-3">
         {/* Top Row: Title & Calendar/List View Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -316,7 +323,7 @@ export function MonthlyAttendanceCalendar({
         </div>
       </CardHeader>
 
-      <CardContent className="p-4 space-y-4">
+      <CardContent className="p-4 space-y-4 flex-1 flex flex-col">
         {/* Month Navigation Bar (< December 2026 >) */}
         <div className="flex items-center justify-between gap-2">
           <Button

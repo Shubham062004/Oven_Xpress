@@ -27,6 +27,7 @@ import {
   CalendarPlus,
   CheckCircle2,
   XCircle,
+  Lock,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -413,6 +414,39 @@ export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
 
   const hasStaffBranch = Boolean(data.employee.id && data.employee.branchId);
 
+  const isKitchenShiftActive =
+    todayRec?.status !== 'LEAVE' &&
+    todayRec?.status !== 'ABSENT' &&
+    (liveTimings.phase === 'WORKING_MORNING' ||
+      liveTimings.phase === 'WORKING_EVENING');
+
+  const kitchenLockButtonLabel =
+    todayRec?.status === 'LEAVE'
+      ? 'Kitchen Locked'
+      : liveTimings.phase === 'ON_LUNCH'
+        ? 'On Lunch Break'
+        : liveTimings.phase === 'COMPLETED'
+          ? 'Shift Ended'
+          : 'Check In for Kitchen';
+
+  const kitchenLockBadgeLabel =
+    todayRec?.status === 'LEAVE'
+      ? 'Locked • On Leave'
+      : liveTimings.phase === 'ON_LUNCH'
+        ? 'Locked • Lunch Break'
+        : liveTimings.phase === 'COMPLETED'
+          ? 'Locked • Checked Out'
+          : 'Locked • Check In First';
+
+  const kitchenLockToastMessage =
+    todayRec?.status === 'LEAVE'
+      ? 'Today is marked as Leave. Kitchen access and activities are disabled.'
+      : liveTimings.phase === 'ON_LUNCH'
+        ? 'Kitchen access is paused during your lunch break. Mark End Break to resume.'
+        : liveTimings.phase === 'COMPLETED'
+          ? 'Night Check-Out is recorded for today. Kitchen access is locked.'
+          : 'Complete Morning Check-In first before opening the Kitchen Display.';
+
   const heroStatusLabel =
     liveTimings.phase === 'WORKING_MORNING' || liveTimings.phase === 'WORKING_EVENING'
       ? 'On Duty • Working'
@@ -720,21 +754,37 @@ export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
                 </Button>
               )}
 
-              <Link
-                href="/staff/kitchen"
-                className={buttonVariants({
-                  className:
-                    'h-10 w-full rounded-xl text-xs font-bold justify-center gap-1.5 shadow-sm',
-                })}
-              >
-                <ChefHat className="size-4 shrink-0" />
-                <span className="truncate">Open Kitchen</span>
-                {data.kitchenMetrics.totalActiveCount > 0 && (
-                  <span className="rounded-full bg-background/20 px-1.5 py-0.5 text-[10px] font-bold">
-                    {data.kitchenMetrics.totalActiveCount}
-                  </span>
-                )}
-              </Link>
+              {isKitchenShiftActive ? (
+                <Link
+                  href="/staff/kitchen"
+                  className={buttonVariants({
+                    className:
+                      'h-10 w-full rounded-xl text-xs font-bold justify-center gap-1.5 shadow-sm',
+                  })}
+                >
+                  <ChefHat className="size-4 shrink-0" />
+                  <span className="truncate">Open Kitchen</span>
+                  {data.kitchenMetrics.totalActiveCount > 0 && (
+                    <span className="rounded-full bg-background/20 px-1.5 py-0.5 text-[10px] font-bold">
+                      {data.kitchenMetrics.totalActiveCount}
+                    </span>
+                  )}
+                </Link>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    toast.info(kitchenLockToastMessage);
+                    scrollToShiftClock();
+                  }}
+                  title={kitchenLockToastMessage}
+                  className="h-10 w-full rounded-xl text-xs font-semibold justify-center gap-1.5 border border-border/70 bg-muted/70 text-muted-foreground hover:bg-muted cursor-pointer"
+                >
+                  <Lock className="size-3.5 shrink-0" />
+                  <span className="truncate">{kitchenLockButtonLabel}</span>
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -861,31 +911,62 @@ export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
           Quick Workspaces
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Link
-            href="/staff/kitchen"
-            className="group flex items-center justify-between gap-4 rounded-xl border border-primary/35 bg-primary/5 p-4 transition-all hover:border-primary hover:bg-primary/10 hover:shadow-xs"
-          >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary transition-transform group-hover:scale-105">
-                <ChefHat className="size-5" />
+          {isKitchenShiftActive ? (
+            <Link
+              href="/staff/kitchen"
+              className="group flex items-center justify-between gap-4 rounded-xl border border-primary/35 bg-primary/5 p-4 transition-all hover:border-primary hover:bg-primary/10 hover:shadow-xs"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary transition-transform group-hover:scale-105">
+                  <ChefHat className="size-5" />
+                </div>
+                <div className="min-w-0">
+                  <span className="block text-sm font-bold text-foreground">
+                    Kitchen Display (KDS)
+                  </span>
+                  <span className="block text-xs text-muted-foreground truncate">
+                    {data.kitchenMetrics.newOrdersCount} incoming •{' '}
+                    {data.kitchenMetrics.preparingCount} preparing •{' '}
+                    {data.kitchenMetrics.readyCount} ready to pass
+                  </span>
+                </div>
               </div>
-              <div className="min-w-0">
-                <span className="block text-sm font-bold text-foreground">
-                  Kitchen Display (KDS)
-                </span>
-                <span className="block text-xs text-muted-foreground truncate">
-                  {data.kitchenMetrics.newOrdersCount} incoming •{' '}
-                  {data.kitchenMetrics.preparingCount} preparing •{' '}
-                  {data.kitchenMetrics.readyCount} ready to pass
-                </span>
+              {data.kitchenMetrics.totalActiveCount > 0 && (
+                <Badge className="shrink-0 font-mono text-xs font-bold">
+                  {data.kitchenMetrics.totalActiveCount} active
+                </Badge>
+              )}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                toast.info(kitchenLockToastMessage);
+                scrollToShiftClock();
+              }}
+              className="group flex items-center justify-between gap-4 rounded-xl border border-dashed border-border/80 bg-muted/35 p-4 text-left opacity-85 transition-all hover:border-amber-500/40 hover:bg-muted/50 cursor-pointer"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                  <Lock className="size-5" />
+                </div>
+                <div className="min-w-0">
+                  <span className="block text-sm font-bold text-foreground">
+                    Kitchen Display (KDS)
+                  </span>
+                  <span className="block text-xs text-muted-foreground truncate">
+                    {kitchenLockToastMessage}
+                  </span>
+                </div>
               </div>
-            </div>
-            {data.kitchenMetrics.totalActiveCount > 0 && (
-              <Badge className="shrink-0 font-mono text-xs font-bold">
-                {data.kitchenMetrics.totalActiveCount} active
+              <Badge
+                variant="outline"
+                className="shrink-0 text-[11px] font-semibold border-amber-500/40 text-amber-700 dark:text-amber-300"
+              >
+                {kitchenLockBadgeLabel}
               </Badge>
-            )}
-          </Link>
+            </button>
+          )}
 
           <button
             type="button"
@@ -1073,9 +1154,13 @@ export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
         </Card>
       </div>
 
-      {/* 5. 4-Punch Shift & Lunch Clock + Full Monthly Attendance Log */}
-      <div id="shift-clock" className="grid grid-cols-1 lg:grid-cols-12 gap-5 scroll-mt-20">
-        <Card className="lg:col-span-5 rounded-2xl border border-border/80 shadow-xs">
+      {/* 5. Stacked Daily Check-In + My Leave Applications (Left) matched to Monthly Attendance height (Right) */}
+      <div
+        id="shift-clock"
+        className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch scroll-mt-20"
+      >
+        <div className="lg:col-span-5 flex flex-col gap-5 min-w-0">
+          <Card className="shrink-0 rounded-2xl border border-border/80 shadow-xs">
           <CardHeader className="pb-3 border-b border-border/40">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1360,125 +1445,130 @@ export function StaffDashboardClient({ data }: StaffDashboardClientProps) {
           </CardContent>
         </Card>
 
-        {/* Full Monthly Attendance Calendar & List View */}
-        <MonthlyAttendanceCalendar
-          todayIST={data.todayIST}
-          currentMonth={data.currentMonthAttendance}
-          previousMonth={data.previousMonthAttendance}
-          leaveRequests={data.leaveRequests}
-          canApplyLeave={hasStaffBranch}
-          onApplyLeaveForDate={(dateStr) => openLeaveModal(dateStr)}
-        />
-      </div>
+          {/* My Leave Applications — stacked directly below Daily Check-In, flexing to match Calendar height */}
+          <Card
+            id="leave-requests"
+            className="flex-1 flex flex-col rounded-2xl border border-border/80 shadow-xs overflow-hidden scroll-mt-20 min-h-0"
+          >
+            <CardHeader className="pb-3 border-b border-border/40 flex flex-row flex-wrap items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="p-2 rounded-xl bg-primary/10 text-primary border border-primary/20 shrink-0">
+                  <CalendarPlus className="size-4" />
+                </div>
+                <div className="min-w-0">
+                  <CardTitle className="text-base font-bold text-foreground truncate">
+                    My Leave Applications
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground truncate">
+                    Sent to Owner for review &amp; approval
+                  </p>
+                </div>
+              </div>
+              {hasStaffBranch && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => openLeaveModal()}
+                  className="h-8 rounded-xl text-xs font-semibold gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <CalendarPlus className="size-3.5 text-primary" />
+                  <span>Apply</span>
+                </Button>
+              )}
+            </CardHeader>
 
-      {/* 6. My Leave Requests & Owner Approval Status */}
-      <Card
-        id="leave-requests"
-        className="rounded-2xl border border-border/80 shadow-xs overflow-hidden scroll-mt-20"
-      >
-        <CardHeader className="pb-3 border-b border-border/40 flex flex-row flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-primary/10 text-primary border border-primary/20">
-              <CalendarPlus className="size-4" />
-            </div>
-            <div>
-              <CardTitle className="text-base font-bold text-foreground">
-                My Leave Applications
-              </CardTitle>
-              <p className="text-xs text-muted-foreground">
-                Sent directly to Owner notifications for approval or disapproval
-              </p>
-            </div>
-          </div>
-          {hasStaffBranch && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => openLeaveModal()}
-              className="h-9 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer"
-            >
-              <CalendarPlus className="size-3.5 text-primary" />
-              <span>Apply for Leave</span>
-            </Button>
-          )}
-        </CardHeader>
-
-        <CardContent className="p-0">
-          {data.leaveRequests.length === 0 ? (
-            <div className="py-10 px-4 text-center space-y-2">
-              <Calendar className="size-7 mx-auto text-muted-foreground/40" />
-              <p className="text-xs sm:text-sm font-medium text-foreground">
-                No leave applications yet
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Use &ldquo;Apply for Leave&rdquo; whenever you need time off. You will receive a notification once the Owner reviews it.
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-border/40">
-              {data.leaveRequests.map((req) => {
-                const isApproved = req.status === 'APPROVED';
-                const isDisapproved = req.status === 'DISAPPROVED';
-                return (
-                  <div
-                    key={req.id}
-                    className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-muted/20 transition-colors"
-                  >
-                    <div className="space-y-1 min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs sm:text-sm font-bold text-foreground">
-                          {req.dateRangeLabel}
-                        </span>
-                        <Badge variant="secondary" className="text-[11px] font-mono">
-                          {req.totalDays} {req.totalDays === 1 ? 'day' : 'days'}
-                        </Badge>
-                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-muted text-muted-foreground">
-                          {req.leaveTypeLabel}
-                        </span>
-                        {isApproved ? (
-                          <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-bold gap-1">
-                            <CheckCircle2 className="size-3" />
-                            Approved
+            <CardContent className="p-0 flex-1 flex flex-col min-h-0">
+              {data.leaveRequests.length === 0 ? (
+                <div className="flex-1 flex flex-col items-center justify-center py-8 px-4 text-center space-y-2">
+                  <Calendar className="size-7 mx-auto text-muted-foreground/40" />
+                  <p className="text-xs sm:text-sm font-medium text-foreground">
+                    No leave applications yet
+                  </p>
+                  <p className="text-xs text-muted-foreground max-w-xs">
+                    Tap Apply whenever you need time off. You will be notified as soon as the Owner reviews it.
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-border/40 flex-1 overflow-y-auto lg:max-h-72">
+                  {data.leaveRequests.map((req) => {
+                    const isApproved = req.status === 'APPROVED';
+                    const isDisapproved = req.status === 'DISAPPROVED';
+                    return (
+                      <div
+                        key={req.id}
+                        className="p-3.5 sm:px-4 flex flex-col gap-1.5 hover:bg-muted/20 transition-colors"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs sm:text-sm font-bold text-foreground">
+                            {req.dateRangeLabel}
+                          </span>
+                          <Badge variant="secondary" className="text-[11px] font-mono">
+                            {req.totalDays} {req.totalDays === 1 ? 'day' : 'days'}
                           </Badge>
-                        ) : isDisapproved ? (
-                          <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[11px] font-bold gap-1">
-                            <XCircle className="size-3" />
-                            Disapproved
-                          </Badge>
-                        ) : (
-                          <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-bold">
-                            Pending Owner Review
-                          </Badge>
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-muted text-muted-foreground">
+                            {req.leaveTypeLabel}
+                          </span>
+                          {isApproved ? (
+                            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-bold gap-1">
+                              <CheckCircle2 className="size-3" />
+                              Approved
+                            </Badge>
+                          ) : isDisapproved ? (
+                            <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[11px] font-bold gap-1">
+                              <XCircle className="size-3" />
+                              Disapproved
+                            </Badge>
+                          ) : (
+                            <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-bold">
+                              Pending Owner Review
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
+                          Reason: {req.reason}
+                        </p>
+                        {req.reviewedAtIso && (
+                          <p className="text-[11px] text-muted-foreground">
+                            Reviewed by{' '}
+                            <span className="font-semibold text-foreground">
+                              {req.reviewedByName || 'Owner'}
+                            </span>{' '}
+                            on{' '}
+                            {new Date(req.reviewedAtIso).toLocaleString('en-IN', {
+                              timeZone: 'Asia/Kolkata',
+                              day: 'numeric',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              hour12: true,
+                            })}{' '}
+                            IST
+                            {req.reviewNote ? ` • Note: "${req.reviewNote}"` : ''}
+                          </p>
                         )}
                       </div>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        Reason: {req.reason}
-                      </p>
-                      {req.reviewedAtIso && (
-                        <p className="text-[11px] text-muted-foreground">
-                          Reviewed by <span className="font-semibold text-foreground">{req.reviewedByName || 'Owner'}</span>{' '}
-                          on{' '}
-                          {new Date(req.reviewedAtIso).toLocaleString('en-IN', {
-                            timeZone: 'Asia/Kolkata',
-                            day: 'numeric',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                            hour12: true,
-                          })}{' '}
-                          IST
-                          {req.reviewNote ? ` • Note: "${req.reviewNote}"` : ''}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Full Monthly Attendance Calendar & List View */}
+        <div className="lg:col-span-7 flex min-w-0">
+          <MonthlyAttendanceCalendar
+            todayIST={data.todayIST}
+            currentMonth={data.currentMonthAttendance}
+            previousMonth={data.previousMonthAttendance}
+            leaveRequests={data.leaveRequests}
+            canApplyLeave={hasStaffBranch}
+            onApplyLeaveForDate={(dateStr) => openLeaveModal(dateStr)}
+            className="w-full h-full"
+          />
+        </div>
+      </div>
 
       {/* Apply for Leave Modal */}
       <Dialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
