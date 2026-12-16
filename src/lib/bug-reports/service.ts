@@ -11,6 +11,7 @@ import { saveBugReportScreenshot } from '@/lib/storage/bug-reports';
 import { createNotification } from '@/lib/notifications/notification-service';
 import { publishBugReport } from '@/lib/realtime/event-bus';
 import { isOperationalRole } from '@/lib/permissions/definitions';
+import { PRIMARY_OWNER_EMAIL } from '@/lib/users/cleanup-rules';
 import {
   createBugReportSchema,
   updateBugReportStatusSchema,
@@ -842,4 +843,33 @@ function mapBugReportToItem(report: {
     createdAt: report.createdAt.toISOString(),
     updatedAt: report.updatedAt.toISOString(),
   };
+}
+
+/**
+ * Resolves the active Owner account display name (preferring PRIMARY_OWNER_EMAIL)
+ * so Staff issue forms and report envelopes show the actual Owner's name.
+ */
+export async function getBugReportOwnerDisplayName(): Promise<string> {
+  try {
+    const owners = await prisma.user.findMany({
+      where: {
+        isActive: true,
+        role: { name: 'OWNER' },
+      },
+      orderBy: [{ createdAt: 'asc' }],
+      select: { name: true, email: true },
+    });
+
+    if (owners.length === 0) return 'Owner';
+
+    const primary =
+      owners.find(
+        (u) => u.email.trim().toLowerCase() === PRIMARY_OWNER_EMAIL
+      ) ?? owners[0];
+
+    const cleanedName = primary?.name?.trim();
+    return cleanedName && cleanedName.length > 0 ? cleanedName : 'Owner';
+  } catch {
+    return 'Owner';
+  }
 }

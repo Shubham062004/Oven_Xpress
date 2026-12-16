@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth/guards';
 import { prisma } from '@/lib/db/prisma';
+import { getBugReportOwnerDisplayName } from '@/lib/bug-reports/service';
 import { isOperationalRole } from '@/lib/permissions/definitions';
 import { StaffBugReportForm } from '@/components/dashboard/staff-bug-report-form';
 
@@ -20,24 +21,27 @@ export default async function NewDashboardBugReportPage() {
     redirect('/unauthorized');
   }
 
-  const dbUser = await prisma.user.findUnique({
-    where: { id: user.id },
-    select: {
-      name: true,
-      role: { select: { name: true } },
-      employee: {
-        select: {
-          designation: true,
-          branch: {
-            select: {
-              name: true,
-              code: true,
+  const [dbUser, ownerName] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: user.id },
+      select: {
+        name: true,
+        role: { select: { name: true } },
+        employee: {
+          select: {
+            designation: true,
+            branch: {
+              select: {
+                name: true,
+                code: true,
+              },
             },
           },
         },
       },
-    },
-  });
+    }),
+    getBugReportOwnerDisplayName(),
+  ]);
 
   const rolePrefix = user.role.toLowerCase();
 
@@ -45,6 +49,7 @@ export default async function NewDashboardBugReportPage() {
     <div className="w-full min-w-0 max-w-7xl mx-auto">
       <StaffBugReportForm
         rolePrefix={rolePrefix}
+        ownerName={ownerName}
         reporterContext={{
           name: dbUser?.name || user.name,
           role: dbUser?.role?.name || user.role,

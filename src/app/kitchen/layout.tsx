@@ -30,7 +30,7 @@ export default async function KitchenLayout({
 
   return (
     <AuthProvider user={user} expiresAt={sessionResult.expiresAt?.getTime()}>
-      <div className="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-amber-500 selection:text-white">
+      <div className="min-h-screen bg-background text-foreground antialiased selection:bg-primary selection:text-primary-foreground">
         {children}
         <SessionTimeoutWatcher />
       </div>

@@ -54,6 +54,7 @@ import { cn } from '@/lib/utils';
 interface OwnerBugReportDetailClientProps {
   report: BugReportItem;
   isOwner?: boolean;
+  ownerName?: string;
   currentUserId?: string | null;
   rolePrefix?: string;
 }
@@ -72,9 +73,11 @@ function formatIstTimestamp(isoDate: string): string {
 export function OwnerBugReportDetailClient({
   report: initialReport,
   isOwner = true,
+  ownerName,
   currentUserId = null,
   rolePrefix,
 }: OwnerBugReportDetailClientProps) {
+  const resolvedOwnerName = ownerName?.trim() || 'Owner';
   const resolvedRolePrefix = rolePrefix || (isOwner ? 'owner' : 'staff');
   const [report, setReport] = useState<BugReportItem>(initialReport);
   const [selectedStatus, setSelectedStatus] = useState<BugReportStatus>(
@@ -375,7 +378,10 @@ export function OwnerBugReportDetailClient({
               </span>
               <span className="font-medium text-foreground flex items-center gap-1.5">
                 <Mail className="w-3.5 h-3.5 text-primary" />
-                <span>Owner (Oven Xpress Management)</span>
+                <span>{resolvedOwnerName}</span>
+                <span className="text-[11px] font-normal text-muted-foreground">
+                  (Owner)
+                </span>
               </span>
             </div>
           </div>

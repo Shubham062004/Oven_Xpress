@@ -33,6 +33,7 @@ import { cn } from '@/lib/utils';
 
 interface StaffBugReportFormProps {
   rolePrefix: string;
+  ownerName?: string;
   reporterContext?: {
     name: string;
     role: string;
@@ -42,7 +43,8 @@ interface StaffBugReportFormProps {
   };
 }
 
-export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
+export function StaffBugReportForm({ rolePrefix, ownerName }: StaffBugReportFormProps) {
+  const resolvedOwnerName = ownerName?.trim() || 'Owner';
   const [category, setCategory] = useState<BugReportCategory | ''>('');
   const [description, setDescription] = useState('');
   const [title, setTitle] = useState('');
@@ -232,13 +234,13 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
               </p>
               <h2 className="text-xl font-bold text-foreground">
                 {submitted.category === 'PERSONAL_ISSUE'
-                  ? 'Personal Issue Sent to Owner'
+                  ? `Personal Issue Sent to ${resolvedOwnerName}`
                   : 'Bug Report Submitted'}
               </h2>
               <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">
                 {submitted.wasAnonymous
-                  ? 'Your report has been marked as Anonymous and routed to the Owner with your branch origin details.'
-                  : 'Your report has been sent to the Owner with your branch origin details.'}
+                  ? `Your report has been marked as Anonymous and routed to ${resolvedOwnerName} (Owner) with your branch origin details.`
+                  : `Your report has been sent to ${resolvedOwnerName} (Owner) with your branch origin details.`}
               </p>
             </div>
 
@@ -333,10 +335,12 @@ export function StaffBugReportForm({ rolePrefix }: StaffBugReportFormProps) {
                     <span className="text-muted-foreground font-medium shrink-0">To:</span>
                     <span className="font-semibold text-foreground inline-flex items-center gap-1.5 truncate">
                       <Mail className="w-3.5 h-3.5 text-primary shrink-0" />
-                      <span>Owner (Oven Xpress Management)</span>
+                      <span className="truncate">{resolvedOwnerName}</span>
                     </span>
                   </div>
-                  <span className="text-[11px] text-muted-foreground shrink-0">Direct Email</span>
+                  <span className="text-[11px] text-muted-foreground shrink-0">
+                    Owner • Direct Email
+                  </span>
                 </div>
 
                 {/* Top Field: Subject */}
