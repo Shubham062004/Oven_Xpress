@@ -30,7 +30,7 @@ export async function GET(request: Request) {
       { success: true, data: payload },
       {
         headers: {
-          'Cache-Control': 'no-store',
+          'Cache-Control': 'public, s-maxage=5, stale-while-revalidate=15',
         },
       }
     );
