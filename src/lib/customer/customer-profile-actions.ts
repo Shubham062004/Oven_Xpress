@@ -14,6 +14,12 @@ import {
   normalizeIndianPhone,
 } from '@/lib/utils/phone';
 import { ensureNotificationOutboxSchema } from '@/lib/notifications/outbox-schema-ensure';
+import { ensureLoginSecuritySchema } from '@/lib/auth/security-schema-ensure';
+import {
+  acknowledgeSecurityEventService,
+  getSecurityEventsForUser,
+  type LoginSecurityEventItem,
+} from '@/lib/auth/login-security';
 import { recordConsentChoices } from '@/lib/privacy/privacy-service';
 import { ConsentPurpose } from '@prisma/client';
 
@@ -37,6 +43,16 @@ export interface CustomerProfileData {
   }[];
   ordersCount: number;
   wishlistCount: number;
+  securityEvents: LoginSecurityEventItem[];
+  notifications: Array<{
+    id: string;
+    title: string;
+    message: string;
+    severity: string;
+    type: string;
+    isRead: boolean;
+    createdAt: string;
+  }>;
 }
 
 /**
@@ -45,26 +61,47 @@ export interface CustomerProfileData {
 export async function getCustomerProfile(): Promise<CustomerProfileData | null> {
   const authUser = await requireAuthentication('/account/profile');
   await ensureNotificationOutboxSchema();
+  await ensureLoginSecuritySchema();
 
-  const user = await prisma.user.findUnique({
-    where: { id: authUser.id },
-    include: {
-      role: { select: { name: true } },
-      customer: {
-        select: {
-          id: true,
-          phone: true,
-          address: true,
-          _count: { select: { orders: true } },
+  const [user, securityEvents, notifications] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: authUser.id },
+      include: {
+        role: { select: { name: true } },
+        customer: {
+          select: {
+            id: true,
+            phone: true,
+            address: true,
+            _count: { select: { orders: true } },
+          },
+        },
+        _count: {
+          select: {
+            wishlist: true,
+          },
         },
       },
-      _count: {
-        select: {
-          wishlist: true,
-        },
+    }),
+    getSecurityEventsForUser(authUser.id, 20),
+    prisma.notification.findMany({
+      where: {
+        recipientUserId: authUser.id,
+        isDismissed: false,
       },
-    },
-  });
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: {
+        id: true,
+        title: true,
+        message: true,
+        severity: true,
+        type: true,
+        isRead: true,
+        createdAt: true,
+      },
+    }),
+  ]);
 
   if (!user) {
     return null;
@@ -87,6 +124,11 @@ export async function getCustomerProfile(): Promise<CustomerProfileData | null> 
     addresses,
     ordersCount: user.customer?._count?.orders || 0,
     wishlistCount: user._count?.wishlist || 0,
+    securityEvents,
+    notifications: notifications.map((n) => ({
+      ...n,
+      createdAt: n.createdAt.toISOString(),
+    })),
   };
 }
 
@@ -493,6 +535,49 @@ export async function updateCustomerWhatsappOptInAction(
       success: false,
       error: 'Failed to save WhatsApp alert preference.',
     };
+  }
+}
+
+export async function acknowledgeCustomerSecurityEventAction(
+  eventId: string
+): Promise<ActionResult> {
+  try {
+    const authUser = await requireAuthentication('/account/profile');
+    const ok = await acknowledgeSecurityEventService({
+      eventId,
+      actorUserId: authUser.id,
+      isOwner: false,
+    });
+    revalidatePath('/account');
+    revalidatePath('/account/profile');
+    return { success: ok };
+  } catch (err) {
+    console.error('Error acknowledging customer security event:', err);
+    return { success: false, error: 'Failed to acknowledge security alert.' };
+  }
+}
+
+export async function markCustomerNotificationReadAction(
+  notificationId: string
+): Promise<ActionResult> {
+  try {
+    const authUser = await requireAuthentication('/account/profile');
+    await prisma.notification.updateMany({
+      where: {
+        id: notificationId,
+        recipientUserId: authUser.id,
+      },
+      data: {
+        isRead: true,
+        readAt: new Date(),
+      },
+    });
+    revalidatePath('/account');
+    revalidatePath('/account/profile');
+    return { success: true };
+  } catch (err) {
+    console.error('Error marking notification read:', err);
+    return { success: false, error: 'Failed to update notification.' };
   }
 }
 

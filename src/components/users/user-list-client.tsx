@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useTransition } from 'react';
+import { useState, useMemo, useTransition, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -10,6 +10,7 @@ import {
   UserX,
   Ban,
   ShieldCheck,
+  ShieldAlert,
   Trash2,
   Eye,
   UserPlus,
@@ -17,6 +18,11 @@ import {
   Loader2,
   AlertTriangle,
   Building2,
+  KeyRound,
+  Lock,
+  Unlock,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -51,6 +57,8 @@ import {
   deleteSystemUserAction,
   cleanupDemoSeededUsersAction,
   syncUnlinkedEmployeesAction,
+  resetUserToDefaultPasswordAction,
+  unlockUserLoginAction,
 } from '@/lib/users/actions';
 import { PRIMARY_OWNER_EMAIL } from '@/lib/users/cleanup-rules';
 
@@ -61,6 +69,10 @@ export interface UserItem {
   phone?: string | null;
   isActive: boolean;
   mustChangePassword?: boolean;
+  failedLoginAttempts?: number;
+  loginLockedUntil?: Date | string | null;
+  suspiciousFlaggedAt?: Date | string | null;
+  unresolvedAlertsCount?: number;
   createdAt: Date | string;
   role: { name: string };
   employee?: {
@@ -109,10 +121,32 @@ export function UserListClient({
   const [pageSize, setPageSize] = useState(25);
 
   const [deleteTarget, setDeleteTarget] = useState<UserItem | null>(null);
+  const [resetPasswordTarget, setResetPasswordTarget] = useState<UserItem | null>(null);
+  const [resetPasswordResult, setResetPasswordResult] = useState<{
+    name: string;
+    email: string;
+    role: string;
+    temporaryPassword: string;
+    usedDefaultEnv: boolean;
+    envVarName: string | null;
+  } | null>(null);
+  const [copiedPwd, setCopiedPwd] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [cleanupConfirmOpen, setCleanupConfirmOpen] = useState(false);
   const [syncedAccountsModal, setSyncedAccountsModal] = useState<
     Array<{ name: string; email: string; role: string; temporaryPassword: string }> | null
   >(null);
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const getLockMinutesLeft = (u: UserItem): number => {
+    if (!u.loginLockedUntil) return 0;
+    const ms = new Date(u.loginLockedUntil).getTime() - nowMs;
+    return ms > 0 ? Math.max(1, Math.ceil(ms / 60_000)) : 0;
+  };
 
   const isOwner = currentUserRole === 'OWNER';
 
@@ -228,6 +262,72 @@ export function UserListClient({
         toast.error(res.error || 'Failed to sync employee logins.');
       }
     });
+  };
+
+  const handleConfirmResetPassword = () => {
+    if (!resetPasswordTarget) return;
+    const target = resetPasswordTarget;
+    startTransition(async () => {
+      const res = await resetUserToDefaultPasswordAction(target.id);
+      if (res.success && res.data) {
+        toast.success(res.data.message);
+        setUsers((prev) =>
+          prev.map((row) =>
+            row.id === target.id
+              ? {
+                  ...row,
+                  failedLoginAttempts: 0,
+                  loginLockedUntil: null,
+                  mustChangePassword: res.data!.role !== 'CUSTOMER',
+                }
+              : row
+          )
+        );
+        setResetPasswordTarget(null);
+        setCopiedPwd(false);
+        setResetPasswordResult({
+          name: res.data.name,
+          email: res.data.email,
+          role: res.data.role,
+          temporaryPassword: res.data.temporaryPassword,
+          usedDefaultEnv: res.data.usedDefaultEnv,
+          envVarName: res.data.envVarName,
+        });
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to reset user password.');
+      }
+    });
+  };
+
+  const handleUnlockLogin = (u: UserItem) => {
+    startTransition(async () => {
+      const res = await unlockUserLoginAction(u.id);
+      if (res.success && res.data) {
+        toast.success(res.data.message);
+        setUsers((prev) =>
+          prev.map((row) =>
+            row.id === u.id
+              ? { ...row, failedLoginAttempts: 0, loginLockedUntil: null }
+              : row
+          )
+        );
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to unlock user.');
+      }
+    });
+  };
+
+  const handleCopyPassword = async (pwd: string) => {
+    try {
+      await navigator.clipboard.writeText(pwd);
+      setCopiedPwd(true);
+      toast.success('Password copied to clipboard');
+      setTimeout(() => setCopiedPwd(false), 2000);
+    } catch {
+      toast.error('Failed to copy password');
+    }
   };
 
   const isProtectedUser = (u: UserItem) =>
@@ -384,6 +484,8 @@ export function UserListClient({
               paginatedUsers.map((u) => {
                 const isOwnerRow = u.role?.name === 'OWNER';
                 const protectedAcc = isProtectedUser(u);
+                const lockMins = getLockMinutesLeft(u);
+                const hasFlaggedAlerts = (u.unresolvedAlertsCount ?? 0) > 0;
 
                 return (
                   <TableRow key={u.id}>
@@ -434,17 +536,39 @@ export function UserListClient({
                       )}
                     </TableCell>
                     <TableCell>
-                      {u.isActive ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                          <CheckCircle2 className="size-3.5" />
-                          Active
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-destructive">
-                          <UserX className="size-3.5" />
-                          Blocked
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {u.isActive ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                            <CheckCircle2 className="size-3.5" />
+                            Active
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-destructive">
+                            <UserX className="size-3.5" />
+                            Blocked
+                          </span>
+                        )}
+                        {lockMins > 0 && (
+                          <Badge
+                            variant="destructive"
+                            className="text-[10px] px-1.5 py-0 gap-1"
+                            title="Temporarily locked due to failed login attempts"
+                          >
+                            <Lock className="size-2.5" />
+                            Locked ({lockMins}m)
+                          </Badge>
+                        )}
+                        {hasFlaggedAlerts && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] px-1.5 py-0 border-amber-500/40 text-amber-600 bg-amber-500/10 gap-1"
+                            title="Unresolved suspicious login alerts"
+                          >
+                            <ShieldAlert className="size-2.5" />
+                            Flagged
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                       {new Date(u.createdAt).toLocaleDateString('en-IN')}
@@ -460,6 +584,34 @@ export function UserListClient({
                           >
                             <Eye className="size-4" />
                           </Link>
+                        )}
+                        {isOwner && !protectedAcc && lockMins > 0 && (
+                          <Button
+                            type="button"
+                            size="icon-sm"
+                            variant="ghost"
+                            disabled={isPending}
+                            onClick={() => handleUnlockLogin(u)}
+                            title="Unlock login lockout"
+                            aria-label={`Unlock login for ${u.name}`}
+                            className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10"
+                          >
+                            <Unlock className="size-4" />
+                          </Button>
+                        )}
+                        {isOwner && !protectedAcc && (
+                          <Button
+                            type="button"
+                            size="icon-sm"
+                            variant="ghost"
+                            disabled={isPending}
+                            onClick={() => setResetPasswordTarget(u)}
+                            title="Reset password to default password"
+                            aria-label={`Reset password to default for ${u.name}`}
+                            className="text-sky-600 hover:text-sky-700 hover:bg-sky-500/10 dark:text-sky-400 dark:hover:text-sky-300"
+                          >
+                            <KeyRound className="size-4" />
+                          </Button>
                         )}
                         {!protectedAcc && (
                           <Button
@@ -518,6 +670,7 @@ export function UserListClient({
           paginatedUsers.map((u) => {
             const isOwnerRow = u.role?.name === 'OWNER';
             const protectedAcc = isProtectedUser(u);
+            const lockMins = getLockMinutesLeft(u);
 
             return (
               <Card key={u.id} className="p-4 shadow-xs space-y-2.5">
@@ -570,6 +723,30 @@ export function UserListClient({
                         <Eye className="size-3.5" /> Details
                       </Link>
                     )}
+                    {isOwner && !protectedAcc && lockMins > 0 && (
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        disabled={isPending}
+                        onClick={() => handleUnlockLogin(u)}
+                        aria-label={`Unlock login for ${u.name}`}
+                      >
+                        <Unlock className="size-3.5 text-emerald-600" />
+                      </Button>
+                    )}
+                    {isOwner && !protectedAcc && (
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        disabled={isPending}
+                        onClick={() => setResetPasswordTarget(u)}
+                        aria-label={`Reset password to default for ${u.name}`}
+                      >
+                        <KeyRound className="size-3.5 text-sky-600 dark:text-sky-400" />
+                      </Button>
+                    )}
                     {!protectedAcc && (
                       <Button
                         type="button"
@@ -617,6 +794,116 @@ export function UserListClient({
           itemLabel="users"
         />
       </Card>
+
+      {/* Reset Password to Default Confirmation Dialog */}
+      <Dialog
+        open={!!resetPasswordTarget}
+        onOpenChange={(o) => !o && setResetPasswordTarget(null)}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <KeyRound className="size-5 text-sky-600 dark:text-sky-400" />
+              Reset Password to Default
+            </DialogTitle>
+            <DialogDescription className="text-xs pt-1 space-y-1.5">
+              <span className="block">
+                Reset password for <strong className="text-foreground">{resetPasswordTarget?.name}</strong> (
+                <span className="font-mono">{resetPasswordTarget?.email}</span>, role:{' '}
+                <strong className="text-foreground">{resetPasswordTarget?.role?.name}</strong>)?
+              </span>
+              <span className="block">
+                For Staff/Manager/Owner accounts this uses the configured role default password (
+                <code>SEED_{resetPasswordTarget?.role?.name}_PASSWORD</code> if configured, or a generated
+                temporary password), clears any login lockout, and revokes active sessions.
+              </span>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setResetPasswordTarget(null)}
+              disabled={isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleConfirmResetPassword}
+              disabled={isPending}
+              className="gap-1.5"
+            >
+              {isPending && <Loader2 className="size-3.5 animate-spin" />}
+              Reset to Default
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reset Password Credentials Result Modal */}
+      <Dialog
+        open={!!resetPasswordResult}
+        onOpenChange={(o) => !o && setResetPasswordResult(null)}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <KeyRound className="size-5 text-primary" />
+              Password Reset Complete
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Active sessions were signed out and any login lockout was cleared for{' '}
+              <strong className="text-foreground">{resetPasswordResult?.name}</strong>.
+            </DialogDescription>
+          </DialogHeader>
+
+          {resetPasswordResult && (
+            <div className="space-y-3 rounded-lg border border-border/80 bg-muted/40 p-4 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Account</span>
+                <span className="font-mono text-foreground">{resetPasswordResult.email}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Role &amp; Source</span>
+                <Badge variant="outline" className="text-[10px]">
+                  {resetPasswordResult.role} •{' '}
+                  {resetPasswordResult.usedDefaultEnv && resetPasswordResult.envVarName
+                    ? resetPasswordResult.envVarName
+                    : 'Generated Temporary'}
+                </Badge>
+              </div>
+              <div className="space-y-1 pt-1">
+                <span className="text-muted-foreground block">New Login Password</span>
+                <div className="flex items-center justify-between rounded-md border bg-background px-3 py-2">
+                  <span className="font-mono text-sm font-bold text-primary select-all">
+                    {resetPasswordResult.temporaryPassword}
+                  </span>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    onClick={() => handleCopyPassword(resetPasswordResult.temporaryPassword)}
+                    aria-label="Copy reset password"
+                  >
+                    {copiedPwd ? (
+                      <Check className="size-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="size-3.5" />
+                    )}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button size="sm" onClick={() => setResetPasswordResult(null)}>
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Delete Single User Confirmation Dialog */}
       <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>

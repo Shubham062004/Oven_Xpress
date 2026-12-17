@@ -30,6 +30,11 @@ model User {
   totpPendingSecretEnc    String?
   totpBackupHashes        Json?                    @default("[]")
   totpEnrolledAt          DateTime?
+  failedLoginAttempts     Int                      @default(0)
+  loginLockedUntil        DateTime?
+  lastFailedLoginAt       DateTime?
+  suspiciousFlaggedAt     DateTime?
+  loginSecurityEvents     LoginSecurityEvent[]
   loyaltyAccount          LoyaltyAccount?
   loyaltyTransactions     LoyaltyTransaction[]
   sessions                Session[]
@@ -1448,6 +1453,7 @@ enum NotificationType {
   LEAVE_REQUEST
   LEAVE_STATUS
   ORDER_CANCELLATION_REQUEST
+  SECURITY_ALERT
 }
 
 enum NotificationSeverity {
@@ -1981,6 +1987,47 @@ model CheckoutIntent {
   @@unique([sessionKey, branchId])
   @@index([nudgedAt, convertedAt, updatedAt])
   @@index([customerPhoneHash, nudgedAt])
+}
+
+enum SecurityEventType {
+  FAILED_ATTEMPT_LOCKED
+  OWNER_LOCKED_3
+  OWNER_LOCKED_5
+  OWNER_LOCKED_9
+  OWNER_DEFAULT_RESET_FLAGGED
+  PASSWORD_RESET_TO_DEFAULT
+  SUSPICIOUS_LOGIN_ATTEMPT
+}
+
+model LoginSecurityEvent {
+  id             String            @id @default(cuid())
+  userId         String
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userEmail      String
+  userRole       String
+  eventType      SecurityEventType
+  severity       String            @default("WARNING")
+  attemptCount   Int
+  lockedUntil    DateTime?
+  resetToDefault Boolean           @default(false)
+  isFlagged      Boolean           @default(false)
+  isAcknowledged Boolean           @default(false)
+  acknowledgedAt DateTime?
+  portal         String?
+  ipAddress      String?
+  userAgent      String?
+  deviceLabel    String?
+  browser        String?
+  os             String?
+  geoLocation    String?
+  systemDetails  Json?
+  message        String
+  createdAt      DateTime          @default(now())
+
+  @@index([userId, createdAt])
+  @@index([isFlagged, createdAt])
+  @@index([isAcknowledged, userId])
+  @@index([createdAt])
 }
 
 

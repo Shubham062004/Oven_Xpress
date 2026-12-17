@@ -7,9 +7,16 @@ import {
   getAuthorizedBranchScope,
   isBranchAuthorized,
 } from '@/lib/auth/guards';
-import { PERMISSIONS, ROLES } from '@/lib/permissions/definitions';
+import { PERMISSIONS, ROLES, isOperationalRole } from '@/lib/permissions/definitions';
 import { hashPassword } from '@/lib/auth/password';
 import { resolveEmployeeInitialPassword } from '@/lib/validations/employee';
+import { resolveResetToDefaultPasswordForRole } from '@/lib/auth/default-password';
+import { ensureLoginSecuritySchema } from '@/lib/auth/security-schema-ensure';
+import {
+  getSecurityEventsForUser,
+  type LoginSecurityEventItem,
+} from '@/lib/auth/login-security';
+import { createNotification } from '@/lib/notifications/notification-service';
 import {
   getUserActiveSessions,
   getUserPastSessionsWithTimeline,
@@ -364,8 +371,12 @@ export async function syncUnlinkedEmployeesAction(): Promise<
       };
     }
 
-    const defaultPwd = resolveEmployeeInitialPassword();
-    const passwordHash = await hashPassword(defaultPwd);
+    const managerDefaultPwd = resolveEmployeeInitialPassword(ROLES.MANAGER);
+    const staffDefaultPwd = resolveEmployeeInitialPassword(ROLES.STAFF);
+    const [managerPasswordHash, staffPasswordHash] = await Promise.all([
+      hashPassword(managerDefaultPwd),
+      hashPassword(staffDefaultPwd),
+    ]);
 
     let createdCount = 0;
     let linkedCount = 0;
@@ -382,6 +393,8 @@ export async function syncUnlinkedEmployeesAction(): Promise<
 
       const isManager = emp.designation.toLowerCase().includes('manager');
       const targetRole = isManager ? managerRole : staffRole;
+      const defaultPwd = isManager ? managerDefaultPwd : staffDefaultPwd;
+      const passwordHash = isManager ? managerPasswordHash : staffPasswordHash;
 
       const existingUser = await prisma.user.findUnique({
         where: { email: cleanEmail },
@@ -481,6 +494,9 @@ export interface AdminUserDetail {
     totpEnabled: boolean;
     emailVerified: Date | null;
     passwordChangedAt: Date | null;
+    failedLoginAttempts: number;
+    loginLockedUntil: Date | null;
+    suspiciousFlaggedAt: Date | null;
     addresses: unknown;
     createdAt: Date;
     updatedAt: Date;
@@ -584,6 +600,7 @@ export interface AdminUserDetail {
   } | null;
   activeSessions: SanitizedSessionInfo[];
   pastSessions: PastSessionWithTimeline[];
+  securityEvents: LoginSecurityEventItem[];
   activityTimeline: Array<{
     id: string;
     action: string;
@@ -604,6 +621,7 @@ export async function getUserFullDetailAction(
 }> {
   try {
     await ensureSessionHistorySchema();
+    await ensureLoginSecuritySchema();
     const actor = await requirePermission(PERMISSIONS.USERS_READ);
     const scope = await getAuthorizedBranchScope(actor);
 
@@ -672,7 +690,7 @@ export async function getUserFullDetailAction(
       ...(userRecord.customer ? [{ customerId: userRecord.customer.id }] : []),
     ];
 
-    const [orders, couponUsages, reviews, activeSessions, pastSessions, auditLogs] =
+    const [orders, couponUsages, reviews, activeSessions, pastSessions, auditLogs, securityEvents] =
       await Promise.all([
         prisma.order.findMany({
           where: { OR: orderConditions },
@@ -722,6 +740,7 @@ export async function getUserFullDetailAction(
             createdAt: true,
           },
         }),
+        getSecurityEventsForUser(userRecord.id, 30),
       ]);
 
     return {
@@ -739,6 +758,9 @@ export async function getUserFullDetailAction(
           totpEnabled: Boolean(userRecord.totpEnabled),
           emailVerified: userRecord.emailVerified,
           passwordChangedAt: userRecord.passwordChangedAt,
+          failedLoginAttempts: userRecord.failedLoginAttempts ?? 0,
+          loginLockedUntil: userRecord.loginLockedUntil ?? null,
+          suspiciousFlaggedAt: userRecord.suspiciousFlaggedAt ?? null,
           addresses: userRecord.addresses,
           createdAt: userRecord.createdAt,
           updatedAt: userRecord.updatedAt,
@@ -841,12 +863,227 @@ export async function getUserFullDetailAction(
           : null,
         activeSessions,
         pastSessions,
+        securityEvents,
         activityTimeline: auditLogs,
       },
     };
   } catch (error) {
     console.error('Failed to fetch detailed user info:', error);
     return { success: false, error: 'Failed to load user details.' };
+  }
+}
+
+export async function resetUserToDefaultPasswordAction(
+  targetUserId: string
+): Promise<
+  ActionResult<{
+    userId: string;
+    name: string;
+    email: string;
+    role: string;
+    temporaryPassword: string;
+    usedDefaultEnv: boolean;
+    envVarName: string | null;
+    message: string;
+  }>
+> {
+  try {
+    await ensureLoginSecuritySchema();
+    const actor = await requirePermission(PERMISSIONS.USERS_UPDATE);
+
+    if (actor.role.toUpperCase() !== ROLES.OWNER) {
+      return {
+        success: false,
+        error: 'Only the Owner can reset user passwords to default credentials.',
+      };
+    }
+
+    const target = await prisma.user.findUnique({
+      where: { id: targetUserId },
+      include: {
+        role: { select: { name: true } },
+        employee: { select: { id: true, branchId: true } },
+      },
+    });
+
+    if (!target) {
+      return { success: false, error: 'User account not found.' };
+    }
+
+    if (target.id === actor.id) {
+      return {
+        success: false,
+        error: 'Use Profile → Password & Security to change your own password.',
+      };
+    }
+
+    if (target.email.trim().toLowerCase() === PRIMARY_OWNER_EMAIL) {
+      return {
+        success: false,
+        error: `Primary owner account (${PRIMARY_OWNER_EMAIL}) is protected.`,
+      };
+    }
+
+    const resolved = resolveResetToDefaultPasswordForRole(target.role.name);
+    const passwordHash = await hashPassword(resolved.password);
+    const now = new Date();
+    const roleUpper = target.role.name.toUpperCase();
+    const shouldForceChange = isOperationalRole(roleUpper);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: target.id },
+        data: {
+          passwordHash,
+          passwordChangedAt: now,
+          mustChangePassword: shouldForceChange,
+          failedLoginAttempts: 0,
+          loginLockedUntil: null,
+        },
+      });
+
+      await tx.session.updateMany({
+        where: { userId: target.id, revokedAt: null },
+        data: { revokedAt: now, endReason: 'PASSWORD_RESET' },
+      });
+
+      await tx.loginSecurityEvent.create({
+        data: {
+          userId: target.id,
+          userEmail: target.email,
+          userRole: roleUpper,
+          eventType: 'PASSWORD_RESET_TO_DEFAULT',
+          severity: 'INFO',
+          attemptCount: target.failedLoginAttempts ?? 0,
+          resetToDefault: true,
+          isFlagged: false,
+          isAcknowledged: true,
+          acknowledgedAt: now,
+          portal: 'owner-admin',
+          message: `Password reset to ${
+            resolved.source === 'ROLE_DEFAULT_ENV'
+              ? `default (${resolved.envVarName})`
+              : 'temporary password'
+          } by Owner (${actor.email}).`,
+        },
+      });
+    });
+
+    await createAuditLog({
+      actorUserId: actor.id,
+      branchId: target.employee?.branchId ?? null,
+      action: AUDIT_ACTIONS.PASSWORD_CHANGED,
+      entityType: AUDIT_ENTITY_TYPES.USER,
+      entityId: target.id,
+      description: `Owner reset password for ${target.name} (${target.email}, role: ${roleUpper}) to ${
+        resolved.source === 'ROLE_DEFAULT_ENV'
+          ? `role default (${resolved.envVarName})`
+          : 'temporary password'
+      } and revoked active sessions.`,
+      metadata: {
+        targetRole: roleUpper,
+        source: resolved.source,
+        envVarName: resolved.envVarName,
+        mustChangePassword: shouldForceChange,
+      },
+    }).catch(() => {});
+
+    await createNotification({
+      recipientUserId: target.id,
+      branchId: target.employee?.branchId ?? null,
+      type: 'SECURITY_ALERT',
+      severity: 'WARNING',
+      title: 'Your Password Was Reset by Owner',
+      message:
+        'An Owner reset your account password to a temporary/default credential and cleared any login lockout. Please sign in and update your password immediately.',
+      entityType: 'USER',
+      entityId: target.id,
+      actionUrl: roleUpper === ROLES.CUSTOMER ? '/account/profile' : `/${roleUpper.toLowerCase()}/profile/password`,
+      dedupeKey: `admin-pwd-reset:${target.id}:${now.getTime()}`,
+    }).catch(() => {});
+
+    revalidatePath('/users');
+    revalidatePath('/owner/users');
+    revalidatePath(`/users/${target.id}`);
+    revalidatePath(`/owner/users/${target.id}`);
+
+    return {
+      success: true,
+      data: {
+        userId: target.id,
+        name: target.name,
+        email: target.email,
+        role: roleUpper,
+        temporaryPassword: resolved.password,
+        usedDefaultEnv: resolved.source === 'ROLE_DEFAULT_ENV',
+        envVarName: resolved.envVarName,
+        message:
+          resolved.source === 'ROLE_DEFAULT_ENV'
+            ? `Reset ${target.name}'s password to the ${roleUpper} default password (${resolved.envVarName}). Active sessions were revoked.`
+            : `Reset ${target.name}'s password to a generated temporary password (${roleUpper} default env var not configured). Active sessions were revoked.`,
+      },
+    };
+  } catch (error) {
+    console.error('Failed to reset user password to default:', error);
+    return {
+      success: false,
+      error: 'Unable to reset user password right now. Please try again.',
+    };
+  }
+}
+
+export async function unlockUserLoginAction(
+  targetUserId: string
+): Promise<ActionResult<{ message: string }>> {
+  try {
+    await ensureLoginSecuritySchema();
+    const actor = await requirePermission(PERMISSIONS.USERS_UPDATE);
+
+    if (actor.role.toUpperCase() !== ROLES.OWNER) {
+      return {
+        success: false,
+        error: 'Only the Owner can unlock locked login accounts.',
+      };
+    }
+
+    const target = await prisma.user.findUnique({
+      where: { id: targetUserId },
+      include: { employee: { select: { branchId: true } } },
+    });
+
+    if (!target) {
+      return { success: false, error: 'User account not found.' };
+    }
+
+    await prisma.user.update({
+      where: { id: target.id },
+      data: {
+        failedLoginAttempts: 0,
+        loginLockedUntil: null,
+      },
+    });
+
+    await createAuditLog({
+      actorUserId: actor.id,
+      branchId: target.employee?.branchId ?? null,
+      action: AUDIT_ACTIONS.USER_UPDATE,
+      entityType: AUDIT_ENTITY_TYPES.USER,
+      entityId: target.id,
+      description: `Owner unlocked login lockout for "${target.name}" (${target.email})`,
+    }).catch(() => {});
+
+    revalidatePath('/users');
+    revalidatePath('/owner/users');
+    revalidatePath(`/users/${target.id}`);
+    revalidatePath(`/owner/users/${target.id}`);
+
+    return {
+      success: true,
+      data: { message: `Unlocked login for ${target.name}.` },
+    };
+  } catch (error) {
+    console.error('Failed to unlock user login:', error);
+    return { success: false, error: 'Unable to unlock login right now.' };
   }
 }
 

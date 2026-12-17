@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useState, useTransition, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Ban,
   ShieldCheck,
+  ShieldAlert,
   Trash2,
   Mail,
   Phone,
@@ -29,6 +30,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   UserX,
+  KeyRound,
+  Lock,
+  Unlock,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -47,6 +53,8 @@ import {
   toggleUserBlockAction,
   deleteSystemUserAction,
   resetUserMfaAction,
+  resetUserToDefaultPasswordAction,
+  unlockUserLoginAction,
   type AdminUserDetail,
 } from '@/lib/users/actions';
 
@@ -99,10 +107,28 @@ export function UserDetailClient({
   const [isPending, startTransition] = useTransition();
   const [detail, setDetail] = useState(initialDetail);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [resetPwdConfirmOpen, setResetPwdConfirmOpen] = useState(false);
+  const [resetPwdResult, setResetPwdResult] = useState<{
+    email: string;
+    role: string;
+    temporaryPassword: string;
+    usedDefaultEnv: boolean;
+    envVarName: string | null;
+  } | null>(null);
+  const [copiedPwd, setCopiedPwd] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
 
   const isOwnerActor = actorRole === 'OWNER';
   const isSelf = detail.user.id === actorUserId;
   const isCustomer = detail.user.role === 'CUSTOMER';
+  const lockMinutesLeft = detail.user.loginLockedUntil
+    ? Math.max(0, Math.ceil((new Date(detail.user.loginLockedUntil).getTime() - nowMs) / 60_000))
+    : 0;
   const totalSpent = detail.orders
     .filter((o) => o.status !== 'CANCELLED' && o.status !== 'REFUNDED')
     .reduce((acc, o) => acc + o.totalAmount, 0);
@@ -157,6 +183,53 @@ export function UserDetailClient({
     });
   };
 
+  const handleResetToDefaultPassword = () => {
+    startTransition(async () => {
+      const res = await resetUserToDefaultPasswordAction(detail.user.id);
+      if (res.success && res.data) {
+        toast.success(res.data.message);
+        setDetail((prev) => ({
+          ...prev,
+          user: {
+            ...prev.user,
+            failedLoginAttempts: 0,
+            loginLockedUntil: null,
+            mustChangePassword: res.data!.role !== 'CUSTOMER',
+          },
+          activeSessions: [],
+        }));
+        setResetPwdConfirmOpen(false);
+        setCopiedPwd(false);
+        setResetPwdResult({
+          email: res.data.email,
+          role: res.data.role,
+          temporaryPassword: res.data.temporaryPassword,
+          usedDefaultEnv: res.data.usedDefaultEnv,
+          envVarName: res.data.envVarName,
+        });
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to reset password.');
+      }
+    });
+  };
+
+  const handleUnlockLogin = () => {
+    startTransition(async () => {
+      const res = await unlockUserLoginAction(detail.user.id);
+      if (res.success && res.data) {
+        toast.success(res.data.message);
+        setDetail((prev) => ({
+          ...prev,
+          user: { ...prev.user, failedLoginAttempts: 0, loginLockedUntil: null },
+        }));
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to unlock login.');
+      }
+    });
+  };
+
   return (
     <div className="space-y-6 pb-10">
       {/* Top Breadcrumb & Actions */}
@@ -185,6 +258,32 @@ export function UserDetailClient({
               {detail.user.isActive ? <Ban className="size-3.5" /> : <ShieldCheck className="size-3.5" />}
               {detail.user.isActive ? 'Block User' : 'Unblock User'}
             </Button>
+
+            {isOwnerActor && lockMinutesLeft > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isPending}
+                onClick={handleUnlockLogin}
+                className="gap-1.5 text-xs border-emerald-500/40 text-emerald-600 hover:bg-emerald-500/10"
+              >
+                <Unlock className="size-3.5" />
+                Unlock Login ({lockMinutesLeft}m)
+              </Button>
+            )}
+
+            {isOwnerActor && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isPending}
+                onClick={() => setResetPwdConfirmOpen(true)}
+                className="gap-1.5 text-xs border-sky-500/40 text-sky-600 hover:bg-sky-500/10 dark:text-sky-400"
+              >
+                <KeyRound className="size-3.5" />
+                Reset Default Password
+              </Button>
+            )}
 
             {isOwnerActor && detail.user.totpEnabled && (
               <Button
@@ -234,6 +333,16 @@ export function UserDetailClient({
                 ) : (
                   <Badge variant="destructive" className="text-[11px] gap-1">
                     <UserX className="size-3" /> Blocked
+                  </Badge>
+                )}
+                {lockMinutesLeft > 0 && (
+                  <Badge variant="destructive" className="text-[11px] gap-1">
+                    <Lock className="size-3" /> Locked ({lockMinutesLeft}m)
+                  </Badge>
+                )}
+                {detail.securityEvents.some((e) => e.isFlagged && !e.isAcknowledged) && (
+                  <Badge variant="outline" className="border-amber-500/40 text-amber-600 bg-amber-500/10 text-[11px] gap-1">
+                    <ShieldAlert className="size-3" /> Suspicious Activity
                   </Badge>
                 )}
               </div>
@@ -520,6 +629,72 @@ export function UserDetailClient({
 
         {/* Sessions & Activity Timeline Tab */}
         <TabsContent value="activity" className="space-y-4">
+          {/* Suspicious Activity & Security Events */}
+          <Card className={detail.securityEvents.some((e) => e.isFlagged) ? 'border-amber-500/40' : ''}>
+            <CardHeader className="pb-3 border-b">
+              <CardTitle className="text-base flex items-center gap-2">
+                <ShieldAlert className="size-4 text-amber-600" />
+                Suspicious Activity &amp; Security Events ({detail.securityEvents.length})
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Failed-attempt lockouts, default password resets, and captured client system details.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-4 space-y-2.5 max-h-96 overflow-y-auto">
+              {detail.securityEvents.length === 0 ? (
+                <p className="text-xs text-muted-foreground text-center py-4">
+                  No suspicious login events recorded for this account.
+                </p>
+              ) : (
+                detail.securityEvents.map((ev) => {
+                  const sys = ev.systemDetails || {};
+                  const screen = typeof sys.screenResolution === 'string' ? sys.screenResolution : null;
+                  const tz = typeof sys.clientTimezone === 'string' ? sys.clientTimezone : null;
+                  return (
+                    <div
+                      key={ev.id}
+                      className={`rounded-xl border p-3 text-xs space-y-1.5 ${
+                        ev.severity === 'CRITICAL'
+                          ? 'border-destructive/40 bg-destructive/5'
+                          : ev.isFlagged
+                            ? 'border-amber-500/40 bg-amber-500/5'
+                            : 'bg-muted/20'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant={ev.severity === 'CRITICAL' ? 'destructive' : 'outline'} className="text-[10px]">
+                            {ev.eventType.replace(/_/g, ' ')}
+                          </Badge>
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            Attempts: {ev.attemptCount}
+                          </span>
+                          {ev.resetToDefault && (
+                            <Badge variant="outline" className="text-[10px] border-sky-500/40 text-sky-600">
+                              Reset to Default
+                            </Badge>
+                          )}
+                        </div>
+                        <span className="text-[11px] font-mono text-muted-foreground">
+                          {formatIst(ev.createdAt)}
+                        </span>
+                      </div>
+                      <p className="text-foreground">{ev.message}</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 text-[11px] text-muted-foreground pt-1 border-t border-border/50">
+                        <div>IP: <span className="font-mono text-foreground">{ev.ipAddress || '—'}</span></div>
+                        <div>Location: <span className="text-foreground">{ev.geoLocation || '—'}</span></div>
+                        <div>Device: <span className="text-foreground">{ev.deviceLabel || '—'}</span></div>
+                        <div>Portal: <span className="font-mono text-foreground">{ev.portal || '—'}</span></div>
+                        <div>Screen/TZ: <span className="text-foreground">{screen || '—'} · {tz || '—'}</span></div>
+                        <div className="truncate" title={ev.userAgent || ''}>UA: {ev.userAgent || '—'}</div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </CardContent>
+          </Card>
+
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Card>
               <CardHeader className="pb-3 border-b">
@@ -720,6 +895,91 @@ export function UserDetailClient({
           </div>
         </TabsContent>
       </Tabs>
+
+      {/* Reset Password Confirmation Dialog */}
+      <Dialog open={resetPwdConfirmOpen} onOpenChange={setResetPwdConfirmOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <KeyRound className="size-5 text-sky-600 dark:text-sky-400" />
+              Reset Password to Default
+            </DialogTitle>
+            <DialogDescription className="text-xs space-y-1.5 pt-1">
+              <span className="block">
+                Reset password for <strong className="text-foreground">{detail.user.name}</strong> ({detail.user.email}, role: {detail.user.role})?
+              </span>
+              <span className="block">
+                This resets to the configured default role password (or a temporary password if unset), clears any lockout, and terminates all active sessions.
+              </span>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" onClick={() => setResetPwdConfirmOpen(false)} disabled={isPending}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={handleResetToDefaultPassword} disabled={isPending} className="gap-1.5">
+              {isPending && <Loader2 className="size-3.5 animate-spin" />}
+              Reset to Default
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reset Password Result Dialog */}
+      <Dialog open={!!resetPwdResult} onOpenChange={(o) => !o && setResetPwdResult(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <KeyRound className="size-5 text-primary" />
+              Password Reset Complete
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Active sessions were revoked and any login lockout was cleared.
+            </DialogDescription>
+          </DialogHeader>
+          {resetPwdResult && (
+            <div className="space-y-3 rounded-lg border border-border/80 bg-muted/40 p-4 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Account</span>
+                <span className="font-mono text-foreground">{resetPwdResult.email}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Source</span>
+                <Badge variant="outline" className="text-[10px]">
+                  {resetPwdResult.role} • {resetPwdResult.usedDefaultEnv && resetPwdResult.envVarName ? resetPwdResult.envVarName : 'Generated Temporary'}
+                </Badge>
+              </div>
+              <div className="space-y-1 pt-1">
+                <span className="text-muted-foreground block">New Login Password</span>
+                <div className="flex items-center justify-between rounded-md border bg-background px-3 py-2">
+                  <span className="font-mono text-sm font-bold text-primary select-all">
+                    {resetPwdResult.temporaryPassword}
+                  </span>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(resetPwdResult.temporaryPassword);
+                      setCopiedPwd(true);
+                      toast.success('Password copied');
+                      setTimeout(() => setCopiedPwd(false), 2000);
+                    }}
+                    aria-label="Copy reset password"
+                  >
+                    {copiedPwd ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button size="sm" onClick={() => setResetPwdResult(null)}>
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

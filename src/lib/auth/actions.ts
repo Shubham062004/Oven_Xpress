@@ -1,6 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { headers } from 'next/headers';
 
 import { prisma } from '@/lib/db/prisma';
 import { verifyPassword, hashPassword, DUMMY_BCRYPT_HASH } from '@/lib/auth/password';
@@ -34,6 +35,13 @@ import {
   resetLoginRateLimit,
   validateHoneypot,
 } from '@/lib/security/abuse-protection';
+import { ensureLoginSecuritySchema } from '@/lib/auth/security-schema-ensure';
+import { getRemainingLockSeconds } from '@/lib/auth/login-security-core';
+import { extractRequestSystemDetails } from '@/lib/auth/system-details';
+import {
+  clearLoginFailuresOnSuccess,
+  handleFailedPasswordAttempt,
+} from '@/lib/auth/login-security';
 import {
   buildPhoneMatchVariants,
   normalizeEmailAddress,
@@ -56,6 +64,17 @@ export interface LoginFormState extends ActionResult {
   unverified?: boolean;
   mfaRequired?: boolean;
   mfaHint?: string;
+  lockedUntilIso?: string;
+  lockRemainingSeconds?: number;
+  flaggedEvent?: boolean;
+  flaggedDetails?: {
+    attemptCount: number;
+    ipAddress: string;
+    deviceLabel: string;
+    geoLocation: string;
+    timestampIst: string;
+    resetApplied: boolean;
+  };
 }
 
 export interface RegisterFormState extends ActionResult {
@@ -124,7 +143,15 @@ export async function loginAction(
   const password = formData.get('password');
   const callbackUrl = (formData.get('callbackUrl') as string) || '';
   const portal = (formData.get('portal') as string) || 'customer';
+  const clientSystemMetaRaw = (formData.get('clientSystemMeta') as string) || null;
   const clientCtx = await getClientContext();
+
+  let headerList: Headers = new Headers();
+  try {
+    headerList = await headers();
+  } catch {
+    // Fallback empty headers outside HTTP request context
+  }
 
   // 1. Anti-Bot Honeypot Protection
   if (!validateHoneypot(formData)) {
@@ -167,46 +194,66 @@ export async function loginAction(
   const { email: cleanIdentifier, password: cleanPassword, portal: activePortal } =
     validationResult.data;
 
-  // 3. Abuse Protection: Dual-layer rate limiting (per-identifier: 5/15m + per-IP: 25/15m)
-  const abuseCheck = await checkLoginAbuse({
-    email: cleanIdentifier,
-    clientIp: clientCtx.ipAddress ?? undefined,
+  const systemDetails = extractRequestSystemDetails({
+    headerList,
+    portal: activePortal,
+    clientMetaRaw: clientSystemMetaRaw,
+    attemptedIdentifier: cleanIdentifier,
   });
 
-  if (!abuseCheck.allowed) {
-    logAuthAttempt({
-      event: 'AUTH_LOGIN_THROTTLED',
-      success: false,
-      email: cleanIdentifier,
-      clientIp: clientCtx.ipAddress ?? undefined,
-      userAgent: clientCtx.userAgent ?? undefined,
-      reason: abuseCheck.reason || 'Login throttled due to excessive failed attempts',
-      details: { retryAfterSeconds: abuseCheck.retryAfterSeconds },
+  // 3. IP-level anti-stuffing guard (per-account progressive locks are enforced atomically via PostgreSQL)
+  if (clientCtx.ipAddress) {
+    const ipLimit = await checkRateLimit(`login-ip:${clientCtx.ipAddress}`, {
+      windowMs: 15 * 60 * 1000,
+      maxRequests: 60,
     });
-
-    const minutesLeft = Math.ceil(abuseCheck.retryAfterSeconds / 60);
-    return {
-      success: false,
-      error: `Too many login attempts. Account temporarily throttled. Please try again in ${minutesLeft} minute(s).`,
-    };
+    if (!ipLimit.allowed) {
+      logAuthAttempt({
+        event: 'AUTH_LOGIN_THROTTLED',
+        success: false,
+        email: cleanIdentifier,
+        clientIp: clientCtx.ipAddress ?? undefined,
+        userAgent: clientCtx.userAgent ?? undefined,
+        reason: 'IP address throttled due to excessive authentication attempts',
+        details: { retryAfterSeconds: ipLimit.retryAfterSeconds },
+      });
+      const minutesLeft = Math.max(1, Math.ceil(ipLimit.retryAfterSeconds / 60));
+      return {
+        success: false,
+        error: `Too many login attempts from your network. Please try again in ${minutesLeft} minute(s).`,
+      };
+    }
   }
 
   try {
     await ensureSessionHistorySchema();
-    // 2. Query user by email or phone
+    await ensureLoginSecuritySchema();
+    // 4. Query user by email or phone
     const user = await prisma.user.findFirst({
       where: buildIdentifierWhereClause(cleanIdentifier),
-      include: { role: { select: { name: true } } },
+      include: {
+        role: { select: { name: true } },
+        employee: { select: { branchId: true } },
+      },
     });
 
     const cleanEmail = user?.email || cleanIdentifier;
 
     if (!user) {
+      // Rate-limit unknown identifier probing while preserving timing invariance
+      const unknownCheck = await checkRateLimit(
+        `login-unknown:${cleanIdentifier.trim().toLowerCase()}`,
+        {
+          windowMs: 15 * 60 * 1000,
+          maxRequests: 5,
+        }
+      );
+
       // Execute dummy bcrypt comparison to guarantee constant-time response against timing enumeration
       await verifyPassword(cleanPassword, DUMMY_BCRYPT_HASH);
 
       logAuthAttempt({
-        event: 'AUTH_LOGIN_FAILURE',
+        event: unknownCheck.allowed ? 'AUTH_LOGIN_FAILURE' : 'AUTH_LOGIN_THROTTLED',
         success: false,
         email: cleanEmail,
         clientIp: clientCtx.ipAddress ?? undefined,
@@ -218,8 +265,22 @@ export async function loginAction(
         action: AUDIT_ACTIONS.AUTH_LOGIN_FAILED,
         entityType: AUDIT_ENTITY_TYPES.SESSION,
         description: 'Failed login attempt: User not found',
-        metadata: { attemptedEmail: cleanEmail.toLowerCase(), reason: 'USER_NOT_FOUND' },
+        ipAddress: systemDetails.ipAddress,
+        userAgent: systemDetails.userAgent,
+        metadata: {
+          attemptedEmail: cleanEmail.toLowerCase(),
+          reason: 'USER_NOT_FOUND',
+          systemDetails,
+        },
       }).catch((e) => console.error('Failed to create audit log for failed login:', e));
+
+      if (!unknownCheck.allowed) {
+        const minutesLeft = Math.max(1, Math.ceil(unknownCheck.retryAfterSeconds / 60));
+        return {
+          success: false,
+          error: `Too many login attempts. Please try again in ${minutesLeft} minute(s).`,
+        };
+      }
 
       return {
         success: false,
@@ -227,7 +288,7 @@ export async function loginAction(
       };
     }
 
-    // 3. Verify user active status
+    // 5. Verify user active status
     if (!user.isActive) {
       // Execute dummy compare to preserve timing invariance
       await verifyPassword(cleanPassword, DUMMY_BCRYPT_HASH);
@@ -244,10 +305,13 @@ export async function loginAction(
 
       await createAuditLog({
         actorUserId: user.id,
+        branchId: user.employee?.branchId ?? null,
         action: AUDIT_ACTIONS.AUTH_LOGIN_FAILED,
         entityType: AUDIT_ENTITY_TYPES.SESSION,
         description: `Failed login attempt: Account deactivated for ${user.email}`,
-        metadata: { email: user.email, reason: 'ACCOUNT_DEACTIVATED' },
+        ipAddress: systemDetails.ipAddress,
+        userAgent: systemDetails.userAgent,
+        metadata: { email: user.email, reason: 'ACCOUNT_DEACTIVATED', systemDetails },
       }).catch((e) => console.error('Failed to create audit log for deactivated login:', e));
 
       return {
@@ -256,34 +320,62 @@ export async function loginAction(
       };
     }
 
-    // 4. Verify password hash
-    const isPasswordValid = await verifyPassword(cleanPassword, user.passwordHash);
-    if (!isPasswordValid) {
+    // 6. Enforce active login lockout window BEFORE verifying password
+    const lockRemainingSeconds = getRemainingLockSeconds(user.loginLockedUntil);
+    if (lockRemainingSeconds > 0) {
+      await verifyPassword(cleanPassword, DUMMY_BCRYPT_HASH);
+      const minutesLeft = Math.max(1, Math.ceil(lockRemainingSeconds / 60));
+
       logAuthAttempt({
-        event: 'AUTH_LOGIN_FAILURE',
+        event: 'AUTH_LOGIN_THROTTLED',
         success: false,
         email: cleanEmail,
         userId: user.id,
         clientIp: clientCtx.ipAddress ?? undefined,
         userAgent: clientCtx.userAgent ?? undefined,
-        reason: 'INVALID_CREDENTIALS',
+        reason: 'ACCOUNT_LOGIN_LOCKED',
+        details: {
+          lockRemainingSeconds,
+          failedLoginAttempts: user.failedLoginAttempts,
+        },
       });
-
-      await createAuditLog({
-        actorUserId: user.id,
-        action: AUDIT_ACTIONS.AUTH_LOGIN_FAILED,
-        entityType: AUDIT_ENTITY_TYPES.SESSION,
-        description: `Failed login attempt: Invalid password for ${user.email}`,
-        metadata: { email: user.email, reason: 'INVALID_CREDENTIALS' },
-      }).catch((e) => console.error('Failed to create audit log for invalid password:', e));
 
       return {
         success: false,
-        error: 'Invalid email or password.',
+        error: `Login is temporarily locked due to repeated failed attempts. Please try again in ${minutesLeft} minute(s).`,
+        lockedUntilIso: user.loginLockedUntil?.toISOString(),
+        lockRemainingSeconds,
       };
     }
 
-    // 4b. Enforce portal separation (/staff/login rejects Customer credentials)
+    // 7. Verify password hash & handle progressive lockout / Owner 10th-attempt default reset
+    const isPasswordValid = await verifyPassword(cleanPassword, user.passwordHash);
+    if (!isPasswordValid) {
+      const failureResult = await handleFailedPasswordAttempt({
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          failedLoginAttempts: user.failedLoginAttempts,
+          loginLockedUntil: user.loginLockedUntil,
+        },
+        systemDetails,
+        portal: activePortal,
+        branchId: user.employee?.branchId ?? null,
+      });
+
+      return {
+        success: false,
+        error: failureResult.loginErrorMessage,
+        flaggedEvent: failureResult.flaggedEvent,
+        flaggedDetails: failureResult.flaggedDetails,
+        lockedUntilIso: failureResult.lockedUntilIso,
+        lockRemainingSeconds: failureResult.lockRemainingSeconds,
+      };
+    }
+
+    // 7b. Enforce portal separation (/staff/login rejects Customer credentials)
     const roleUpper = (user.role?.name || 'STAFF').toUpperCase();
     if (activePortal === 'staff' && roleUpper === ROLES.CUSTOMER) {
       return {
@@ -293,7 +385,7 @@ export async function loginAction(
       };
     }
 
-    // 5. Enforce email verification if required
+    // 8. Enforce email verification if required
     const requireEmailVerification = process.env.REQUIRE_EMAIL_VERIFICATION === 'true';
     if (requireEmailVerification && !user.emailVerified) {
       return {
@@ -303,8 +395,11 @@ export async function loginAction(
       };
     }
 
-    // Success: clear rate limiter
-    await resetLoginRateLimit(cleanIdentifier, clientCtx.ipAddress ?? undefined);
+    // Success: clear failure counters & rate limiter
+    await Promise.all([
+      clearLoginFailuresOnSuccess(user.id),
+      resetLoginRateLimit(cleanIdentifier, clientCtx.ipAddress ?? undefined),
+    ]);
 
     // 5b. Require TOTP 2FA challenge if enrolled on this account
     if (user.totpEnabled && user.totpSecretEnc) {

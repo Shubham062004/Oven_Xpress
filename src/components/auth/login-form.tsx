@@ -1,7 +1,18 @@
 'use client';
 
 import { useActionState, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clock, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Mail,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
@@ -51,8 +62,46 @@ export function LoginForm({ portal = 'customer', otpLoginEnabled = false }: Logi
   const [showPassword, setShowPassword] = useState(false);
   const [emailValue, setEmailValue] = useState('');
   const [passwordValue, setPasswordValue] = useState('');
+  const [lockCountdownSec, setLockCountdownSec] = useState<number>(0);
   const canUsePhoneOtp = portal === 'customer' && otpLoginEnabled;
   const showMfaStep = Boolean((state?.mfaRequired || mfaState?.mfaRequired) && !mfaCancelled);
+  const activeLockCountdownSec = state?.lockedUntilIso ? lockCountdownSec : 0;
+
+  useEffect(() => {
+    if (!state?.lockedUntilIso) return;
+    const targetMs = new Date(state.lockedUntilIso).getTime();
+    const updateRemaining = () => {
+      const rem = Math.max(0, Math.ceil((targetMs - Date.now()) / 1000));
+      setLockCountdownSec(rem);
+    };
+    const initTimer = setTimeout(updateRemaining, 0);
+    const interval = setInterval(updateRemaining, 1000);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(interval);
+    };
+  }, [state?.lockedUntilIso]);
+
+  const collectClientSystemMeta = (): string => {
+    if (typeof window === 'undefined') return '{}';
+    try {
+      const nav = window.navigator as Navigator & { deviceMemory?: number };
+      const payload = {
+        screenResolution: `${window.screen.width}x${window.screen.height}`,
+        viewport: `${window.innerWidth}x${window.innerHeight}`,
+        clientTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
+        language: nav.language || null,
+        platform: nav.platform || null,
+        hardwareConcurrency:
+          typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : null,
+        deviceMemory: typeof nav.deviceMemory === 'number' ? nav.deviceMemory : null,
+        touchSupport: (nav.maxTouchPoints ?? 0) > 0,
+      };
+      return JSON.stringify(payload);
+    } catch {
+      return '{}';
+    }
+  };
 
   useEffect(() => {
     const redirect = mfaState?.success
@@ -210,13 +259,46 @@ export function LoginForm({ portal = 'customer', otpLoginEnabled = false }: Logi
         </form>
       ) : (
         <>
-          {state?.error && (
+          {state?.flaggedEvent ? (
+            <Alert variant="destructive" className="border-destructive bg-destructive/10">
+              <ShieldAlert className="size-4" />
+              <AlertTitle className="font-bold">Flagged this event.</AlertTitle>
+              <AlertDescription className="text-xs space-y-2 mt-1">
+                <p>{state.error}</p>
+                {state.flaggedDetails && (
+                  <div className="rounded-lg border border-destructive/30 bg-background/70 p-2.5 text-[11px] space-y-1 text-foreground">
+                    <div>
+                      <strong>Attempts:</strong> {state.flaggedDetails.attemptCount} ·{' '}
+                      <strong>Time:</strong> {state.flaggedDetails.timestampIst}
+                    </div>
+                    <div>
+                      <strong>IP:</strong> <span className="font-mono">{state.flaggedDetails.ipAddress}</span> ·{' '}
+                      <strong>Location:</strong> {state.flaggedDetails.geoLocation}
+                    </div>
+                    <div>
+                      <strong>Device:</strong> {state.flaggedDetails.deviceLabel}
+                    </div>
+                  </div>
+                )}
+              </AlertDescription>
+            </Alert>
+          ) : state?.error ? (
             <Alert variant="destructive">
               <AlertCircle className="size-4" />
-              <AlertTitle>Authentication Failed</AlertTitle>
-              <AlertDescription className="text-xs">{state.error}</AlertDescription>
+              <AlertTitle>
+                {activeLockCountdownSec > 0 ? 'Account Login Locked' : 'Authentication Failed'}
+              </AlertTitle>
+              <AlertDescription className="text-xs space-y-1">
+                <p>{state.error}</p>
+                {activeLockCountdownSec > 0 && (
+                  <p className="font-mono text-[11px] font-semibold">
+                    Retry available in {Math.floor(activeLockCountdownSec / 60)}:
+                    {String(activeLockCountdownSec % 60).padStart(2, '0')}
+                  </p>
+                )}
+              </AlertDescription>
             </Alert>
-          )}
+          ) : null}
 
           {state?.unverified && (
             <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
@@ -234,6 +316,7 @@ export function LoginForm({ portal = 'customer', otpLoginEnabled = false }: Logi
           <form
             action={(fd) => {
               setMfaCancelled(false);
+              fd.set('clientSystemMeta', collectClientSystemMeta());
               formAction(fd);
             }}
             className="space-y-4"

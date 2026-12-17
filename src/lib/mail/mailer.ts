@@ -3,6 +3,7 @@ import { maskEmail } from '@/lib/security/pii-mask';
 import {
   buildEmailVerificationEmail,
   buildPasswordResetEmail,
+  buildSecurityAlertEmail,
 } from './templates';
 
 export interface MailAttachment {
@@ -186,6 +187,45 @@ export async function sendEmailVerificationEmail(
   options?: SendMailOptions
 ): Promise<MailSendResult> {
   const rendered = buildEmailVerificationEmail(params);
+  return sendTransactionalMail(
+    {
+      to: params.to,
+      subject: rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
+    },
+    options
+  );
+}
+
+export async function sendSecurityAlertEmail(
+  params: {
+    to: string | string[];
+    recipientName?: string | null;
+    subject: string;
+    headline: string;
+    summary: string;
+    targetName: string;
+    targetEmail: string;
+    targetRole: string;
+    attemptCount: number;
+    actionTaken: string;
+    systemDetails: {
+      ipAddress: string;
+      geoLocation: string;
+      deviceLabel: string;
+      portal: string;
+      capturedAtIst: string;
+      userAgent: string;
+      screenResolution?: string | null;
+      clientTimezone?: string | null;
+      clientLanguage?: string | null;
+    };
+    actionUrl?: string;
+  },
+  options?: SendMailOptions
+): Promise<MailSendResult> {
+  const rendered = buildSecurityAlertEmail(params);
   return sendTransactionalMail(
     {
       to: params.to,

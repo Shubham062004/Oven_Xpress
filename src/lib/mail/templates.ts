@@ -161,3 +161,104 @@ export function buildEmailVerificationEmail(params: {
 
   return { subject, html, text };
 }
+
+export function buildSecurityAlertEmail(params: {
+  recipientName?: string | null;
+  subject: string;
+  headline: string;
+  summary: string;
+  targetName: string;
+  targetEmail: string;
+  targetRole: string;
+  attemptCount: number;
+  actionTaken: string;
+  systemDetails: {
+    ipAddress: string;
+    geoLocation: string;
+    deviceLabel: string;
+    portal: string;
+    capturedAtIst: string;
+    userAgent: string;
+    screenResolution?: string | null;
+    clientTimezone?: string | null;
+    clientLanguage?: string | null;
+  };
+  actionUrl?: string;
+}): { subject: string; html: string; text: string } {
+  const greetingName = params.recipientName?.trim()
+    ? escapeHtml(params.recipientName.trim())
+    : 'there';
+  const safeHeadline = escapeHtml(params.headline);
+  const safeSummary = escapeHtml(params.summary);
+  const safeTargetName = escapeHtml(params.targetName);
+  const safeTargetEmail = escapeHtml(params.targetEmail);
+  const safeTargetRole = escapeHtml(params.targetRole);
+  const safeActionTaken = escapeHtml(params.actionTaken);
+  const sd = params.systemDetails;
+
+  const rows: Array<[string, string]> = [
+    ['Account', `${params.targetName} (${params.targetEmail}) — ${params.targetRole}`],
+    ['Failed Attempts', String(params.attemptCount)],
+    ['Action Taken', params.actionTaken],
+    ['Timestamp (IST)', sd.capturedAtIst],
+    ['Portal', sd.portal],
+    ['IP Address', sd.ipAddress],
+    ['Location', sd.geoLocation],
+    ['Device / OS', sd.deviceLabel],
+    ['Screen / Timezone', `${sd.screenResolution || '—'} · ${sd.clientTimezone || '—'} (${sd.clientLanguage || '—'})`],
+    ['User-Agent', sd.userAgent],
+  ];
+
+  const tableRowsHtml = rows
+    .map(
+      ([label, val]) => `
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #e7e5e4;font-size:12px;font-weight:700;color:#57534e;width:140px;vertical-align:top;">${escapeHtml(label)}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e7e5e4;font-size:12px;color:#1c1917;word-break:break-word;">${escapeHtml(val)}</td>
+        </tr>`
+    )
+    .join('');
+
+  const ctaHtml = params.actionUrl
+    ? `<p style="margin:20px 0 0;">
+        <a href="${escapeHtml(params.actionUrl)}" style="display:inline-block;background-color:#dc2626;color:#ffffff;font-weight:700;font-size:13px;text-decoration:none;padding:10px 18px;border-radius:8px;">
+          Review Security Activity
+        </a>
+      </p>`
+    : '';
+
+  const bodyHtml = `
+    <div style="margin:0 0 14px;padding:10px 12px;border-radius:8px;background-color:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:13px;font-weight:700;">
+      Security Alert — ${safeHeadline}
+    </div>
+    <p style="margin:0 0 12px;">Hi ${greetingName},</p>
+    <p style="margin:0 0 16px;">${safeSummary}</p>
+    <p style="margin:0 0 12px;font-size:13px;color:#44403c;">
+      <strong>Account:</strong> ${safeTargetName} (${safeTargetEmail}) · <strong>Role:</strong> ${safeTargetRole}<br/>
+      <strong>Action:</strong> ${safeActionTaken}
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e7e5e4;border-radius:8px;border-collapse:collapse;background-color:#fafaf9;">
+      ${tableRowsHtml}
+    </table>
+    ${ctaHtml}
+  `;
+
+  const html = buildTransactionalHtmlShell({
+    title: params.subject,
+    preheader: params.summary,
+    bodyHtml,
+  });
+
+  const text = [
+    `SECURITY ALERT: ${params.headline}`,
+    '',
+    `Hi ${params.recipientName?.trim() || 'there'},`,
+    '',
+    params.summary,
+    '',
+    ...rows.map(([k, v]) => `${k}: ${v}`),
+    ...(params.actionUrl ? ['', `Review Security Activity: ${params.actionUrl}`] : []),
+  ].join('\n');
+
+  return { subject: params.subject, html, text };
+}

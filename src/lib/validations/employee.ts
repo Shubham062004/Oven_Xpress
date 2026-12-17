@@ -45,11 +45,21 @@ export function generateTemporaryEmployeePassword(): string {
   return chars.join('');
 }
 
-export function resolveEmployeeInitialPassword(): string {
-  const envPwd =
-    typeof process !== 'undefined' ? process.env.DEFAULT_EMPLOYEE_PASSWORD?.trim() : '';
-  if (envPwd && envPwd.length >= 8) {
-    return envPwd;
+export function resolveEmployeeInitialPassword(roleName?: string): string {
+  const upper = (roleName || '').trim().toUpperCase();
+  if (typeof process !== 'undefined') {
+    if (upper === 'MANAGER') {
+      const managerPwd = process.env.SEED_MANAGER_PASSWORD?.trim();
+      if (managerPwd && managerPwd.length >= 8) return managerPwd;
+    }
+    if (upper === 'STAFF') {
+      const staffPwd = process.env.SEED_STAFF_PASSWORD?.trim();
+      if (staffPwd && staffPwd.length >= 8) return staffPwd;
+    }
+    const envPwd = process.env.DEFAULT_EMPLOYEE_PASSWORD?.trim();
+    if (envPwd && envPwd.length >= 8) {
+      return envPwd;
+    }
   }
   return generateTemporaryEmployeePassword();
 }

@@ -14,8 +14,10 @@ import {
   Bug,
   Edit3,
   Heart,
+  ShieldAlert,
 } from 'lucide-react';
 import { logoutAction } from '@/lib/auth/actions';
+import { ensureLoginSecuritySchema } from '@/lib/auth/security-schema-ensure';
 import { SavedAddressesCard } from '@/components/customer/saved-addresses-card';
 import { ReorderButton } from '@/components/customer/reorder-button';
 import type { SavedCustomerAddress } from '@/lib/customer/customer-profile-actions';
@@ -34,26 +36,32 @@ export const metadata: Metadata = {
 
 export default async function CustomerAccountPage() {
   const user = await requireAuthentication('/account');
+  await ensureLoginSecuritySchema();
 
-  const dbUser = await prisma.user.findUnique({
-    where: { id: user.id },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      phone: true,
-      avatarUrl: true,
-      createdAt: true,
-      addresses: true,
-      customer: {
-        select: {
-          id: true,
-          phone: true,
-          address: true,
+  const [dbUser, unresolvedSecurityCount] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: user.id },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        avatarUrl: true,
+        createdAt: true,
+        addresses: true,
+        customer: {
+          select: {
+            id: true,
+            phone: true,
+            address: true,
+          },
         },
       },
-    },
-  });
+    }),
+    prisma.loginSecurityEvent.count({
+      where: { userId: user.id, isFlagged: true, isAcknowledged: false },
+    }),
+  ]);
 
   const rawAddresses = (dbUser?.addresses as unknown) || [];
   const savedAddresses: SavedCustomerAddress[] = Array.isArray(rawAddresses)
@@ -116,6 +124,26 @@ export default async function CustomerAccountPage() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      {unresolvedSecurityCount > 0 && (
+        <Link
+          href="/account/profile#security-activity"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-xs hover:bg-destructive/15 transition-colors"
+        >
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="size-4 text-destructive shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-destructive">
+                Suspicious Activity Alert ({unresolvedSecurityCount})
+              </p>
+              <p className="text-foreground/90">
+                Failed login attempts triggered a security lock on your account. Tap to view IP, device details, and secure your profile.
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="size-4 text-destructive shrink-0" />
+        </Link>
+      )}
+
       {/* Profile Header */}
       <div className="bg-card rounded-3xl border border-border/70 p-6 sm:p-8 shadow-xs flex flex-col sm:flex-row items-center sm:items-start justify-between gap-6 text-center sm:text-left">
         <div className="flex flex-col sm:flex-row items-center gap-4">

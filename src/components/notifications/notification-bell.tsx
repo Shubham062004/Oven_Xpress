@@ -21,6 +21,7 @@ import {
   Tag,
   XCircle,
   Loader2,
+  ShieldAlert,
 } from 'lucide-react';
 import { isRecoveryCouponActionUrl } from '@/lib/coupons/recovery-utils';
 import { Button } from '@/components/ui/button';
@@ -94,6 +95,8 @@ function getTypeIcon(type: string) {
       return <Calendar className="w-3.5 h-3.5" />;
     case 'ORDER_CANCELLATION_REQUEST':
       return <XCircle className="w-3.5 h-3.5 text-rose-500" />;
+    case 'SECURITY_ALERT':
+      return <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />;
     default:
       return <Info className="w-3.5 h-3.5" />;
   }

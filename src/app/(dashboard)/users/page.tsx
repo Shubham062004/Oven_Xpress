@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Shield } from 'lucide-react';
 import { UserListClient, type UserItem } from '@/components/users/user-list-client';
 import { isDemoOrNonPrimarySeedUser } from '@/lib/users/cleanup-rules';
+import { ensureLoginSecuritySchema } from '@/lib/auth/security-schema-ensure';
 
 export const metadata = {
   title: 'Staff & Users',
@@ -20,6 +21,7 @@ export default async function UsersPage() {
   let unlinkedEmployeesCount = 0;
 
   try {
+    await ensureLoginSecuritySchema();
     const where = !scope.isAllBranches
       ? { employee: { branchId: { in: scope.branchIds } } }
       : {};
@@ -34,6 +36,9 @@ export default async function UsersPage() {
           phone: true,
           isActive: true,
           mustChangePassword: true,
+          failedLoginAttempts: true,
+          loginLockedUntil: true,
+          suspiciousFlaggedAt: true,
           createdAt: true,
           role: {
             select: { name: true },
@@ -49,6 +54,13 @@ export default async function UsersPage() {
           customer: {
             select: { id: true, phone: true },
           },
+          _count: {
+            select: {
+              loginSecurityEvents: {
+                where: { isAcknowledged: false, isFlagged: true },
+              },
+            },
+          },
         },
         orderBy: { createdAt: 'asc' },
       }),
@@ -62,7 +74,10 @@ export default async function UsersPage() {
         : Promise.resolve(0),
     ]);
 
-    users = rawUsers;
+    users = rawUsers.map(({ _count, ...rest }) => ({
+      ...rest,
+      unresolvedAlertsCount: _count.loginSecurityEvents,
+    }));
     unlinkedEmployeesCount = unlinkedCount;
   } catch (err) {
     console.error('Failed to load users from database:', err);

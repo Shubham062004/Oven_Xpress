@@ -26,6 +26,7 @@ import {
   Tag,
   XCircle,
   Loader2,
+  ShieldAlert,
 } from 'lucide-react';
 import { isRecoveryCouponActionUrl } from '@/lib/coupons/recovery-utils';
 import { Card, CardContent } from '@/components/ui/card';
@@ -130,6 +131,8 @@ function getTypeMeta(type: string): { label: string; icon: React.ReactNode } {
       return { label: 'Leave Status', icon: <Calendar className="w-3.5 h-3.5 text-emerald-500" /> };
     case 'ORDER_CANCELLATION_REQUEST':
       return { label: 'Order Cancel Request', icon: <XCircle className="w-3.5 h-3.5 text-rose-500" /> };
+    case 'SECURITY_ALERT':
+      return { label: 'Security Alert', icon: <ShieldAlert className="w-3.5 h-3.5 text-rose-500" /> };
     default:
       return { label: 'Operational Alert', icon: <Info className="w-3.5 h-3.5" /> };
   }
@@ -589,6 +592,7 @@ export function NotificationCenterClient({
               <SelectItem value="LEAVE_STATUS">Leave Status</SelectItem>
               <SelectItem value="ORDER_CANCELLATION_REQUEST">Order Cancel Requests</SelectItem>
               <SelectItem value="BUG_REPORT">Bug Reports</SelectItem>
+              <SelectItem value="SECURITY_ALERT">Security Alerts</SelectItem>
             </SelectContent>
           </Select>
 

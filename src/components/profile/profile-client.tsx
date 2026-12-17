@@ -2,27 +2,32 @@
 
 import { useMemo, useRef, useState, useTransition } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
 import {
   Camera,
   Check,
+  CheckCheck,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
+  Globe,
   Laptop,
   Loader2,
   Lock,
   LogOut,
+  Monitor,
   Moon,
   ShieldAlert,
   Smartphone,
   Sun,
   Trash2,
 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -37,6 +42,8 @@ import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   type ProfileDetails,
+  acknowledgeAllSecurityEventsAction,
+  acknowledgeSecurityEventAction,
   changePasswordAction,
   revokeOtherSessionsAction,
   updateProfileAction,
@@ -295,7 +302,17 @@ export function ProfileClient({
     (s) => !s.isCurrent
   ).length;
   const isStaffOnly = profileData.user.role.toUpperCase() === 'STAFF';
+  const isOwnerUser = profileData.user.role.toUpperCase() === 'OWNER';
   const missingFields = profileData.employee?.missingFields ?? [];
+  const unresolvedOwnEvents = profileData.securityEvents.filter(
+    (e) => e.isFlagged && !e.isAcknowledged
+  );
+  const unresolvedSystemEvents = isOwnerUser
+    ? profileData.systemSecurityEvents.filter((e) => e.isFlagged && !e.isAcknowledged)
+    : [];
+  const totalUnresolvedSecurityCount = isOwnerUser
+    ? new Set([...unresolvedOwnEvents, ...unresolvedSystemEvents].map((e) => e.id)).size
+    : unresolvedOwnEvents.length;
 
   const totalSessionPages = Math.max(
     1,
@@ -503,6 +520,54 @@ export function ProfileClient({
     });
   };
 
+  const handleAcknowledgeEvent = (eventId: string) => {
+    startTransition(async () => {
+      const res = await acknowledgeSecurityEventAction(eventId);
+      if (res.success) {
+        const ackIso = new Date().toISOString();
+        setProfileData((prev) => ({
+          ...prev,
+          securityEvents: prev.securityEvents.map((ev) =>
+            ev.id === eventId ? { ...ev, isAcknowledged: true, acknowledgedAt: ackIso } : ev
+          ),
+          systemSecurityEvents: prev.systemSecurityEvents.map((ev) =>
+            ev.id === eventId ? { ...ev, isAcknowledged: true, acknowledgedAt: ackIso } : ev
+          ),
+        }));
+        toast.success('Security alert acknowledged.');
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to acknowledge alert.');
+      }
+    });
+  };
+
+  const handleAcknowledgeAllEvents = () => {
+    startTransition(async () => {
+      const res = await acknowledgeAllSecurityEventsAction();
+      if (res.success) {
+        const ackIso = new Date().toISOString();
+        setProfileData((prev) => ({
+          ...prev,
+          securityEvents: prev.securityEvents.map((ev) => ({
+            ...ev,
+            isAcknowledged: true,
+            acknowledgedAt: ev.acknowledgedAt ?? ackIso,
+          })),
+          systemSecurityEvents: prev.systemSecurityEvents.map((ev) => ({
+            ...ev,
+            isAcknowledged: true,
+            acknowledgedAt: ev.acknowledgedAt ?? ackIso,
+          })),
+        }));
+        toast.success('All security alerts marked as reviewed.');
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to mark alerts as reviewed.');
+      }
+    });
+  };
+
   const handlePreferencesSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     startTransition(async () => {
@@ -627,6 +692,51 @@ export function ProfileClient({
         </form>
       </header>
 
+      {/* Suspicious Activity Alert Banner */}
+      {totalUnresolvedSecurityCount > 0 && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/45 bg-destructive/10 px-4 py-3 text-xs"
+        >
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="size-4 shrink-0 text-destructive mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="font-bold text-destructive">
+                Suspicious Login Activity Flagged ({totalUnresolvedSecurityCount} unreviewed)
+              </p>
+              <p className="text-foreground/90">
+                {isOwnerUser
+                  ? 'Failed login lockouts or flagged Owner recovery resets were detected. Review captured IP, device, and system details in Active Security & History.'
+                  : 'Repeated failed login attempts locked your account for 5 minutes. Review device/IP details and change your password if this wasn’t you.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {tab !== 'security' && (
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={() => handleTabChange('security')}
+                className="h-7 px-2.5 text-xs"
+              >
+                Inspect Activity
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={isPending}
+              onClick={handleAcknowledgeAllEvents}
+              className="h-7 px-2.5 text-xs bg-background/80"
+            >
+              Mark Reviewed
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Compact Profile Completion Notification */}
       {missingFields.length > 0 && tab !== 'edit' && (
         <div
@@ -675,11 +785,17 @@ export function ProfileClient({
             className="flex-none px-1.5 py-2.5 text-xs sm:text-sm font-medium rounded-none group-data-horizontal/tabs:after:bottom-0 gap-1.5 cursor-pointer"
           >
             <span>Password &amp; Security</span>
-            {(otherSessionsCount > 0 || profileData.user.mustChangePassword) && (
+            {(otherSessionsCount > 0 ||
+              profileData.user.mustChangePassword ||
+              totalUnresolvedSecurityCount > 0) && (
               <span
                 className={cn(
                   'size-1.5 rounded-full',
-                  profileData.user.mustChangePassword ? 'bg-amber-500' : 'bg-primary'
+                  totalUnresolvedSecurityCount > 0
+                    ? 'bg-destructive'
+                    : profileData.user.mustChangePassword
+                      ? 'bg-amber-500'
+                      : 'bg-primary'
                 )}
               />
             )}
@@ -1358,9 +1474,16 @@ export function ProfileClient({
           {/* Active Sessions */}
           <section className="rounded-xl border border-border/75 bg-card/60">
             <div className="px-5 py-3 border-b border-border/60 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-foreground">
-                Active Sessions ({profileData.activeSessions.length})
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-foreground">
+                  Active Sessions ({profileData.activeSessions.length})
+                </h2>
+                {totalUnresolvedSecurityCount > 0 && (
+                  <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
+                    {totalUnresolvedSecurityCount} Security Alert{totalUnresolvedSecurityCount === 1 ? '' : 's'}
+                  </Badge>
+                )}
+              </div>
               {otherSessionsCount > 0 && (
                 <Button
                   type="button"
@@ -1374,6 +1497,41 @@ export function ProfileClient({
                 </Button>
               )}
             </div>
+
+            {unresolvedOwnEvents.length > 0 && (
+              <div className="px-5 py-3 border-b border-destructive/30 bg-destructive/5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-destructive flex items-center gap-1.5">
+                    <ShieldAlert className="size-3.5" />
+                    Recent Flagged Activity on This Account
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    Active Security Window
+                  </span>
+                </div>
+                {unresolvedOwnEvents.slice(0, 3).map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="rounded-lg border border-destructive/30 bg-background/80 p-2.5 text-xs space-y-1"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground">
+                        {ev.eventType.replace(/_/g, ' ')} ({ev.attemptCount} attempts)
+                      </span>
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {formatIstDateTime(ev.createdAt)} IST
+                      </span>
+                    </div>
+                    <p className="text-muted-foreground text-[11px]">{ev.message}</p>
+                    <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-muted-foreground">
+                      <span>IP: <strong className="font-mono text-foreground">{ev.ipAddress || '—'}</strong></span>
+                      <span>Location: <strong className="text-foreground">{ev.geoLocation || '—'}</strong></span>
+                      <span>Device: <strong className="text-foreground">{ev.deviceLabel || '—'}</strong></span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="divide-y divide-border/50 px-5">
               {profileData.activeSessions.map((session) => {
@@ -1603,6 +1761,181 @@ export function ProfileClient({
                 )}
               </>
             )}
+          </section>
+
+          {/* Suspicious Activity & Security History (with System Details) */}
+          <section className="rounded-xl border border-border/75 bg-card/60">
+            <div className="px-5 py-3 border-b border-border/60 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="size-4 text-amber-600" />
+                <h2 className="text-sm font-semibold text-foreground">
+                  {isOwnerUser
+                    ? `Security & Suspicious Activity History (${profileData.systemSecurityEvents.length})`
+                    : `Suspicious Activity & Security Alerts (${profileData.securityEvents.length})`}
+                </h2>
+              </div>
+              {totalUnresolvedSecurityCount > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isPending}
+                  onClick={handleAcknowledgeAllEvents}
+                  className="h-7 px-2.5 text-xs gap-1"
+                >
+                  <CheckCheck className="size-3.5" />
+                  Mark All Reviewed
+                </Button>
+              )}
+            </div>
+
+            {(() => {
+              const eventsToShow = isOwnerUser
+                ? profileData.systemSecurityEvents
+                : profileData.securityEvents;
+              if (eventsToShow.length === 0) {
+                return (
+                  <p className="px-5 py-6 text-xs text-muted-foreground text-center">
+                    No suspicious login lockouts or flagged security events recorded.
+                  </p>
+                );
+              }
+
+              return (
+                <div className="divide-y divide-border/50 max-h-[32rem] overflow-y-auto">
+                  {eventsToShow.map((ev) => {
+                    const sys = ev.systemDetails || {};
+                    const screenRes =
+                      typeof sys.screenResolution === 'string' ? sys.screenResolution : null;
+                    const viewport =
+                      typeof sys.viewport === 'string' ? sys.viewport : null;
+                    const clientTz =
+                      typeof sys.clientTimezone === 'string' ? sys.clientTimezone : null;
+                    const clientLang =
+                      typeof sys.clientLanguage === 'string' ? sys.clientLanguage : null;
+                    const clientPlat =
+                      typeof sys.clientPlatform === 'string' ? sys.clientPlatform : null;
+
+                    return (
+                      <div
+                        key={ev.id}
+                        className={cn(
+                          'p-4 sm:px-5 space-y-2 text-xs',
+                          !ev.isAcknowledged && ev.isFlagged && 'bg-destructive/5'
+                        )}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge
+                              variant={ev.severity === 'CRITICAL' ? 'destructive' : 'outline'}
+                              className="text-[10px]"
+                            >
+                              {ev.eventType.replace(/_/g, ' ')}
+                            </Badge>
+                            {ev.isFlagged && (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] border-amber-500/40 text-amber-600 bg-amber-500/10"
+                              >
+                                Flagged
+                              </Badge>
+                            )}
+                            {ev.resetToDefault && (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] border-sky-500/40 text-sky-600 bg-sky-500/10"
+                              >
+                                Default Reset
+                              </Badge>
+                            )}
+                            <span className="font-semibold text-foreground">
+                              {ev.userName || ev.userEmail} ({ev.userRole})
+                            </span>
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              · {ev.attemptCount} attempt{ev.attemptCount === 1 ? '' : 's'}
+                            </span>
+                          </div>
+                          <span className="font-mono text-[11px] text-muted-foreground shrink-0">
+                            {formatIstDateTime(ev.createdAt)} IST
+                          </span>
+                        </div>
+
+                        <p className="text-foreground/90 leading-relaxed">{ev.message}</p>
+
+                        {/* Captured System Details */}
+                        <div className="rounded-lg border border-border/60 bg-muted/30 p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 text-[11px] text-muted-foreground">
+                          <div className="flex items-center gap-1.5 truncate">
+                            <Globe className="size-3 shrink-0 text-primary" />
+                            <span>
+                              IP: <strong className="font-mono text-foreground">{ev.ipAddress || '—'}</strong>
+                            </span>
+                          </div>
+                          <div className="truncate">
+                            Location: <strong className="text-foreground">{ev.geoLocation || '—'}</strong>
+                          </div>
+                          <div className="flex items-center gap-1.5 truncate">
+                            <Monitor className="size-3 shrink-0 text-primary" />
+                            <span className="truncate">
+                              Device: <strong className="text-foreground">{ev.deviceLabel || '—'}</strong>
+                            </span>
+                          </div>
+                          <div className="truncate">
+                            Portal: <strong className="font-mono text-foreground">{ev.portal || '—'}</strong>
+                          </div>
+                          <div className="truncate">
+                            Screen / Viewport:{' '}
+                            <strong className="text-foreground">
+                              {screenRes || '—'}{viewport ? ` (${viewport})` : ''}
+                            </strong>
+                          </div>
+                          <div className="truncate">
+                            Timezone / Lang:{' '}
+                            <strong className="text-foreground">
+                              {clientTz || '—'} · {clientLang || '—'}
+                            </strong>
+                          </div>
+                          {clientPlat && (
+                            <div className="truncate">
+                              Platform: <strong className="text-foreground">{clientPlat}</strong>
+                            </div>
+                          )}
+                          <div className="sm:col-span-2 truncate" title={ev.userAgent || ''}>
+                            User-Agent: <span className="font-mono">{ev.userAgent || '—'}</span>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5">
+                          {isOwnerUser && ev.userId !== profileData.user.id && (
+                            <Link
+                              href={`/owner/users/${ev.userId}`}
+                              className="text-[11px] font-semibold text-primary hover:underline"
+                            >
+                              Inspect User Account →
+                            </Link>
+                          )}
+                          {!ev.isAcknowledged ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={isPending}
+                              onClick={() => handleAcknowledgeEvent(ev.id)}
+                              className="h-6 px-2 text-[11px]"
+                            >
+                              Acknowledge
+                            </Button>
+                          ) : (
+                            <span className="text-[11px] text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
+                              <Check className="size-3" /> Reviewed
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </section>
         </TabsContent>
 

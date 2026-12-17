@@ -22,6 +22,14 @@ import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
 import type { ActionResult } from '@/lib/auth/types';
 import { getUserPreferences, getSetting } from '@/lib/settings/settings-service';
 import { ensureSessionHistorySchema } from '@/lib/auth/session-schema';
+import { ensureLoginSecuritySchema } from '@/lib/auth/security-schema-ensure';
+import {
+  acknowledgeAllSecurityEventsService,
+  acknowledgeSecurityEventService,
+  getAllSecurityEventsForOwner,
+  getSecurityEventsForUser,
+  type LoginSecurityEventItem,
+} from '@/lib/auth/login-security';
 import { getMissingEmployeeProfileFields } from '@/lib/employees/profile-completeness';
 import {
   resolveNotificationsForEntity,
@@ -51,6 +59,9 @@ export interface ProfileDetails {
     totpEnrolledAt: Date | null;
     totpBackupCodesRemaining: number;
     mfaRequiredForUser: boolean;
+    failedLoginAttempts: number;
+    loginLockedUntil: Date | null;
+    suspiciousFlaggedAt: Date | null;
   };
   employee: {
     id: string;
@@ -83,6 +94,8 @@ export interface ProfileDetails {
     userAgent: string | null;
   }[];
   pastSessions: PastSessionWithTimeline[];
+  securityEvents: LoginSecurityEventItem[];
+  systemSecurityEvents: LoginSecurityEventItem[];
   preferences: {
     theme: string;
     tableDensity: string;
@@ -97,6 +110,7 @@ export interface ProfileDetails {
 export async function getProfileData(): Promise<ProfileDetails> {
   const authUser = await requireAuthentication();
   await ensureSessionHistorySchema();
+  await ensureLoginSecuritySchema();
   const session = await getSession();
 
   const userRecord = await prisma.user.findUnique({
@@ -115,16 +129,25 @@ export async function getProfileData(): Promise<ProfileDetails> {
     throw new Error('User not found.');
   }
 
-  const [activeSessions, pastSessions, preferences, mfaRequiredSetting] = await Promise.all([
+  const roleUpper = userRecord.role.name.toUpperCase();
+  const [
+    activeSessions,
+    pastSessions,
+    preferences,
+    mfaRequiredSetting,
+    securityEvents,
+    systemSecurityEvents,
+  ] = await Promise.all([
     getUserActiveSessions(authUser.id, session?.sessionToken),
     getUserPastSessionsWithTimeline(authUser.id),
     getUserPreferences(authUser.id),
     getSetting<boolean>('MFA_REQUIRED_FOR_STAFF'),
+    getSecurityEventsForUser(authUser.id, 30),
+    roleUpper === 'OWNER' ? getAllSecurityEventsForOwner(50) : Promise.resolve([]),
   ]);
   const backupHashes = Array.isArray(userRecord.totpBackupHashes)
     ? (userRecord.totpBackupHashes as unknown[])
     : [];
-  const roleUpper = userRecord.role.name.toUpperCase();
   const mfaRequiredForUser =
     Boolean(mfaRequiredSetting) && (roleUpper === 'OWNER' || roleUpper === 'MANAGER');
 
@@ -147,6 +170,9 @@ export async function getProfileData(): Promise<ProfileDetails> {
       totpEnrolledAt: userRecord.totpEnrolledAt ?? null,
       totpBackupCodesRemaining: backupHashes.length,
       mfaRequiredForUser,
+      failedLoginAttempts: userRecord.failedLoginAttempts ?? 0,
+      loginLockedUntil: userRecord.loginLockedUntil ?? null,
+      suspiciousFlaggedAt: userRecord.suspiciousFlaggedAt ?? null,
     },
     employee: userRecord.employee
       ? {
@@ -176,6 +202,8 @@ export async function getProfileData(): Promise<ProfileDetails> {
       : null,
     activeSessions,
     pastSessions,
+    securityEvents,
+    systemSecurityEvents,
     preferences,
   };
 }
@@ -548,5 +576,47 @@ export async function revokeOtherSessionsAction(): Promise<
       success: false,
       error: 'Failed to revoke other sessions. Please try again.',
     };
+  }
+}
+
+export async function acknowledgeSecurityEventAction(
+  eventId: string
+): Promise<ActionResult> {
+  const authUser = await requireAuthentication();
+  try {
+    const ok = await acknowledgeSecurityEventService({
+      eventId,
+      actorUserId: authUser.id,
+      isOwner: authUser.role.toUpperCase() === 'OWNER',
+    });
+    revalidatePath('/profile');
+    revalidatePath('/owner/profile');
+    revalidatePath('/manager/profile');
+    revalidatePath('/staff/profile');
+    return { success: ok };
+  } catch (error) {
+    console.error('Failed to acknowledge security event:', error);
+    return { success: false, error: 'Failed to acknowledge security alert.' };
+  }
+}
+
+export async function acknowledgeAllSecurityEventsAction(): Promise<
+  ActionResult<{ count: number }>
+> {
+  const authUser = await requireAuthentication();
+  try {
+    const isOwner = authUser.role.toUpperCase() === 'OWNER';
+    const count = await acknowledgeAllSecurityEventsService({
+      actorUserId: authUser.id,
+      onlyOwn: !isOwner,
+    });
+    revalidatePath('/profile');
+    revalidatePath('/owner/profile');
+    revalidatePath('/manager/profile');
+    revalidatePath('/staff/profile');
+    return { success: true, data: { count } };
+  } catch (error) {
+    console.error('Failed to acknowledge security alerts:', error);
+    return { success: false, error: 'Failed to acknowledge security alerts.' };
   }
 }
