@@ -39,6 +39,11 @@ import {
   normalizeEmailAddress,
   normalizeIndianPhone,
 } from '@/lib/utils/phone';
+import {
+  sendEmailVerificationEmail,
+  sendPasswordResetEmail,
+} from '@/lib/mail/mailer';
+import { maskEmail } from '@/lib/security/pii-mask';
 
 export interface LoginFormState extends ActionResult {
   redirectTo?: string;
@@ -699,25 +704,34 @@ export async function requestPasswordResetAction(
   }
 
   const cleanEmail = validationResult.data.email.toLowerCase();
+  const ipKey = clientCtx.ipAddress || 'unknown';
 
-  // Rate Limiting: 3 requests per 15 minutes per email
-  const rateLimitKey = `pwd-reset-req:${cleanEmail}`;
-  const rateLimitResult = await checkRateLimit(rateLimitKey, {
-    windowMs: 15 * 60 * 1000,
-    maxRequests: 3,
-  });
+  // Dual rate limiting (per-IP & per-email) before DB lookup to prevent spam and enumeration
+  const [ipLimitResult, rateLimitResult] = await Promise.all([
+    checkRateLimit(`pwd-reset-ip:${ipKey}`, {
+      windowMs: 15 * 60 * 1000,
+      maxRequests: 10,
+    }),
+    checkRateLimit(`pwd-reset-req:${cleanEmail}`, {
+      windowMs: 15 * 60 * 1000,
+      maxRequests: 3,
+    }),
+  ]);
 
-  if (!rateLimitResult.allowed) {
+  if (!ipLimitResult.allowed || !rateLimitResult.allowed) {
+    const blockedResult = !ipLimitResult.allowed ? ipLimitResult : rateLimitResult;
     logAuthAttempt({
       event: 'AUTH_PASSWORD_RESET_FAILED',
       success: false,
-      email: cleanEmail,
+      email: maskEmail(cleanEmail),
       clientIp: clientCtx.ipAddress ?? undefined,
       userAgent: clientCtx.userAgent ?? undefined,
-      reason: 'Rate limit exceeded on password reset request',
+      reason: !ipLimitResult.allowed
+        ? 'Per-IP rate limit exceeded on password reset request'
+        : 'Rate limit exceeded on password reset request',
     });
 
-    const minutesLeft = Math.ceil(rateLimitResult.retryAfterSeconds / 60);
+    const minutesLeft = Math.max(1, Math.ceil(blockedResult.retryAfterSeconds / 60));
     return {
       success: false,
       error: `Too many password reset requests. Please wait ${minutesLeft} minute(s) before trying again.`,
@@ -736,10 +750,18 @@ export async function requestPasswordResetAction(
       const baseUrl = getAppBaseUrl();
       const resetUrl = `${baseUrl}/reset-password?token=${rawToken}`;
 
+      // Non-blocking transactional dispatch (falls back to dev console only when NODE_ENV !== 'production')
+      await sendPasswordResetEmail({
+        to: user.email,
+        recipientName: user.name,
+        resetUrl,
+        expiresMinutes: 15,
+      });
+
       logAuthAttempt({
         event: 'AUTH_PASSWORD_RESET_REQUESTED',
         success: true,
-        email: cleanEmail,
+        email: maskEmail(cleanEmail),
         userId: user.id,
         clientIp: clientCtx.ipAddress ?? undefined,
         userAgent: clientCtx.userAgent ?? undefined,
@@ -750,12 +772,11 @@ export async function requestPasswordResetAction(
         action: AUDIT_ACTIONS.AUTH_PASSWORD_RESET_REQUESTED,
         entityType: AUDIT_ENTITY_TYPES.USER,
         entityId: user.id,
-        description: `Password reset requested for ${user.email}`,
+        description: `Password reset requested for ${maskEmail(user.email)}`,
       }).catch((e) => console.error('Failed to create password reset requested audit log:', e));
 
-      // In development only, expose the reset URL for testing convenience
+      // In non-production only, preserve UI convenience preview without failing or leaking in prod
       if (process.env.NODE_ENV !== 'production') {
-        console.log(`[AUTH-DEV] Password reset requested for ${cleanEmail}. Link: ${resetUrl}`);
         devResetUrl = resetUrl;
       }
     } else {
@@ -765,7 +786,7 @@ export async function requestPasswordResetAction(
       logAuthAttempt({
         event: 'AUTH_PASSWORD_RESET_REQUESTED',
         success: true, // Non-revealing
-        email: cleanEmail,
+        email: maskEmail(cleanEmail),
         clientIp: clientCtx.ipAddress ?? undefined,
         userAgent: clientCtx.userAgent ?? undefined,
         reason: 'User not found or inactive (blinded response)',
@@ -898,25 +919,34 @@ export async function requestEmailVerificationAction(
   }
 
   const cleanEmail = validationResult.data.email.toLowerCase();
+  const ipKey = clientCtx.ipAddress || 'unknown';
 
-  // Rate Limiting: 3 verification emails per 15 minutes per address
-  const rateLimitKey = `email-verify-req:${cleanEmail}`;
-  const rateLimitResult = await checkRateLimit(rateLimitKey, {
-    windowMs: 15 * 60 * 1000,
-    maxRequests: 3,
-  });
+  // Dual rate limiting (per-IP & per-email) before DB lookup
+  const [ipLimitResult, rateLimitResult] = await Promise.all([
+    checkRateLimit(`email-verify-ip:${ipKey}`, {
+      windowMs: 15 * 60 * 1000,
+      maxRequests: 10,
+    }),
+    checkRateLimit(`email-verify-req:${cleanEmail}`, {
+      windowMs: 15 * 60 * 1000,
+      maxRequests: 3,
+    }),
+  ]);
 
-  if (!rateLimitResult.allowed) {
+  if (!ipLimitResult.allowed || !rateLimitResult.allowed) {
+    const blockedResult = !ipLimitResult.allowed ? ipLimitResult : rateLimitResult;
     logAuthAttempt({
       event: 'AUTH_EMAIL_VERIFICATION_FAILED',
       success: false,
-      email: cleanEmail,
+      email: maskEmail(cleanEmail),
       clientIp: clientCtx.ipAddress ?? undefined,
       userAgent: clientCtx.userAgent ?? undefined,
-      reason: 'Rate limit exceeded on email verification requests',
+      reason: !ipLimitResult.allowed
+        ? 'Per-IP rate limit exceeded on email verification requests'
+        : 'Rate limit exceeded on email verification requests',
     });
 
-    const minutesLeft = Math.ceil(rateLimitResult.retryAfterSeconds / 60);
+    const minutesLeft = Math.max(1, Math.ceil(blockedResult.retryAfterSeconds / 60));
     return {
       success: false,
       error: `Too many verification requests. Please wait ${minutesLeft} minute(s) before requesting again.`,
@@ -935,10 +965,18 @@ export async function requestEmailVerificationAction(
       const baseUrl = getAppBaseUrl();
       const verifyUrl = `${baseUrl}/verify-email?token=${rawToken}`;
 
+      // Non-blocking transactional dispatch (dev console fallback only when NODE_ENV !== 'production')
+      await sendEmailVerificationEmail({
+        to: user.email,
+        recipientName: user.name,
+        verifyUrl,
+        expiresHours: 24,
+      });
+
       logAuthAttempt({
         event: 'AUTH_EMAIL_VERIFICATION_SENT',
         success: true,
-        email: cleanEmail,
+        email: maskEmail(cleanEmail),
         userId: user.id,
         clientIp: clientCtx.ipAddress ?? undefined,
         userAgent: clientCtx.userAgent ?? undefined,
@@ -949,11 +987,10 @@ export async function requestEmailVerificationAction(
         action: AUDIT_ACTIONS.AUTH_EMAIL_VERIFICATION_SENT,
         entityType: AUDIT_ENTITY_TYPES.USER,
         entityId: user.id,
-        description: `Email verification dispatched for ${user.email}`,
+        description: `Email verification dispatched for ${maskEmail(user.email)}`,
       }).catch((e) => console.error('Failed to create verification sent audit log:', e));
 
       if (process.env.NODE_ENV !== 'production') {
-        console.log(`[AUTH-DEV] Email verification link for ${cleanEmail}: ${verifyUrl}`);
         devVerifyUrl = verifyUrl;
       }
     } else {

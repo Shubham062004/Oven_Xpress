@@ -117,11 +117,67 @@ export function validateEnvironment(): EnvValidationResult {
     }
   }
 
+  // 5. Transactional Email (Resend) readiness warning in production
+  if (isProd && (!process.env.RESEND_API_KEY || process.env.RESEND_API_KEY.trim().length === 0)) {
+    warnings.push(
+      'RESEND_API_KEY is not configured; password reset and email verification emails will not be delivered.'
+    );
+  }
+
   return {
     valid: errors.length === 0,
     errors,
     warnings,
     environment: env,
+  };
+}
+
+export interface FeatureFlagEnvRequirements {
+  OTP_LOGIN_ENABLED?: boolean;
+  WHATSAPP_ALERTS_ENABLED?: boolean;
+  LOYALTY_ENABLED?: boolean;
+  NIGHTLY_REPORT_ENABLED?: boolean;
+  GST_INVOICES_ENABLED?: boolean;
+}
+
+/**
+ * Validates optional external service credentials strictly when the corresponding
+ * SystemSetting feature flag is enabled. Never logs secret values.
+ */
+export function validateFeatureFlaggedEnv(
+  flags: FeatureFlagEnvRequirements,
+  envVars: NodeJS.ProcessEnv = process.env
+): { valid: boolean; missing: string[]; warnings: string[] } {
+  const missing: string[] = [];
+  const warnings: string[] = [];
+  const has = (key: string) => Boolean(envVars[key] && envVars[key]!.trim().length > 0);
+  const isProd = envVars.NODE_ENV === 'production';
+
+  if (flags.OTP_LOGIN_ENABLED && isProd) {
+    if (!has('MSG91_AUTH_KEY')) missing.push('MSG91_AUTH_KEY');
+    if (!has('MSG91_TEMPLATE_ID')) missing.push('MSG91_TEMPLATE_ID');
+    if (!has('MSG91_SENDER_ID')) missing.push('MSG91_SENDER_ID');
+  }
+
+  if (flags.WHATSAPP_ALERTS_ENABLED && isProd) {
+    if (!has('WHATSAPP_PROVIDER')) missing.push('WHATSAPP_PROVIDER');
+    if (!has('WHATSAPP_API_KEY')) missing.push('WHATSAPP_API_KEY');
+    if (!has('CRON_SECRET') && !has('QSTASH_CURRENT_SIGNING_KEY')) {
+      warnings.push('Set CRON_SECRET or QSTASH_CURRENT_SIGNING_KEY to secure /api/jobs/notifications.');
+    }
+  }
+
+  if (flags.NIGHTLY_REPORT_ENABLED && isProd) {
+    if (!has('RESEND_API_KEY')) missing.push('RESEND_API_KEY');
+    if (!has('CRON_SECRET') && !has('QSTASH_CURRENT_SIGNING_KEY')) {
+      warnings.push('Set CRON_SECRET or QSTASH_CURRENT_SIGNING_KEY to secure nightly cron triggers.');
+    }
+  }
+
+  return {
+    valid: missing.length === 0,
+    missing,
+    warnings,
   };
 }
 
