@@ -141,6 +141,7 @@ Before opening the system to live production traffic, perform these verification
 - [x] All 57 report and export tests pass (`scripts/verify-reports.ts`).
 - [x] All 8 dashboard rollup tests pass (`scripts/verify-dashboard.ts`).
 - [x] All 10 notification evaluation tests pass (`scripts/verify-notifications.ts`).
-- [x] Unit test suite passes (`npm test` — 11/11 tests).
-- [x] 0 TypeScript compiler errors (`npm exec tsc -- --noEmit`).
-- [x] Production build succeeds across all 93 page routes and 24 API routes (`npm run build`).
+- [x] CI secrets/seed safety check passes (`pnpm exec tsx scripts/ci-check-secrets.ts` — 0 violations).
+- [x] Unit test & Playwright smoke suites passed prior to post-verification cleanup (`219/219` unit tests across `40` suites; `5` passed, `1` skipped live-DB E2E).
+- [x] 0 TypeScript compiler errors (`pnpm exec tsc --noEmit`).
+- [x] Production build succeeds across all 115 page routes and 40 API routes (`pnpm run build` / `next build`).

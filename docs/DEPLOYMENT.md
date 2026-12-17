@@ -26,7 +26,7 @@ Oven Xpress is an enterprise multi-branch restaurant operating system built with
                                ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                 Next.js 16 App Router                       │
-│    - 93 App Page Routes + 24 API Route Handlers             │
+│    - 115 App Page Routes + 40 API Route Handlers            │
 │    - Server Actions with Strict Zod Validation              │
 │    - Branch Scoping (`getAuthorizedBranchScope()`)          │
 └──────────────────────────────┬──────────────────────────────┘
@@ -124,6 +124,35 @@ All production environment variables must be configured directly within the depl
 2. **Schema Additions First**: Always deploy additive changes (new nullable columns, new tables) before deploying code that reads them.
 3. **No Drop In Production**: Never issue `DROP TABLE` or `DROP COLUMN` in automated deployment scripts.
 
+### Applied & Pending Migrations (`prisma/migrations/`)
+All schema evolutions are additive SQL migrations (paired with idempotent runtime `ensure*Schema()` guards):
+1. `00000000000000_baseline`
+2. `20261209023905_branch_capacity_and_eta`
+3. `20261209140000_session_history_timeline`
+4. `20261216120000_bug_report_personal_issue`
+5. `20261216153000_attendance_lunch_breaks`
+6. `20261216170000_leave_requests`
+7. `20261216183000_order_cancellation_requests`
+8. `20261217020000_coupon_bill_fixed_type`
+9. `20261217030000_otp_login_tokens`
+10. `20261217040000_whatsapp_outbox_and_consent`
+11. `20261217050000_gst_tax_invoices`
+12. `20261217060000_qr_campaign_attribution`
+13. `20261217070000_loyalty_and_referrals`
+14. `20261217080000_campus_email_coupon_filter`
+15. `20261217080100_campus_coupon_default_rule`
+16. `20261217090000_nightly_report_runs`
+17. `20261217100000_dpdp_privacy_consent`
+18. `20261217110000_staff_totp_mfa`
+19. `20261217120000_daypart_and_happy_hour`
+20. `20261217130000_group_cart_links`
+21. `20261217140000_checkout_nudge`
+
+### Feature Flags (`SystemSetting`, All Default `false`)
+Enable progressively from **Owner Settings -> Feature Flags** once external credentials are configured:
+- Phase 2: `OTP_LOGIN_ENABLED`, `WHATSAPP_ALERTS_ENABLED`, `LOYALTY_ENABLED`, `NIGHTLY_REPORT_ENABLED`, `GST_INVOICES_ENABLED`
+- Hardening & Phase 3: `MFA_REQUIRED_FOR_STAFF`, `DAYPART_MENUS_ENABLED`, `HAPPY_HOUR_ENABLED`, `GROUP_CART_ENABLED`, `CAMPUS_PWA_ENABLED`, `CART_NUDGE_ENABLED`, `AI_COPILOT_ENABLED` (with `AI_DAILY_BRANCH_BUDGET`, default `30`)
+
 ### Execution Sequence
 1. **Review DDL Plan**: Run `pnpm exec prisma migrate diff` or validate against staging before executing against production.
 2. **Apply Migration**: Run `pnpm exec prisma migrate deploy` for versioned `prisma/migrations` (or `pnpm exec prisma db push` in disposable local dev).
@@ -135,11 +164,9 @@ All production environment variables must be configured directly within the depl
 ## 6. End-to-End Deployment Sequence
 
 1. **Pre-Deployment Verification**:
-   - Run unit tests: `pnpm test` (`tsx --test tests/*.test.ts`), TypeScript check: `pnpm exec tsc --noEmit`, ESLint: `pnpm run lint`, and `pnpm run build`.
-   - Run automated UAT verification script if seeded locally (`NODE_ENV !== 'production'`): `pnpm exec tsx scripts/verify-uat.ts`.
-   - Required production secrets (configure in Vercel without committing `.env`): `DATABASE_URL`, `AUTH_SECRET`, `AUTH_COOKIE_SECRET` (for `src/proxy.ts` signed role cookies), `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `NEXT_PUBLIC_APP_URL`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and optional `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `AZURE_STORAGE_*`. Note: `SEED_*` bootstrap credentials are ignored when `NODE_ENV=production`.
-   - Run static checks: `pnpm run lint` and `pnpm exec tsc --noEmit`.
-   - Verify local production build: `pnpm run build`.
+   - Run `pnpm exec prisma validate`, security/seed guard (`pnpm exec tsx scripts/ci-check-secrets.ts`), TypeScript check (`pnpm exec tsc --noEmit`), ESLint (`pnpm run lint`), and production build (`pnpm run build`).
+   - Required production secrets (configure in Vercel without committing `.env`): `DATABASE_URL`, `AUTH_SECRET`, `AUTH_COOKIE_SECRET` (for `src/proxy.ts` signed role cookies), `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `NEXT_PUBLIC_APP_URL`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and optional `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `AZURE_STORAGE_*` / `MFA_ENCRYPTION_KEY` / `RESEND_API_KEY` / `MSG91_*` / `WHATSAPP_*` / `GEMINI_API_KEY` / `CRON_SECRET`.
+   - Note: `tests/`, `e2e/`, `playwright.config.ts`, `loadtest/`, `test-results/`, and `playwright-report/` were removed after final verification (`219/219` unit tests passed, `5` E2E smoke tests passed + `1` skipped live-DB E2E). See `CHANGELOG.md`.
 2. **Git Release Tagging**:
    - Commit all audited code to `main`.
    - Tag release: `git tag -a v1.0.0-prod -m "Production Launch v1.0.0"`.

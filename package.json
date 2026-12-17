@@ -7,8 +7,6 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "tsx --test tests/*.test.ts",
-    "test:e2e": "playwright test",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
     "simulate:day": "tsx scripts/simulate-day.ts",

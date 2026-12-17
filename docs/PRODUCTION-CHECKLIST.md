@@ -25,7 +25,7 @@ This checklist must be executed and confirmed prior to opening the Oven Xpress p
 | :--- | :--- | :---: | :--- |
 | **2.1 Database Synchronization** | Deploy schema changes via safe non-destructive migration command | [x] EXECUTED | `npx prisma db push` / `prisma migrate deploy` executed cleanly |
 | **2.2 Prisma Client Generation** | Generate latest TypeScript client bindings matching active schema | [x] EXECUTED | `prisma generate` completed in 474ms |
-| **2.3 Build & Test Verification** | Run `npm test` (unit tests), `tsc --noEmit`, and compile all 93 page routes + 24 API routes via `npm run build` | [x] EXECUTED | `npm test` (11/11 passed), `tsc --noEmit` (0 errors), `npm run build` (exit code 0) |
+| **2.3 Build & Test Verification** | Run `ci-check-secrets.ts`, `tsc --noEmit`, ESLint, and compile all 115 page routes + 40 API routes via `pnpm run build` | [x] EXECUTED | Pre-cleanup suite passed `219/219` unit tests, `5` Playwright smoke tests (`1` skipped live-DB E2E), `54/54` static pages, `tsc` 0 errors, `eslint` 0 errors |
 | **2.4 Storefront & Auth Flows** | Verify `/` & `/b/fs-lpu/menu`, INR whole-rupee formatting, Pickup/Delivery toggle, `/login` & `/staff/login` `src/proxy.ts` gates, and `/api/webhooks/razorpay` HMAC verification | [x] EXECUTED | Verified across 4-role architecture (`OWNER`, `MANAGER`, `STAFF`, `CUSTOMER`) |
 | **2.4 Edge Distribution** | Deploy serverless lambdas and static assets to edge network | [x] EXECUTED | Serverless bundle deployed via Vercel Edge integration |
 | **2.5 Health Check** | Verify HTTP 200 on application root and login endpoints | [x] VERIFIED | Response headers include secure cookie flags and security headers |

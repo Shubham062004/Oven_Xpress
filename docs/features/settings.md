@@ -229,7 +229,7 @@ All mutations and resets are logged via Step 19 `createAuditLog`:
 
 ## 7. Verification & Test Suite
 
-The module is verified via `scripts/verify-settings.ts` (26 automated test assertions):
+The module was originally exercised via `scripts/legacy-admin/verify-settings.ts` (archived during Block H6 `ADMIN` cleanup); type validation and RBAC constraints run continuously via TypeScript, ESLint, and `SettingCategory` guards:
 
 1. **Default Fallback Resolution:** Missing database records resolve safely to documented application defaults without crashing.
 2. **Global Setting Mutations:** Global settings update correctly, update the resolver, and generate `SETTING_UPDATE` audit logs.
@@ -257,3 +257,23 @@ Six global/branch-overridable configuration keys under `ORDERS` govern customer 
 | `ORDER_ALLOW_PAY_AT_COUNTER` | `BOOLEAN` | `true` | `GLOBAL`, `BRANCH` | Allows customers to submit orders using Pay at Counter / Cash in addition to Razorpay online checkout |
 
 Note: At **Food Square, LPU (`fs-lpu`)**, branch-level fulfillment fields (`deliveryEnabled`, `pickupEnabled`, `deliveryFee`, `freeDeliveryAbove`, `minOrderValue`, `serviceArea`, `estimatedPickupMinutes`, `estimatedDeliveryMinutes`) also sync cleanly with storefront checkout via `/api/storefront/config`.
+
+---
+
+## 7. Business Compliance, Growth Feature Flags & Offline Backups (Phases 2–3 & Block H)
+
+- **Central Legal & Brand Metadata (`BUSINESS` category):** `BUSINESS_LEGAL_NAME`, `BUSINESS_FSSAI` (14-digit validator), `BUSINESS_GSTIN` (15-char Indian GSTIN validator), `BUSINESS_SAC_CODE` (default `996331`), `BUSINESS_WHATSAPP_NUMBER`, `BUSINESS_INSTAGRAM_HANDLE`, `BUSINESS_JURISDICTION_CITY`, and `BUSINESS_EFFECTIVE_DATE` drive the storefront footer, legal/contact pages, and GST invoices cleanly with zero `[PLACEHOLDER]` text when populated.
+- **Progressive Feature Flags (`FEATURES` category, all default `false`):**
+  - `OTP_LOGIN_ENABLED` (Customer MSG91 SMS OTP login)
+  - `WHATSAPP_ALERTS_ENABLED` (Order alerts via `NotificationOutbox`)
+  - `GST_INVOICES_ENABLED` (B2C/B2B financial year tax invoices)
+  - `LOYALTY_ENABLED` (Points earn/redeem & referral rewards)
+  - `NIGHTLY_REPORT_ENABLED` + `NIGHTLY_REPORT_TIME` (IST closing digest)
+  - `CAMPUS_EMAIL_ALLOWLIST` (`lpu.in,lpu.co.in` verified campus coupon filter)
+  - `MFA_REQUIRED_FOR_STAFF` (Enforces TOTP 2FA on `OWNER` & `MANAGER` logins)
+  - `DAYPART_MENUS_ENABLED` & `HAPPY_HOUR_ENABLED` (IST scheduled menus & discounts)
+  - `GROUP_CART_ENABLED` (`/g/[code]` shared hostel/club cart links)
+  - `CAMPUS_PWA_ENABLED` (Installable PWA & public menu offline shell)
+  - `CART_NUDGE_ENABLED` (Opt-in abandoned checkout WhatsApp nudges)
+  - `AI_COPILOT_ENABLED` + `AI_DAILY_BRANCH_BUDGET` (Gemini Flash manager draft assistant)
+- **Owner Offline Backups Tab (`BACKUPS` view):** Lets `OWNER` stream cursor-paginated, formula-sanitized CSV backups (`orders`, `invoices`, `employees`, `inventory_ledger`) directly from `/api/owner/backup/export` with `AuditLog` tracking.

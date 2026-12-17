@@ -140,5 +140,5 @@ Secrets (passwords, password hashes, session tokens, cookies) are strictly exclu
   - Cookie flags and cache-control headers.
 - **User Account Suite (`scripts/verify-user-account.ts`):** 40/40 passed checks.
 - **ESLint:** 0 errors, 0 warnings.
-- **Unit Tests (`npm test`):** Verified role-based TTL computation, auth token verification, pricing, and RBAC rules (11/11 passed).
-- **Production Build (`next build`):** Compiled cleanly across 93 page routes and 24 API routes.
+- **Unit Tests:** Verified role-based TTL computation, auth token verification, TOTP 2FA, pricing, and RBAC rules prior to test-directory cleanup (`219/219` passed).
+- **Production Build (`next build`):** Compiled cleanly across 115 page routes and 40 API route handlers.

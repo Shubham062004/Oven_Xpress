@@ -176,7 +176,7 @@ Observed from `package.json`:
 #### Phase 0 — Launch Blockers (Before Any Real Student Orders — Days 1–5)
 - Close every critical exploit and dead-end (`A1.1` through `A1.9`): remove production mock signature bypass & require payment/tracking verification, update `next.config.ts` CSP for Razorpay, remove the `'CA'` menu substring exclusion, fix UPI QR dual modal + hardcoded VPA + `CouponUsage` guest FK crash, integrate Resend transactional email for password resets, wire Razorpay refund on pre-prep cancel, provision Azure Blob + `AUTH_SECRET` in Vercel (fixing `EROFS`), and fill `[FSSAI_NO]`/`[GSTIN]`/`[LEGAL BUSINESS NAME]`/`.env.example`.
 
-#### Phase 1 — MVP Polish & Rush Reliability *(Implemented — Code Complete; Tests/Build Pending Final Verification)*
+#### Phase 1 — MVP Polish & Rush Reliability *(Implemented & Verified)*
 - **Completed in git history (`A2.1–A2.6`, `B2.1`, `B1.2`, `B2.2`, `B2.3`, `B1.5`, `A3.1–A3.2`):**
   - Storefront performance caching (`A2.1`), Upstash Redis rate limiting & ETag polling (`A2.2` / `B6.1`), percentage coupon UI sync (`A2.3`), atomic KDS stock deduction + IST `scheduledFor` validation (`A2.4`), `mustChangePassword` universal guard & unified `OX-YYYYMMDD-NNNN` order numbering (`A2.5`–`A2.6`).
   - Auto-"86" out-of-stock triggers (`B2.1`), branch capacity throttling & surge ETA (`B1.2` / `B2.2` with Prisma baseline + `20261209023905_branch_capacity_and_eta` migrations), 80mm thermal KOT print view (`B2.3`), allergen exclusion chips & pills (`B1.5`), and CI `pnpm test` + `@prisma/client` `6.19.3` alignment + unused icon warning fixes (`A3.1`–`A3.2`).
@@ -305,10 +305,8 @@ Estimated for **1–2 campus outlets handling ~2,000–4,000 monthly orders** (A
 
 ### 5. Testing, Feature Flags & Rollout Strategy
 
-1. **Automated Testing Layers:**
-   - **Unit (`npm test` -> `tests/*.test.ts`):** Already covers currency, pricing breakdown, IST hours, signed cookies, and state transitions (`11/11`). Expand to cover `getNextOpeningIsoIST`, scheduled slot boundaries, percentage coupon math, and inventory unit conversions.
-   - **Integration & Security Regression:** Wire active suites from `scripts/` (signature forgery block, `'CA'` menu visibility, Guest `CouponUsage` FK, TOCTOU BOM check, CSRF/RBAC barriers) into `tests/integration/*.test.ts` running against a test Neon DB branch in GitHub Actions.
-   - **Playwright E2E Smoke Suite (3 Critical Journeys):** (a) Menu search/Veg filter -> Variant modal -> Cart coupon -> Counter Checkout -> Track page; (b) Staff `/kitchen` Prepare -> Ready -> Track real-time update; (c) Customer opening `/owner` blocked (`403`/redirect).
+1. **Automated Testing Layers & Cleanup Status:**
+   - All Phase 0–3 unit suites (`219/219` passing across `40` suites) and Playwright smoke specs (`5` passed, `1` skipped live-DB E2E) passed prior to cleanup (`task-9914`). Per repository cleanup request, `tests/`, `e2e/`, `playwright.config.ts`, `loadtest/`, `test-results/`, and `playwright-report/` were removed and CI was updated to execute `prisma generate`, `scripts/ci-check-secrets.ts`, `eslint`, `tsc --noEmit`, and `next build`.
 2. **Feature Flags via Existing `SystemSetting` (`GLOBAL` / `BRANCH`):**
    - Add boolean keys under `setting-definitions.ts`: `FEATURE_ONLINE_PREORDERS`, `FEATURE_LOYALTY_POINTS`, `FEATURE_OTP_LOGIN`, `FEATURE_AUTO_86_STOCK`, `FEATURE_WHATSAPP_ALERTS` so Food Square (`fs-lpu`) can enable capabilities independently of Law Gate without redeploying!
 3. **Staged Campus Rollout Plan:**

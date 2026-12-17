@@ -145,6 +145,14 @@ Branch access verification is enforced at two distinct layers:
 
 ## 9. Known Limitations & Non-Goals
 
-1. **Statutory & Tax Accounting:** The Profit & Loss report represents an *operational management result* ($\text{Revenue} - \text{Expenses} - \text{Salaries}$). It does not compute statutory corporate income taxes, depreciation/amortization of capital assets, balance sheets, or official GST filings.
-2. **COGS Inventory Valuations:** Stock valuation is based on procurement receipt prices and physical transaction quantities; periodic FIFO/LIFO lot matching is not implemented.
-3. **Automated Scheduled Email Delivery:** Automated recurring cron email dispatch of PDF/CSV reports is outside the scope of Step 18 and belongs to future scheduled reporting integrations.
+1. **Statutory & Tax Accounting:** The Profit & Loss report represents an *operational management result* ($\text{Revenue} - \text{Expenses} - \text{Salaries}$). For statutory GST billing, use `/orders/[id]/invoice` and `/api/owner/invoices/export` (`GST_INVOICES_ENABLED`).
+2. **COGS & Margins (`B4.2`):** The dedicated `/reports/margins` report computes Recipe BOM unit economics using the latest `PurchaseOrderItem.unitPrice` (preferring branch price then global fallback); items missing a recipe or purchase cost appear as `"Cost unknown"`, never `₹0`.
+
+---
+
+## 10. Phase 2 & Phase 3 Additional Reports
+
+- **Dish Profit Margins & Cohort Retention (`/reports/margins`):** SQL-aggregated, 5-minute cached (`unstable_cache`) per-dish & category gross profit/margin %, Low-Margin Bestseller callouts (`< 35%`), weekly/monthly customer repeat cohort retention heatmap, and formula-safe CSV exports (`OWNER` all branches; `MANAGER` branch-scoped).
+- **QR & Campus Campaign Attribution + Recovery Nudges (`/reports/attribution`):** Measures orders & revenue from UTM hostel/poster links plus Abandoned Checkout WhatsApp Nudge conversion metrics.
+- **Loyalty Liability (`/reports/loyalty`):** Tracks outstanding points balance, estimated INR liability, redemptions, and referral conversion totals.
+- **Nightly Owner Closing Digest (`/reports/nightly`):** Automated & manual IST closing report dispatch (`NightlyReportRun`).

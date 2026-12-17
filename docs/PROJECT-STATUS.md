@@ -4,7 +4,8 @@
 
 - **Project Name:** Oven Xpress
 - **Brand:** Oven Xpress (Artisanal Pizza, Burgers & Campus Kitchen — Flagship Branch: Food Square, Lovely Professional University, Phagwara, slug `fs-lpu`)
-- **Stack:** Next.js 16.3.5 (App Router, Turbopack), React 19, Prisma 6.19.3 + Neon PostgreSQL, Tailwind CSS v4 + shadcn/ui, Vercel (`pnpm`)
+- **Stack:** Next.js 16.3.5 (App Router, Turbopack), React 19, Prisma 6.19.3 + Neon PostgreSQL (`67` models, `52` enums, `21` migrations), Tailwind CSS v4 + shadcn/ui, Vercel (`pnpm`)
+- **Routes:** `115` App Router page routes (`page.tsx`), `40` API route handlers (`route.ts`)
 - **Timezone & Currency:** `Asia/Kolkata` (IST, `UTC+05:30`), Whole-Rupee INR (`₹`, `Intl.NumberFormat('en-IN')`)
 - **Active Roles:** `OWNER`, `MANAGER`, `STAFF`, `CUSTOMER` (legacy `ADMIN` role removed and consolidated into `OWNER`/`MANAGER`)
 
@@ -18,7 +19,7 @@
 - [x] **Order Management & KDS:** Storefront checkout, `/api/storefront/cash-order`, atomic advisory-locked `OX-YYMMDD-XXXX` order numbering, rush surge slots, scheduled orders, unit-level prep KDS, BOM recipe stock deduction inside `$transaction`, manager cancellation approvals, 80mm KOT thermal printing + offline backoff resilience.
 - [x] **Expenses & Purchases:** Branch expenses (`docs/features/expense-management.md`), recurring templates, approval notifications, suppliers, partial PO receiving, and immutable stock ledger (`docs/features/inventory-management.md`).
 - [x] **Financials, Loyalty & Compliance:** Promotional coupons (flat, %, free item, whole-bill vs items-only, `VERIFIED_CAMPUS_EMAIL`), GST B2C/B2B invoices (`GST_INVOICES_ENABLED`), loyalty points (`LOYALTY_ENABLED`), WhatsApp/SMS notifications via `NotificationOutbox` (`WHATSAPP_ALERTS_ENABLED`), Nightly Owner closing digest (`NIGHTLY_REPORT_ENABLED`), and DPDP 2023 consent log + `/account/privacy` export & anonymization (`docs/PRIVACY_AND_CONSENT.md`).
-- [x] **Security, Backups & CI:** 2FA TOTP enrollment + 10 backup codes + Owner reset (`docs/MFA_SETUP.md`), Upstash Redis sliding-window rate limiter, streaming offline CSV backup (`scripts/export-critical-data.ts`, `docs/BACKUP-AND-RECOVERY.md`), Sentry telemetry with PII scrubbing, k6 rush load test scripts (`/loadtest`), and CI secret/seed guard (`scripts/ci-check-secrets.ts`).
+- [x] **Security, Backups & CI:** 2FA TOTP enrollment + 10 backup codes + Owner reset (`docs/MFA_SETUP.md`), Upstash Redis sliding-window rate limiter, streaming offline CSV backup (`scripts/export-critical-data.ts`, `docs/BACKUP-AND-RECOVERY.md`), Sentry telemetry with PII scrubbing, and CI secret/seed guard (`scripts/ci-check-secrets.ts`). Automated test/loadtest/report artifacts (`tests/`, `e2e/`, `playwright.config.ts`, `loadtest/`, `test-results/`, `playwright-report/`) were removed after final verification (`219/219` unit tests passed, `5` Playwright smoke tests passed + `1` skipped live-DB E2E).
 - [x] **Legacy Cleanup (Block H6):** Archived obsolete `ADMIN`-role scripts under `scripts/legacy-admin/`, added `docs/features/expense-management.md` and `docs/features/order-management.md`, and disabled legacy mock `/api/ai/generate` (`503`) until Gemini Flash Copilot is wired behind `AI_COPILOT_ENABLED`.
 
 ---
@@ -57,4 +58,4 @@
 ## Current Milestone & Next Work
 
 - **Completed:** Roadmap Phase 0 (non-payment items), Phase 1 (MVP Polish & Rush Reliability), Phase 2 (Campus Growth & Trust Loop), Hardening Block H (`H1`–`H6`), and Roadmap Phase 3 (`B4.2` Margins & Cohorts, `B3.1`/`B3.3` Day-Part & Happy Hour, `B1.6` Group Carts, `B5.3` Campus PWA, `B5.2` Checkout Nudge, `B7.1` Gemini AI Copilot, `B4.3` Role Permission Matrix). All new Phase 2 & Phase 3 growth features sit safely OFF behind `SystemSetting` feature flags until enabled in `/owner/settings`.
-- **Out of Scope / Deferred:** Online Razorpay checkout, webhooks, signature verification, refunds, and payment CSP remain untouched (`// TODO(payments)`). See `docs/14-ROADMAP.md` and `CHANGELOG.md` for details.
+- **Out of Scope / Deferred:** Online Razorpay checkout, webhooks, signature verification, refunds, and payment CSP remain untouched (`15` `// TODO(payments)` markers across checkout, order actions, razorpay-actions, invoices, KDS, and pickup handover). See `docs/14-ROADMAP.md` and `CHANGELOG.md` for details.

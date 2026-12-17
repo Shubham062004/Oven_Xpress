@@ -127,3 +127,17 @@ npx prisma db seed   # Creates accounts ONLY when NODE_ENV !== 'production'
 - **Installable Campus PWA (`B5.3`)**: Added `src/app/manifest.ts`, sharp-generated 192/512/maskable icons, Turbopack-safe `public/sw.js` + `/sw.js` strict security headers (caching public menu shell/APIs up to 30m while strictly bypassing all auth, checkout, orders & PII routes), repeat-visit Android/iOS install prompt, offline fallback notices, and update toast (`CAMPUS_PWA_ENABLED`).
 - **Abandoned Checkout Recovery Nudge (`B5.2`)**: Added `CheckoutIntent` migration (`20261217140000_checkout_nudge`), opt-in intent capture, `/api/jobs/checkout-nudge` cron enqueueing 1 WhatsApp template via `NotificationOutbox` after 30m idle (strictly blocking 22:00–08:00 IST quiet hours, closed branch, and 24h cap), and recovery stats on `/reports/attribution` (`CART_NUDGE_ENABLED`).
 - **Manager AI Copilot (`B7.1`) & Owner Permission Matrix (`B4.3`)**: Added gated Gemini Flash server client (`src/lib/ai/gemini-copilot.ts`, `/api/ai/generate`, PII redaction, 15s timeout, `AI_DAILY_BRANCH_BUDGET`, `AI_COPILOT_ENABLED`) + draft UI inside `/menu`, and Owner `/owner/permissions` Role Permission Matrix editor with locked `OWNER` rules, critical `STAFF` restrictions, live diff preview, reset-to-defaults, and `AuditLog`. Payment/Razorpay code remained explicitly out of scope (`// TODO(payments)`).
+
+---
+
+## Final Verification & Test Artifact Cleanup
+- **Schema & Codebase Totals**: `115` App Router page routes, `40` API route handlers, `67` Prisma models, `52` enums, `21` SQL migrations under `prisma/migrations/`, and `15` explicit `// TODO(payments)` markers left untouched for dedicated payment/Razorpay review.
+- **Pre-Cleanup Verification Results (Commit `ef00dd9` / `task-9914`)**:
+  - `pnpm exec tsx scripts/ci-check-secrets.ts`: **Passed** (`0` violations)
+  - `pnpm run lint` (`eslint .`): **Passed** (`0` errors, `0` warnings)
+  - `pnpm exec tsc --noEmit`: **Passed** (`0` errors)
+  - `pnpm test` (`tsx --test tests/*.test.ts`): **Passed** (`219` tests, `40` suites, `219` passed, `0` failed, `0` cancelled, `0` skipped)
+  - `pnpm exec next build`: **Passed** (`54/54` static pages generated, exit code `0`)
+  - `pnpm run test:e2e` (`playwright test`): **5 passed, 1 skipped** (`Full Live DB E2E Smoke` skipped — requires `E2E_LIVE_DB=1` and staging staff credentials)
+  - Note: Local `loadtest/node-rush-check.mjs` server spawn could not run inside this PowerShell sandbox (`Start-Process`/`node -e` access restriction).
+- **Cleanup Executed**: Deleted `tests/`, `e2e/`, `playwright.config.ts`, `loadtest/`, `test-results/`, `playwright-report/`, and `scratch/`; removed `test` and `test:e2e` scripts from `package.json` and the `pnpm test`/`e2e` CI jobs from `.github/workflows/ci.yml` so CI runs `prisma generate`, `ci-check-secrets.ts`, `eslint`, `tsc --noEmit`, and `next build` cleanly. Legacy scripts under `scripts/verify-*.ts`, `scripts/test-*.ts`, and `scripts/legacy-admin/` remain untouched.

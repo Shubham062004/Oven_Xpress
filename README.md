@@ -6,21 +6,21 @@ Full-stack customer food-ordering storefront and multi-branch kitchen operations
 
 ## Tech Stack
 
-- **Framework**: [Next.js 16](https://nextjs.org/) (App Router, Turbopack, `src/proxy.ts`)
+- **Framework**: [Next.js 16.3.5](https://nextjs.org/) (App Router, Turbopack, `src/proxy.ts`, 115 page routes, 40 API route handlers)
 - **Language**: TypeScript 5 (strict mode) & React 19
-- **Database & ORM**: PostgreSQL (Neon) + [Prisma ORM 6](https://www.prisma.io/)
-- **Auth & Security**: HTTP-only DB sessions (`ox_session`), HMAC-signed role routing cookie (`ox_user_role`), `bcryptjs` (12 rounds), Google OAuth, rate limiting, CSRF origin guard
-- **Payments**: [Razorpay](https://razorpay.com/) (UPI QR, UPI, Cards/NetBanking) + Pay at Counter / Cash
+- **Database & ORM**: PostgreSQL (Neon) + [Prisma ORM 6.19.3](https://www.prisma.io/) (67 models, 52 enums, 21 SQL migrations)
+- **Auth & Security**: HTTP-only DB sessions (`ox_session`), HMAC-signed role routing cookie (`ox_user_role`), `bcryptjs` (12 rounds), Google OAuth, optional Customer Phone OTP (`OTP_LOGIN_ENABLED`), optional/mandatory TOTP 2FA (`otplib`, `MFA_REQUIRED_FOR_STAFF`), Upstash Redis sliding-window rate limiting, CSRF origin guard
+- **Payments**: [Razorpay](https://razorpay.com/) (UPI QR, UPI, Cards/NetBanking) + Pay at Counter / Cash *(payment/webhook/refund code intentionally deferred for dedicated payment review; see `// TODO(payments)` markers)*
 - **Styling & UI**: [Tailwind CSS v4](https://tailwindcss.com/), shadcn/ui (`@base-ui/react`), [Lucide React](https://lucide.dev/), Recharts, Sonner, `next-themes`
-- **Tests**: Node.js built-in test runner (`tsx --test tests/*.test.ts`)
+- **Observability & Comms**: Sentry (`@sentry/nextjs`), consent-gated PostHog/Vercel analytics, Resend email, MSG91 SMS, Interakt/AiSensy WhatsApp outbox, optional Gemini Flash AI Copilot (`AI_COPILOT_ENABLED`)
 
 ---
 
 ## Prerequisites
 
 - Node.js 20.x or 22.x LTS
-- `pnpm` 9+ (or `npm`)
-- Managed PostgreSQL / Neon (or local Docker PostgreSQL via `docker compose up -d`)
+- `pnpm` (matches `packageManager` in `package.json`)
+- Managed PostgreSQL / Neon (with `sslmode=require`)
 
 ---
 
@@ -32,29 +32,33 @@ Full-stack customer food-ordering storefront and multi-branch kitchen operations
    ```
 
 2. **Environment Variables**:
-   Copy `.env.example` to `.env` and fill in `DATABASE_URL`, `AUTH_COOKIE_SECRET`, Razorpay keys, and dev-only `SEED_*` values (never commit `.env`):
+   Copy `.env.example` to `.env` and populate required server secrets (`DATABASE_URL`, `AUTH_SECRET` / `AUTH_COOKIE_SECRET`, `NEXT_PUBLIC_APP_URL`, optional integration credentials). **Never commit `.env`.**
    ```bash
    cp .env.example .env
    ```
 
-3. **Database Schema & Development Seed**:
+3. **Database Migrations & Client Generation**:
    ```bash
-   npx prisma db push
-   npx prisma db seed   # Seeds users ONLY when NODE_ENV !== 'production'
+   pnpm exec prisma migrate deploy
+   pnpm exec prisma generate
    ```
-   > **Note**: In production (`NODE_ENV=production`), `prisma/seed.ts` refuses/skips demo account creation. In local dev, initial `OWNER` logins with `mustChangePassword: true` force a password change on first login (`/profile/password?force=1`).
+   > **Note**: Production seeding scripts are disabled/removed; create or manage staff/manager accounts via Owner portals (`/employees` or `/users`), where temporary passwords are generated dynamically or read from `DEFAULT_EMPLOYEE_PASSWORD`.
 
 ---
 
-## Development, Testing & Verification
+## Development & Verification Commands
 
 ```bash
-npm run dev                 # Start development server at http://localhost:3000
-npm test                    # Run unit tests (tsx --test tests/*.test.ts)
-npm run lint                # Run ESLint across repository
-.\node_modules\.bin\tsc.cmd --noEmit   # Strict TypeScript verification
-npm run build               # Prisma generate + Next.js production build
+pnpm run dev                               # Start development server at http://localhost:3000
+pnpm exec prisma validate                  # Validate Prisma schema syntax & relations
+pnpm exec tsx scripts/ci-check-secrets.ts  # CI guard: banned default passwords, legacy ADMIN, unguarded seeds
+pnpm run lint                              # Run ESLint across repository
+pnpm exec tsc --noEmit                     # Strict TypeScript verification
+pnpm run build                             # Prisma generate + Next.js production build
+pnpm exec tsx scripts/export-critical-data.ts --dry-run  # Verify streaming offline CSV backup export
 ```
+
+> **Note on Test Suites:** Automated unit tests (`tests/`), Playwright E2E specs (`e2e/`, `playwright.config.ts`), `loadtest/`, `test-results/`, and `playwright-report/` were removed after final verification (`219/219` unit tests passed, `5` Playwright smoke tests passed + `1` skipped live-DB E2E). See [CHANGELOG.md](CHANGELOG.md) for the exact run summary.
 
 ---
 
@@ -62,26 +66,29 @@ npm run build               # Prisma generate + Next.js production build
 
 | Role | Entry Point | Default Destination | Access Scope |
 | :--- | :--- | :--- | :--- |
-| **`CUSTOMER`** | `/login` / `/register` | `/account` (or `callbackUrl`) | Storefront ordering, saved addresses, wishlist, live tracking (`/track/[orderNumber]`), pre-prep cancellation & receipts. Guest Checkout enabled at `/checkout`. |
-| **`STAFF`** | `/staff/login` | `/staff` | POS order entry, attendance clock-in/out, Kitchen Display (`/kitchen`), and 86/out-of-stock item toggles. |
-| **`MANAGER`** | `/staff/login` | `/manager` | Scoped branch operations: orders, kitchen, menu editing & photo uploads, coupons, inventory, procurement, staff, attendance, and reports. |
-| **`OWNER`** | `/staff/login` | `/owner` | Cross-branch executive analytics (Recharts), branches, user/role administration, financial & P&L reports, system settings, and immutable audit logs. |
+| **`CUSTOMER`** | `/login` / `/register` | `/account` (or `callbackUrl`) | Storefront ordering, saved addresses, wishlist, live tracking (`/track/[orderNumber]`), group carts (`/g/[code]`), GST invoices, loyalty points, DPDP privacy export/erasure (`/account/privacy`), pre-prep cancellation, and Guest Checkout (`/checkout`). |
+| **`STAFF`** | `/staff/login` | `/staff` | Personal dashboard & 4-punch attendance (check-in, lunch out/in, check-out), leave applications, Kitchen Display (`/kitchen` locked when off-shift/on break), counter QR pickup handover (`/orders/pickup`), bug reports, and profile. |
+| **`MANAGER`** | `/staff/login` | `/manager` | Scoped branch operations: orders, kitchen, menu editing + day-part/happy hour + AI Copilot drafts, inventory, procurement, expenses, staff, attendance, QR posters, profit margins & cohorts (`/reports/margins`), and branch settings. |
+| **`OWNER`** | `/staff/login` | `/owner` | Cross-branch executive analytics, branches, user/role administration, Role Permission Matrix (`/owner/permissions`), coupons (`/owner/coupons`), Owner bug triage, offline streaming CSV backups, GST exports, nightly closing digests, financial & P&L reports, system settings/feature flags, and immutable audit logs. |
 
 ---
 
 ## Project Architecture Highlights
 
-- **Customer Storefront (`src/app/(customer)/`)**: Homepage (`/`), dynamic branch menus (`/b/[branchSlug]/menu`), persistent cart (`/cart`), Pickup/Hostel Delivery checkout (`/checkout`), live SSE tracking (`/track/[orderNumber]`), legal/FSSAI pages (`/about`, `/contact`, `/faq`, `/privacy`, `/terms`, `/refund-policy`, `/food-safety`), and `/report-bug`.
-- **Operations & KDS (`src/app/(dashboard)/`, `src/app/kitchen/`)**: Protected role workspaces with real-time SSE streams (`/api/realtime/stream`), atomic BOM inventory consumption, daily settlements, payroll, and immutable audit diffs.
-- **Security Perimeter (`src/proxy.ts`, `src/lib/auth/`)**: Next.js 16 Proxy, Web Crypto HMAC-signed role cookies, dual-layer login/register throttling, honeypot traps, and server-side RBAC guards (`requireRole`, `requirePermission`, `getAuthorizedBranchScope`).
+- **Customer Storefront (`src/app/(customer)/`)**: Homepage (`/`), cached branch menus (`/b/[branchSlug]/menu`), persistent cart (`/cart`), collaborative group cart (`/g/[code]`), Pickup/Hostel Delivery checkout (`/checkout`), live ETag tracking (`/track/[orderNumber]`), legal/FSSAI pages (`/about`, `/contact`, `/faq`, `/privacy`, `/terms`, `/refund-policy`, `/food-safety`), `/account/privacy`, and installable PWA shell (`src/app/manifest.ts`, `public/sw.js`).
+- **Operations & KDS (`src/app/(dashboard)/`, `src/app/kitchen/`)**: Protected role workspaces with ETag polling, offline KDS backoff + batch 80mm KOT thermal printing, atomic BOM inventory deduction, auto-86 stockouts, GST invoices, payroll, and immutable audit diffs.
+- **Security Perimeter (`src/proxy.ts`, `src/lib/auth/`, `src/lib/security/`)**: Next.js 16 Proxy, Web Crypto HMAC-signed role cookies, optional TOTP 2FA + backup codes, Upstash Redis sliding-window rate limiting, CSRF origin guard, and server-side RBAC (`requireRole`, `requirePermission`, `getAuthorizedBranchScope`).
 
 ---
 
 ## Documentation
 
 Browse the full documentation suite starting from [docs/README.md](docs/README.md):
-- [Changelog](CHANGELOG.md) — Phase 1–8 Campus & Security upgrades
+- [Changelog](CHANGELOG.md) — Chronological summary through Hardening Block H & Roadmap Phase 3
+- [Product & Engineering Roadmap](docs/14-ROADMAP.md) · [Feature Ideas](docs/15-FEATURE-IDEAS.md)
 - [Project Context](docs/PROJECT-CONTEXT.md) · [Project Status](docs/PROJECT-STATUS.md)
-- [Authentication & RBAC](docs/AUTHENTICATION.md) · [Security Architecture](docs/SECURITY.md)
-- [Deployment Runbook](docs/DEPLOYMENT.md) · [User Guide](docs/USER-GUIDE.md)
-- [Feature Specifications](docs/README.md#feature-specifications-docsfeatures) (23 documented modules)
+- [Authentication & RBAC](docs/AUTHENTICATION.md) · [2FA / MFA Setup](docs/MFA_SETUP.md) · [DPDP Privacy & Consent](docs/PRIVACY_AND_CONSENT.md)
+- [Security Architecture](docs/SECURITY.md) · [Deployment Security](docs/DEPLOYMENT-SECURITY.md)
+- [Deployment Runbook](docs/DEPLOYMENT.md) · [Backup & Recovery Runbook](docs/BACKUP-AND-RECOVERY.md) · [User Guide](docs/USER-GUIDE.md)
+- [Setup Guides](docs/README.md#integration--compliance-setup-guides) (SMS OTP, WhatsApp Alerts, GST Invoices, Loyalty & Referrals, Azure Blob)
+- [Feature Specifications](docs/README.md#feature-specifications-docsfeatures) (24 documented modules)
