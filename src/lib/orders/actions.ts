@@ -16,6 +16,7 @@ import { dispatchOrderStatusAlerts } from '@/lib/notifications/order-alert-dispa
 import { buildPickupQrPayload } from '@/lib/orders/pickup-code';
 import { ensureInvoiceSchema } from '@/lib/invoices/invoice-schema-ensure';
 import { ensureOrderInvoice } from '@/lib/invoices/invoice-service';
+import { ensureAttributionSchema } from '@/lib/marketing/attribution-schema-ensure';
 import { isValidOrderStatusTransition } from '@/lib/orders/transitions';
 import {
   canDirectlyCancelOrderRole,
@@ -133,7 +134,7 @@ export async function getOrders(
       branchFilter = branchId;
     }
 
-    await ensureInvoiceSchema();
+    await Promise.all([ensureInvoiceSchema(), ensureAttributionSchema()]);
     await expireStalePendingOnlineOrders(branchFilter ? { branchId: branchFilter } : undefined);
 
     const staffOnly = isStaffRole(user.role);
@@ -364,7 +365,7 @@ export async function getOrderStats(
 export async function getOrderById(id: string): Promise<ActionResult<OrderDetail>> {
   try {
     const user = await requirePermission(PERMISSIONS.ORDER_READ);
-    await ensureInvoiceSchema();
+    await Promise.all([ensureInvoiceSchema(), ensureAttributionSchema()]);
     const order = await prisma.order.findUnique({
       where: { id },
       include: {

@@ -163,6 +163,13 @@ export const mainNavItems: NavItem[] = [
     group: 'Customers & Growth',
   },
   {
+    label: 'QR Posters',
+    href: '/marketing/qr-posters',
+    icon: QrCode,
+    requiredPermission: PERMISSIONS.REPORT_SALES_READ,
+    group: 'Customers & Growth',
+  },
+  {
     label: 'Reviews',
     href: '/reviews',
     icon: Star,
@@ -187,6 +194,13 @@ export const mainNavItems: NavItem[] = [
     label: 'Reports',
     href: '/reports',
     icon: FileSpreadsheet,
+    requiredPermission: PERMISSIONS.REPORT_SALES_READ,
+    group: 'Analytics & System',
+  },
+  {
+    label: 'QR Attribution',
+    href: '/reports/attribution',
+    icon: TrendingUp,
     requiredPermission: PERMISSIONS.REPORT_SALES_READ,
     group: 'Analytics & System',
   },

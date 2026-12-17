@@ -1,6 +1,7 @@
 'use server';
 
 import { randomInt } from 'node:crypto';
+import { cookies } from 'next/headers';
 import { prisma } from '@/lib/db/prisma';
 import { getCurrentUser } from '@/lib/auth/guards';
 import { revalidatePath } from 'next/cache';
@@ -15,6 +16,11 @@ import { ensureNotificationOutboxSchema } from '@/lib/notifications/outbox-schem
 import { buildPickupQrPayload, generatePickupQrDataUrl } from '@/lib/orders/pickup-code';
 import { ensureInvoiceSchema } from '@/lib/invoices/invoice-schema-ensure';
 import { validateOptionalGstin } from '@/lib/settings/legal-validators';
+import { ensureAttributionSchema } from '@/lib/marketing/attribution-schema-ensure';
+import {
+  parseAttributionCookie,
+  UTM_COOKIE_NAME,
+} from '@/lib/marketing/attribution-core';
 import { getProductImage } from '@/lib/customer/menu-utils';
 import { canCustomerCancelOrderStatus } from '@/lib/orders/transitions';
 import { sanitizeCustomerCancellationReason } from '@/lib/orders/cancellation-utils';
@@ -459,7 +465,15 @@ export async function createCustomerOrderAction(
       cleanBuyerGstin = gstCheck.data || null;
     }
 
-    await ensureInvoiceSchema();
+    await Promise.all([ensureInvoiceSchema(), ensureAttributionSchema()]);
+
+    let orderAttribution = null;
+    try {
+      const cookieStore = await cookies();
+      orderAttribution = parseAttributionCookie(cookieStore.get(UTM_COOKIE_NAME)?.value);
+    } catch {
+      orderAttribution = null;
+    }
 
     if (!items || items.length === 0) {
       return { success: false, error: 'Your cart is empty. Please add items to order.' };
@@ -716,6 +730,10 @@ export async function createCustomerOrderAction(
           couponInstruction: validatedCouponData?.instruction || null,
           confirmedAt: new Date(),
           buyerGstin: cleanBuyerGstin,
+          utmSource: orderAttribution?.utmSource || null,
+          utmMedium: orderAttribution?.utmMedium || null,
+          utmCampaign: orderAttribution?.utmCampaign || null,
+          utmZone: orderAttribution?.utmZone || null,
           createdBy: currentUser ? currentUser.id : 'CUSTOMER_SELF_SERVICE',
           items: {
             create: validatedOrderItems.map((item) => ({
@@ -875,7 +893,7 @@ export async function getCustomerOrdersAction() {
   const user = await getCurrentUser();
   if (!user || !user.id) return [];
 
-  await ensureInvoiceSchema();
+  await Promise.all([ensureInvoiceSchema(), ensureAttributionSchema()]);
 
   // Strictly query customer record belonging to this authenticated user account
   const customer = await prisma.customer.findUnique({
@@ -1030,7 +1048,7 @@ export async function getCustomerOrderDetails(orderNumber: string, token?: strin
     return null;
   }
 
-  await ensureInvoiceSchema();
+  await Promise.all([ensureInvoiceSchema(), ensureAttributionSchema()]);
 
   const order = await prisma.order.findUnique({
     where: { orderNumber },

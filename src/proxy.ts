@@ -13,6 +13,13 @@ import { logTrafficAnomaly } from '@/lib/security/security-logger';
 import { verifyRoleCookieValue } from '@/lib/auth/role-cookie';
 import { getRoleHomePath } from '@/lib/permissions/definitions';
 
+import {
+  extractAttributionFromSearchParams,
+  serializeAttributionCookie,
+  UTM_COOKIE_MAX_AGE_SECONDS,
+  UTM_COOKIE_NAME,
+} from '@/lib/marketing/attribution-core';
+
 const SESSION_COOKIE_NAME = 'ox_session';
 const ROLE_COOKIE_NAME = 'ox_user_role';
 
@@ -89,6 +96,7 @@ const ROLE_ALLOWED_SUBPATHS: Record<string, string[]> = {
     'notifications',
     'profile',
     'coupons',
+    'marketing',
   ],
   manager: [
     'orders',
@@ -110,6 +118,7 @@ const ROLE_ALLOWED_SUBPATHS: Record<string, string[]> = {
     'settings',
     'notifications',
     'profile',
+    'marketing',
   ],
   staff: [
     'kitchen',
@@ -515,6 +524,19 @@ export async function proxy(request: NextRequest) {
     const response = NextResponse.next({
       request: { headers: passThroughHeaders },
     });
+
+    if (request.method === 'GET' && !isApiPath) {
+      const utmData = extractAttributionFromSearchParams(request.nextUrl.searchParams);
+      if (utmData) {
+        response.cookies.set(UTM_COOKIE_NAME, serializeAttributionCookie(utmData), {
+          httpOnly: false,
+          sameSite: 'lax',
+          secure: isProduction && !isLocalhost,
+          path: '/',
+          maxAge: UTM_COOKIE_MAX_AGE_SECONDS,
+        });
+      }
+    }
 
     if (!isPublicPath && !isApiPath && !isCustomerPublicPath) {
       response.headers.set(

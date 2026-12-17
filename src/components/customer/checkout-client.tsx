@@ -65,6 +65,7 @@ import {
   type UpiQrModalDetails,
 } from '@/components/payments/upi-qr-payment-modal';
 import { toast } from 'sonner';
+import { derivePreselectedAddressFromZone } from '@/lib/marketing/attribution-core';
 
 interface SavedAddress {
   id?: string;
@@ -87,12 +88,14 @@ interface CheckoutClientProps {
   } | null;
   savedAddresses: SavedAddress[];
   defaultCustomerAddress?: string | null;
+  initialQrZone?: string | null;
 }
 
 export function CheckoutClient({
   user,
   savedAddresses,
   defaultCustomerAddress,
+  initialQrZone = null,
 }: CheckoutClientProps) {
   const router = useRouter();
   const {
@@ -126,7 +129,8 @@ export function CheckoutClient({
   const initialAddress =
     savedAddresses[0]
       ? `${savedAddresses[0].street}, ${savedAddresses[0].city}`
-      : defaultCustomerAddress || '';
+      : defaultCustomerAddress ||
+        (initialQrZone ? derivePreselectedAddressFromZone(initialQrZone) || '' : '');
 
   const [selectedAddressIndex, setSelectedAddressIndex] = useState<number>(
     savedAddresses.length > 0 ? 0 : -1
@@ -196,6 +200,7 @@ export function CheckoutClient({
       cancelled = true;
     };
   }, [branch?.slug]);
+  const preselectedZone = initialQrZone;
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'UPI_QR' | 'UPI' | 'ONLINE' | 'CARD'>('UPI_QR');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittingLabel, setSubmittingLabel] = useState<string>('Placing Your Order...');
@@ -924,7 +929,8 @@ export function CheckoutClient({
                     </button>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-1.5 pb-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                  <div className="flex flex-wrap gap-1.5">
                   {['BH-1', 'BH-4', 'BH-6', 'GH-2', 'GH-4', 'Block 34', 'UniMall Gate'].map((tag) => (
                     <button
                       key={tag}
@@ -940,6 +946,12 @@ export function CheckoutClient({
                       + {tag}
                     </button>
                   ))}
+                  </div>
+                  {preselectedZone && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/25">
+                      QR Zone: {preselectedZone}
+                    </span>
+                  )}
                 </div>
                 {branch?.serviceArea && (
                   <p className="text-[11px] text-muted-foreground">

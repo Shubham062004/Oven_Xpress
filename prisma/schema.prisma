@@ -753,6 +753,10 @@ model Order {
   inventoryConsumedAt DateTime?
   trackingTokenHash  String?
   buyerGstin         String?
+  utmSource          String?
+  utmMedium          String?
+  utmCampaign        String?
+  utmZone            String?
   items              OrderItem[]
   auditLogs          OrderAuditLog[]
   payments           Payment[]
@@ -778,6 +782,8 @@ model Order {
   @@index([branchId, status, createdAt])
   @@index([status, createdAt])
   @@index([branchId, createdAt])
+  @@index([utmCampaign])
+  @@index([utmZone])
 }
 
 enum OrderCancellationRequestStatus {

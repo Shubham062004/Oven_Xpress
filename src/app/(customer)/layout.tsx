@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { getPublicBranches } from '@/lib/customer/branch-service';
 import { getPublicBusinessInfo } from '@/lib/settings/business-info';
 import { CartProvider } from '@/context/cart-context';
@@ -7,6 +7,7 @@ import { CustomerHeader } from '@/components/customer/customer-header';
 import { CustomerFooter } from '@/components/customer/customer-footer';
 import { FloatingCartBar } from '@/components/customer/floating-cart-bar';
 import { MobileBottomNav } from '@/components/customer/mobile-bottom-nav';
+import { UtmAttributionTracker } from '@/components/customer/utm-attribution-tracker';
 
 export default async function CustomerLayout({
   children,
@@ -21,6 +22,9 @@ export default async function CustomerLayout({
   return (
     <CartProvider>
       <WishlistProvider>
+        <Suspense fallback={null}>
+          <UtmAttributionTracker />
+        </Suspense>
         <div className="min-h-screen flex flex-col bg-background text-foreground antialiased selection:bg-primary/20 selection:text-primary">
           {/* Sticky Storefront Header */}
           <CustomerHeader branches={branches} />

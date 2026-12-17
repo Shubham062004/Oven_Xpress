@@ -23,6 +23,7 @@ import { convertRecipeQuantity } from '@/lib/inventory/unit-utils';
 import { buildPickupQrPayload } from '@/lib/orders/pickup-code';
 import { ensureInvoiceSchema } from '@/lib/invoices/invoice-schema-ensure';
 import { ensureOrderInvoice } from '@/lib/invoices/invoice-service';
+import { ensureAttributionSchema } from '@/lib/marketing/attribution-schema-ensure';
 import type { ActionResult } from '@/lib/auth/types';
 import type {
   KitchenBoardData,
@@ -143,6 +144,7 @@ export async function getKitchenOrders(
     await Promise.all([
       ensureOrderCancellationSchema(),
       ensureInvoiceSchema(),
+      ensureAttributionSchema(),
     ]);
 
     // Fetch active kitchen orders

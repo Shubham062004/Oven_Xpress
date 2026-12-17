@@ -1,8 +1,10 @@
 import React from 'react';
+import { cookies } from 'next/headers';
 import { getCurrentUser } from '@/lib/auth/guards';
 import { prisma } from '@/lib/db/prisma';
 import { ensureNotificationOutboxSchema } from '@/lib/notifications/outbox-schema-ensure';
 import { CheckoutClient } from '@/components/customer/checkout-client';
+import { parseAttributionCookie, UTM_COOKIE_NAME } from '@/lib/marketing/attribution-core';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
@@ -11,7 +13,9 @@ export const metadata: Metadata = {
 };
 
 export default async function CheckoutPage() {
-  const user = await getCurrentUser();
+  const [user, cookieStore] = await Promise.all([getCurrentUser(), cookies()]);
+  const utmZone =
+    parseAttributionCookie(cookieStore.get(UTM_COOKIE_NAME)?.value)?.utmZone ?? null;
 
   if (!user) {
     return (
@@ -19,6 +23,7 @@ export default async function CheckoutPage() {
         user={null}
         savedAddresses={[]}
         defaultCustomerAddress={null}
+        initialQrZone={utmZone}
       />
     );
   }
@@ -56,6 +61,7 @@ export default async function CheckoutPage() {
       }}
       savedAddresses={savedAddresses}
       defaultCustomerAddress={dbUser?.customer?.address || null}
+      initialQrZone={utmZone}
     />
   );
 }
