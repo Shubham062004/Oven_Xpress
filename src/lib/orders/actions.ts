@@ -12,6 +12,7 @@ import {
 import { hasAnyPermission } from '@/lib/permissions/check';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { publishOrderCreated, publishOrderStatusChanged } from '@/lib/realtime/event-bus';
+import { dispatchOrderStatusAlerts } from '@/lib/notifications/order-alert-dispatcher';
 import { isValidOrderStatusTransition } from '@/lib/orders/transitions';
 import {
   canDirectlyCancelOrderRole,
@@ -1159,6 +1160,10 @@ export async function updateOrderStatus(
         status: true,
         branchId: true,
         orderType: true,
+        customerName: true,
+        customerPhone: true,
+        branch: { select: { name: true } },
+        customer: { select: { userId: true, phone: true } },
         tableId: true,
         confirmedAt: true,
         preparingAt: true,
@@ -1263,6 +1268,45 @@ export async function updateOrderStatus(
         orderType: order.orderType,
         updatedAt: new Date().toISOString(),
       });
+
+      if (newStatus === OrderStatus.CONFIRMED) {
+        void dispatchOrderStatusAlerts({
+          eventType: 'ORDER_CONFIRMED',
+          orderId: id,
+          orderNumber: order.orderNumber,
+          branchId: order.branchId,
+          branchName: order.branch?.name,
+          orderType: order.orderType,
+          userId: order.customer?.userId,
+          customerPhone: order.customerPhone || order.customer?.phone,
+          customerName: order.customerName,
+        });
+      } else if (newStatus === OrderStatus.READY) {
+        void dispatchOrderStatusAlerts({
+          eventType: 'ORDER_READY',
+          orderId: id,
+          orderNumber: order.orderNumber,
+          branchId: order.branchId,
+          branchName: order.branch?.name,
+          orderType: order.orderType,
+          userId: order.customer?.userId,
+          customerPhone: order.customerPhone || order.customer?.phone,
+          customerName: order.customerName,
+        });
+        if (order.orderType === OrderType.DELIVERY) {
+          void dispatchOrderStatusAlerts({
+            eventType: 'OUT_FOR_DELIVERY',
+            orderId: id,
+            orderNumber: order.orderNumber,
+            branchId: order.branchId,
+            branchName: order.branch?.name,
+            orderType: order.orderType,
+            userId: order.customer?.userId,
+            customerPhone: order.customerPhone || order.customer?.phone,
+            customerName: order.customerName,
+          });
+        }
+      }
     } catch (realtimeErr) {
       console.error('[Realtime] Failed to publish order status change:', realtimeErr);
     }
@@ -1310,6 +1354,10 @@ export async function cancelOrder(
         status: true,
         branchId: true,
         orderType: true,
+        customerName: true,
+        customerPhone: true,
+        branch: { select: { name: true } },
+        customer: { select: { userId: true, phone: true } },
         tableId: true,
       },
     });

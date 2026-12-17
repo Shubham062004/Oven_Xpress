@@ -17,6 +17,7 @@ import {
   publishOrderStatusChanged,
 } from '@/lib/realtime/event-bus';
 import { createNotification } from '@/lib/notifications/notification-service';
+import { dispatchOrderStatusAlerts } from '@/lib/notifications/order-alert-dispatcher';
 import { evaluateAndAuto86MenuItems } from '@/lib/inventory/auto-86-service';
 import { convertRecipeQuantity } from '@/lib/inventory/unit-utils';
 import type { ActionResult } from '@/lib/auth/types';
@@ -823,9 +824,12 @@ export async function markOrderReady(
           order: {
             id: string;
             branchId: string;
+            branchName: string;
             orderNumber: string;
             orderType: OrderType;
             customerUserId: string | null;
+            customerPhone: string | null;
+            customerName: string | null;
           };
         };
 
@@ -840,9 +844,17 @@ export async function markOrderReady(
           status: true,
           orderNumber: true,
           orderType: true,
+          customerName: true,
+          customerPhone: true,
+          branch: {
+            select: {
+              name: true,
+            },
+          },
           customer: {
             select: {
               userId: true,
+              phone: true,
             },
           },
           items: {
@@ -923,9 +935,12 @@ export async function markOrderReady(
         order: {
           id: order.id,
           branchId: order.branchId,
+          branchName: order.branch.name,
           orderNumber: order.orderNumber,
           orderType: order.orderType,
           customerUserId: order.customer?.userId ?? null,
+          customerPhone: order.customerPhone || order.customer?.phone || null,
+          customerName: order.customerName || null,
         },
       };
     }, KITCHEN_TX_OPTIONS);
@@ -981,6 +996,33 @@ export async function markOrderReady(
           entityId: order.id,
           actionUrl: `/track/${order.orderNumber}`,
           dedupeKey: `order-ready:${order.id}`,
+        });
+      }
+
+      // Non-blocking fail-safe WhatsApp / SMS outbox alert (honors flag + user consent)
+      void dispatchOrderStatusAlerts({
+        eventType: 'ORDER_READY',
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        branchId: order.branchId,
+        branchName: order.branchName,
+        orderType: order.orderType,
+        userId: order.customerUserId,
+        customerPhone: order.customerPhone,
+        customerName: order.customerName,
+      });
+
+      if (order.orderType === OrderType.DELIVERY) {
+        void dispatchOrderStatusAlerts({
+          eventType: 'OUT_FOR_DELIVERY',
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          branchId: order.branchId,
+          branchName: order.branchName,
+          orderType: order.orderType,
+          userId: order.customerUserId,
+          customerPhone: order.customerPhone,
+          customerName: order.customerName,
         });
       }
     } catch (realtimeErr) {

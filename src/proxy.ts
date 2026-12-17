@@ -52,6 +52,7 @@ const CUSTOMER_PUBLIC_PATHS = [
   '/api/realtime',
   '/api/auth',
   '/api/webhooks',
+  '/api/jobs',
 ];
 
 // Customer-facing paths that require authentication
@@ -168,12 +169,13 @@ export async function proxy(request: NextRequest) {
       return new NextResponse('Method Not Allowed', { status: 405 });
     }
 
-    // 2b. Origin / CSRF defense for mutating API routes (excluding signed payment webhooks)
+    // 2b. Origin / CSRF defense for mutating API routes (excluding signed payment webhooks and cron job triggers)
     const isApiPath = pathname.startsWith('/api');
     if (
       isApiPath &&
       MUTATING_METHODS.has(request.method.toUpperCase()) &&
-      !pathname.startsWith('/api/webhooks')
+      !pathname.startsWith('/api/webhooks') &&
+      !pathname.startsWith('/api/jobs')
     ) {
       const secFetchSite = request.headers.get('sec-fetch-site');
       if (secFetchSite === 'cross-site') {

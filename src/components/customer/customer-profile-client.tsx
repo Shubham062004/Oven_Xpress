@@ -34,6 +34,7 @@ import { logoutAction } from '@/lib/auth/actions';
 import { changePasswordAction } from '@/lib/profile/profile-actions';
 import {
   updateCustomerProfileAction,
+  updateCustomerWhatsappOptInAction,
   type CustomerProfileData,
 } from '@/lib/customer/customer-profile-actions';
 import { Button } from '@/components/ui/button';
@@ -68,6 +69,8 @@ export function CustomerProfileClient({ initialData }: CustomerProfileClientProp
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
   const [isPasswordPending, startPasswordTransition] = useTransition();
+  const [isWhatsappPending, startWhatsappTransition] = useTransition();
+  const [whatsappSavedNote, setWhatsappSavedNote] = useState<string | null>(null);
 
   // Calculate Profile Completion Percentage
   const completionItems = [
@@ -279,6 +282,62 @@ export function CustomerProfileClient({ initialData }: CustomerProfileClientProp
             </div>
           ))}
         </div>
+      </div>
+
+      {/* WhatsApp Notification Consent */}
+      <div className="bg-card rounded-2xl border border-border/70 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <h2 className="font-bold text-sm text-foreground">
+              Send me order updates on WhatsApp
+            </h2>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                profile.whatsappOptIn
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                  : 'bg-muted text-muted-foreground'
+              }`}
+            >
+              {profile.whatsappOptIn ? 'Opted In' : 'Off'}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Receive WhatsApp alerts when your Food Square order is confirmed, ready at counter, or out for hostel delivery. Reply STOP to opt out anytime.
+          </p>
+          {whatsappSavedNote && (
+            <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+              {whatsappSavedNote}
+            </p>
+          )}
+        </div>
+
+        <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer shrink-0 select-none">
+          <input
+            type="checkbox"
+            checked={Boolean(profile.whatsappOptIn)}
+            disabled={isWhatsappPending}
+            onChange={(e) => {
+              const nextValue = e.target.checked;
+              setWhatsappSavedNote(null);
+              startWhatsappTransition(async () => {
+                const res = await updateCustomerWhatsappOptInAction(nextValue);
+                if (res.success && res.data) {
+                  setProfile((prev) => ({
+                    ...prev,
+                    whatsappOptIn: res.data!.whatsappOptIn,
+                  }));
+                  setWhatsappSavedNote(
+                    res.data.whatsappOptIn
+                      ? 'WhatsApp order alerts enabled.'
+                      : 'WhatsApp order alerts disabled.'
+                  );
+                }
+              });
+            }}
+            className="size-4 rounded border-border accent-primary cursor-pointer"
+          />
+          <span>{isWhatsappPending ? 'Saving...' : 'Enable Alerts'}</span>
+        </label>
       </div>
 
       {/* Customer Quick Shortcuts Grid */}

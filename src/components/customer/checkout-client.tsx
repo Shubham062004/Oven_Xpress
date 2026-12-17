@@ -35,6 +35,7 @@ import {
   checkDuplicateCustomerOrderAction,
   createCustomerOrderAction,
 } from '@/lib/customer/order-actions';
+import { updateCustomerWhatsappOptInAction } from '@/lib/customer/customer-profile-actions';
 import {
   formatMinutesAgoLabel,
   type DuplicateOrderInfo,
@@ -82,6 +83,7 @@ interface CheckoutClientProps {
     name: string;
     email: string;
     phone?: string | null;
+    whatsappOptIn?: boolean;
   } | null;
   savedAddresses: SavedAddress[];
   defaultCustomerAddress?: string | null;
@@ -117,6 +119,7 @@ export function CheckoutClient({
   const [customerPhone, setCustomerPhone] = useState(
     user?.phone ? sanitizePhoneInput(user.phone) : ''
   );
+  const [whatsappOptIn, setWhatsappOptIn] = useState(Boolean(user?.whatsappOptIn));
   
   // Address selection
   const initialAddress =
@@ -397,6 +400,7 @@ export function CheckoutClient({
           scheduledFor: scheduledForIso,
           allowDuplicate,
           replacePendingOrderId: effectiveReplacePendingId,
+          whatsappOptIn,
         });
 
         if (result.success && result.orderNumber) {
@@ -439,6 +443,11 @@ export function CheckoutClient({
       if (pendingUnpaidAttempt?.orderId === effectiveReplacePendingId) {
         setPendingUnpaidAttempt(null);
       }
+    }
+
+    // // TODO(payments): pass WhatsApp order confirmation trigger cleanly after Razorpay verification settles
+    if (user?.id && whatsappOptIn !== Boolean(user.whatsappOptIn)) {
+      void updateCustomerWhatsappOptInAction(whatsappOptIn);
     }
 
     // ==========================================
@@ -805,6 +814,33 @@ export function CheckoutClient({
                   className="w-full px-3 py-2.5 bg-muted/40 border border-border/80 rounded-xl focus:outline-none focus:border-primary"
                 />
               </div>
+            </div>
+
+            <div className="pt-1 border-t border-border/40">
+              <label className="flex items-start gap-2.5 text-xs cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={whatsappOptIn}
+                  disabled={!user}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setWhatsappOptIn(checked);
+                    if (user?.id) {
+                      void updateCustomerWhatsappOptInAction(checked);
+                    }
+                  }}
+                  className="mt-0.5 size-4 rounded border-border accent-primary cursor-pointer disabled:cursor-not-allowed"
+                />
+                <span className="text-muted-foreground leading-relaxed">
+                  <strong className="text-foreground">Send me order updates on WhatsApp</strong>
+                  {' — '}get pickup-ready alerts for your order. Reply STOP to opt out anytime.
+                  {!user && (
+                    <span className="block text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">
+                      Sign in to save WhatsApp alert preferences on your account.
+                    </span>
+                  )}
+                </span>
+              </label>
             </div>
           </div>
 

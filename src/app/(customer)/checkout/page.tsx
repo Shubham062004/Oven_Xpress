@@ -1,6 +1,7 @@
 import React from 'react';
 import { getCurrentUser } from '@/lib/auth/guards';
 import { prisma } from '@/lib/db/prisma';
+import { ensureNotificationOutboxSchema } from '@/lib/notifications/outbox-schema-ensure';
 import { CheckoutClient } from '@/components/customer/checkout-client';
 import type { Metadata } from 'next';
 
@@ -22,6 +23,8 @@ export default async function CheckoutPage() {
     );
   }
 
+  await ensureNotificationOutboxSchema();
+
   const dbUser = await prisma.user.findUnique({
     where: { id: user.id },
     select: {
@@ -29,6 +32,7 @@ export default async function CheckoutPage() {
       phone: true,
       name: true,
       email: true,
+      whatsappOptIn: true,
       customer: {
         select: {
           address: true,
@@ -48,6 +52,7 @@ export default async function CheckoutPage() {
         name: dbUser?.name || user.name,
         email: dbUser?.email || user.email,
         phone: dbUser?.phone || dbUser?.customer?.phone || user.phone,
+        whatsappOptIn: Boolean(dbUser?.whatsappOptIn),
       }}
       savedAddresses={savedAddresses}
       defaultCustomerAddress={dbUser?.customer?.address || null}

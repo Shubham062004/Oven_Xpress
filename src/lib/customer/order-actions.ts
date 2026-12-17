@@ -10,6 +10,8 @@ import { publishOrderCreated, publishOrderStatusChanged, publishPaymentUpdated }
 import { generateTrackingToken, authorizeOrderAccess } from '@/lib/customer/tracking-token';
 import { recordCouponUsage } from '@/lib/coupons/coupon-service';
 import { prepareValidatedCustomerOrder } from '@/lib/customer/order-pricing-server';
+import { dispatchOrderStatusAlerts } from '@/lib/notifications/order-alert-dispatcher';
+import { ensureNotificationOutboxSchema } from '@/lib/notifications/outbox-schema-ensure';
 import { getProductImage } from '@/lib/customer/menu-utils';
 import { canCustomerCancelOrderStatus } from '@/lib/orders/transitions';
 import { sanitizeCustomerCancellationReason } from '@/lib/orders/cancellation-utils';
@@ -68,6 +70,7 @@ export interface CheckoutPayload {
   scheduledFor?: string;
   allowDuplicate?: boolean;
   replacePendingOrderId?: string;
+  whatsappOptIn?: boolean;
 }
 
 export interface CheckoutResult {
@@ -436,6 +439,7 @@ export async function createCustomerOrderAction(
       paymentMethod,
       allowDuplicate = false,
       replacePendingOrderId,
+      whatsappOptIn,
     } = payload;
 
     if (!items || items.length === 0) {
@@ -765,6 +769,29 @@ export async function createCustomerOrderAction(
 
     // Emit real-time events strictly after transaction commits
     try {
+      if (currentUser?.id && typeof whatsappOptIn === 'boolean') {
+        await ensureNotificationOutboxSchema();
+        await prisma.user.update({
+          where: { id: currentUser.id },
+          data: { whatsappOptIn },
+        });
+      }
+
+      if (createdOrder.status === OrderStatus.CONFIRMED) {
+        void dispatchOrderStatusAlerts({
+          eventType: 'ORDER_CONFIRMED',
+          orderId: createdOrder.id,
+          orderNumber: createdOrder.orderNumber,
+          branchId: createdOrder.branchId,
+          branchName: branch.name,
+          orderType: createdOrder.orderType,
+          userId: currentUser?.id ?? null,
+          customerPhone: cleanCustomerPhone,
+          customerName,
+        });
+      }
+      // // TODO(payments): dispatch ORDER_CONFIRMED WhatsApp alert after Razorpay payment verification succeeds
+
       publishOrderCreated({
         orderId: createdOrder.id,
         orderNumber: createdOrder.orderNumber,

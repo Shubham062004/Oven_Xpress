@@ -13,6 +13,7 @@ import {
   isValidIndianPincode,
   normalizeIndianPhone,
 } from '@/lib/utils/phone';
+import { ensureNotificationOutboxSchema } from '@/lib/notifications/outbox-schema-ensure';
 
 export interface CustomerProfileData {
   id: string;
@@ -22,6 +23,7 @@ export interface CustomerProfileData {
   avatarUrl: string | null;
   createdAt: string;
   emailVerified: boolean;
+  whatsappOptIn: boolean;
   role: string;
   defaultAddress: string | null;
   addresses: {
@@ -40,6 +42,7 @@ export interface CustomerProfileData {
  */
 export async function getCustomerProfile(): Promise<CustomerProfileData | null> {
   const authUser = await requireAuthentication('/account/profile');
+  await ensureNotificationOutboxSchema();
 
   const user = await prisma.user.findUnique({
     where: { id: authUser.id },
@@ -76,6 +79,7 @@ export async function getCustomerProfile(): Promise<CustomerProfileData | null> 
     avatarUrl: user.avatarUrl,
     createdAt: user.createdAt.toISOString(),
     emailVerified: Boolean(user.emailVerified),
+    whatsappOptIn: Boolean(user.whatsappOptIn),
     role: user.role?.name || 'CUSTOMER',
     defaultAddress: user.customer?.address || null,
     addresses,
@@ -437,6 +441,48 @@ export async function deleteCustomerAddressAction(
     return {
       success: false,
       error: 'Failed to remove address. Please try again.',
+    };
+  }
+}
+
+/**
+ * Updates the customer's explicit WhatsApp order alerts consent flag (default OFF).
+ */
+export async function updateCustomerWhatsappOptInAction(
+  whatsappOptIn: boolean
+): Promise<ActionResult<{ whatsappOptIn: boolean }>> {
+  try {
+    const authUser = await requireAuthentication('/account/profile');
+    await ensureNotificationOutboxSchema();
+
+    const nextValue = Boolean(whatsappOptIn);
+    await prisma.user.update({
+      where: { id: authUser.id },
+      data: { whatsappOptIn: nextValue },
+    });
+
+    await createAuditLog({
+      actorUserId: authUser.id,
+      action: AUDIT_ACTIONS.PROFILE_UPDATED,
+      entityType: AUDIT_ENTITY_TYPES.USER,
+      entityId: authUser.id,
+      description: `Customer ${nextValue ? 'opted into' : 'opted out of'} WhatsApp order alerts`,
+      afterData: { whatsappOptIn: nextValue },
+    }).catch(() => {});
+
+    revalidatePath('/account');
+    revalidatePath('/account/profile');
+    revalidatePath('/checkout');
+
+    return {
+      success: true,
+      data: { whatsappOptIn: nextValue },
+    };
+  } catch (err) {
+    console.error('Error updating WhatsApp opt-in consent:', err);
+    return {
+      success: false,
+      error: 'Failed to save WhatsApp alert preference.',
     };
   }
 }

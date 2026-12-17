@@ -777,6 +777,16 @@ export const SETTING_DEFINITIONS: Record<string, SettingDefinition> = {
     defaultValue: false,
     validate: createBooleanValidator(),
   },
+  WHATSAPP_ALERTS_ENABLED: {
+    key: 'WHATSAPP_ALERTS_ENABLED',
+    name: 'WhatsApp Order Alerts',
+    description: 'Send WhatsApp order ready, confirmation, and dispatch updates to customers who opted in (requires Interakt/AiSensy credentials in production).',
+    category: 'FEATURES',
+    dataType: 'BOOLEAN',
+    allowedScopes: ['GLOBAL'],
+    defaultValue: false,
+    validate: createBooleanValidator(),
+  },
 };
 
 export const SETTING_CATEGORIES: { id: SettingCategory; label: string; description: string }[] = [

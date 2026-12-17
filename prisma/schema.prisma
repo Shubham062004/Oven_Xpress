@@ -22,6 +22,7 @@ model User {
   isActive                Boolean                  @default(true)
   emailVerified           DateTime?
   phoneVerified           DateTime?
+  whatsappOptIn           Boolean                  @default(false)
   sessions                Session[]
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
@@ -1672,6 +1673,44 @@ model OtpToken {
   @@index([phoneHash, purpose, createdAt])
   @@index([ipHash, createdAt])
   @@index([expiresAt])
+}
+
+enum NotificationOutboxStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  DEAD
+}
+
+enum NotificationChannel {
+  IN_APP
+  WHATSAPP
+  SMS
+}
+
+model NotificationOutbox {
+  id            String                   @id @default(cuid())
+  channel       NotificationChannel      @default(WHATSAPP)
+  eventType     String
+  orderId       String?
+  branchId      String?
+  userId        String?
+  recipientHash String
+  recipientE164 String?
+  payload       Json
+  status        NotificationOutboxStatus @default(PENDING)
+  attempts      Int                      @default(0)
+  maxAttempts   Int                      @default(5)
+  nextAttemptAt DateTime                 @default(now())
+  sentAt        DateTime?
+  lastError     String?
+  dedupeKey     String?                  @unique
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([orderId])
 }
 
 
