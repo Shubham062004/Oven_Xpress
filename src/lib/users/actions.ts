@@ -9,7 +9,7 @@ import {
 } from '@/lib/auth/guards';
 import { PERMISSIONS, ROLES } from '@/lib/permissions/definitions';
 import { hashPassword } from '@/lib/auth/password';
-import { DEFAULT_EMPLOYEE_INITIAL_PASSWORD } from '@/lib/validations/employee';
+import { resolveEmployeeInitialPassword } from '@/lib/validations/employee';
 import {
   getUserActiveSessions,
   getUserPastSessionsWithTimeline,
@@ -364,8 +364,7 @@ export async function syncUnlinkedEmployeesAction(): Promise<
       };
     }
 
-    const defaultPwd =
-      process.env.DEFAULT_EMPLOYEE_PASSWORD || DEFAULT_EMPLOYEE_INITIAL_PASSWORD;
+    const defaultPwd = resolveEmployeeInitialPassword();
     const passwordHash = await hashPassword(defaultPwd);
 
     let createdCount = 0;

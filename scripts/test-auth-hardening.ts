@@ -60,7 +60,11 @@ async function main() {
   });
   if (!testUser) throw new Error('Test staff user not found in database');
 
-  const passwordValid = await verifyPassword('Staff123!', testUser.passwordHash);
+  const testStaffPassword = process.env.TEST_STAFF_PASSWORD;
+  if (!testStaffPassword) {
+    throw new Error('Set TEST_STAFF_PASSWORD env var before running test-auth-hardening.ts');
+  }
+  const passwordValid = await verifyPassword(testStaffPassword, testUser.passwordHash);
   assert(passwordValid, 'Staff user password validates with Bcrypt 12 rounds');
 
   // 4. Password Reset Token Lifecycle & Session Invalidation
@@ -96,9 +100,9 @@ async function main() {
   const newPassMatch = await verifyPassword(testNewPassword, updatedUser!.passwordHash);
   assert(newPassMatch, 'Updated user password hash matches new password');
 
-  // Reset password back to standard Staff123!
+  // Restore staff password back to configured TEST_STAFF_PASSWORD
   const restoreResetToken = await createPasswordResetToken(testUser.id);
-  await consumePasswordResetToken(restoreResetToken, 'Staff123!');
+  await consumePasswordResetToken(restoreResetToken, testStaffPassword);
   console.log('  ℹ Restored Staff password to original dev credential');
 
   // 5. Email Verification Token Lifecycle

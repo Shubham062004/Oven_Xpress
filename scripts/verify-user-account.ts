@@ -169,11 +169,16 @@ async function runTests() {
   // ─────────────────────────────────────────────────────────────
   console.log('\n▶ SUITE 3: Password Change, Complexity & Session Revocation');
 
+  const configuredStaffPass = process.env.TEST_STAFF_PASSWORD;
+  if (!configuredStaffPass) {
+    throw new Error('Set TEST_STAFF_PASSWORD env var before running verify-user-account.ts');
+  }
+
   // AUTH-10: Password mismatch
   const mismatchInput = {
-    currentPassword: 'Staff123!',
-    newPassword: 'NewPassword123!',
-    confirmPassword: 'DifferentPassword123!',
+    currentPassword: configuredStaffPass,
+    newPassword: 'UpdatedMismatchPass2026!#',
+    confirmPassword: 'DifferentMismatchPass2026!#',
   };
   const mismatchResult = changePasswordSchema.safeParse(mismatchInput);
   assert(
@@ -191,9 +196,9 @@ async function runTests() {
 
   // Same as current password check
   const sameInput = {
-    currentPassword: 'Staff123!',
-    newPassword: 'Staff123!',
-    confirmPassword: 'Staff123!',
+    currentPassword: configuredStaffPass,
+    newPassword: configuredStaffPass,
+    confirmPassword: configuredStaffPass,
   };
   const sameResult = changePasswordSchema.safeParse(sameInput);
   assert(
@@ -203,12 +208,12 @@ async function runTests() {
   );
 
   // AUTH-09: Incorrect current password check
-  const isCorrect = await verifyPassword('WrongPassword123!', staff.passwordHash);
+  const isCorrect = await verifyPassword('InvalidProbePass99!#', staff.passwordHash);
   assert(!isCorrect, 'AUTH-09: Correctly detects invalid current password against hash');
 
   // AUTH-08: Valid password change lifecycle
-  const isOriginalValid = await verifyPassword('Staff123!', staff.passwordHash);
-  assert(isOriginalValid, 'AUTH-08: Original seed password validates');
+  const isOriginalValid = await verifyPassword(configuredStaffPass, staff.passwordHash);
+  assert(isOriginalValid, 'AUTH-08: Original password validates');
 
   const newTestPass = 'UpdatedStaffPass2026!#';
   const newHash = await hashPassword(newTestPass);
@@ -222,14 +227,14 @@ async function runTests() {
   assert(newPassValidates, 'AUTH-08: New password validates with bcrypt 12 rounds');
   assert(staffAfterUpdate!.passwordChangedAt !== null, 'AUTH-08: passwordChangedAt timestamp is recorded');
 
-  // Revert password back to original seed Staff123!
-  const restoredHash = await hashPassword('Staff123!');
+  // Revert password back to configured TEST_STAFF_PASSWORD
+  const restoredHash = await hashPassword(configuredStaffPass);
   await prisma.user.update({
     where: { id: staff.id },
     data: { passwordHash: restoredHash },
   });
-  const restoredCheck = await verifyPassword('Staff123!', (await prisma.user.findUnique({ where: { id: staff.id } }))!.passwordHash);
-  assert(restoredCheck, 'Restored Staff password back to Staff123! for subsequent tests');
+  const restoredCheck = await verifyPassword(configuredStaffPass, (await prisma.user.findUnique({ where: { id: staff.id } }))!.passwordHash);
+  assert(restoredCheck, 'Restored Staff password for subsequent tests');
 
   // ─────────────────────────────────────────────────────────────
   // SUITE 4: AUTH-11 to AUTH-14: Session Termination & Revocation

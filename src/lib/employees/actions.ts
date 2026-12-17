@@ -18,7 +18,7 @@ import {
   assignBranchWorkSchema,
   massHireSchema,
   massFireSchema,
-  DEFAULT_EMPLOYEE_INITIAL_PASSWORD,
+  resolveEmployeeInitialPassword,
   type AssignBranchWorkInput,
   APPROVED_DESIGNATIONS,
 } from '@/lib/validations/employee';
@@ -708,8 +708,7 @@ export async function createEmployee(
       effectiveLoginEmail.length > 0;
     const effectiveLoginPassword =
       (input.loginPassword && input.loginPassword.trim()) ||
-      process.env.DEFAULT_EMPLOYEE_PASSWORD ||
-      DEFAULT_EMPLOYEE_INITIAL_PASSWORD;
+      resolveEmployeeInitialPassword();
 
     if (shouldCreateLogin) {
       // Inline account creation requested (email + default/provided password)
@@ -1678,8 +1677,7 @@ export async function deleteEmployee(
 export async function massHireEmployees(
   rawRows: unknown
 ): Promise<ActionResult<MassHireResult>> {
-  const effectiveDefaultPassword =
-    process.env.DEFAULT_EMPLOYEE_PASSWORD || DEFAULT_EMPLOYEE_INITIAL_PASSWORD;
+  const effectiveDefaultPassword = resolveEmployeeInitialPassword();
 
   try {
     const currentUser = await requirePermission(PERMISSIONS.EMPLOYEE_CREATE);
@@ -2814,8 +2812,7 @@ async function syncEmployeeLinkedUserAndRole(params: {
     return {};
   }
 
-  const tempPassword =
-    process.env.DEFAULT_EMPLOYEE_PASSWORD || DEFAULT_EMPLOYEE_INITIAL_PASSWORD;
+  const tempPassword = resolveEmployeeInitialPassword();
   const passwordHash = await hashPassword(tempPassword);
 
   const createdUser = await prisma.user.create({

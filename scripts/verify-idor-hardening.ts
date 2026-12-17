@@ -48,7 +48,7 @@ async function runIdorVerification() {
     isBranchAuthorized(globalScope, 'branch-alpha') === true &&
     isBranchAuthorized(globalScope, 'branch-beta') === true &&
     isBranchAuthorized(globalScope, 'branch-gamma') === true,
-    'Global scope (OWNER/ADMIN) authorizes any valid branch ID'
+    'Global scope (OWNER) authorizes any valid branch ID'
   );
 
   assert(

@@ -301,7 +301,7 @@ async function main() {
   );
 
   assert(mgrEmp.user?.role.name === ROLES.MANAGER, 'Branch Manager designation assigned MANAGER role');
-  assert(mgrEmp.user?.role.name !== ROLES.OWNER && mgrEmp.user?.role.name !== ROLES.ADMIN, 'Owner/Admin roles are never granted automatically');
+  assert(mgrEmp.user?.role.name !== ROLES.OWNER, 'Owner role is never granted automatically');
 
   console.log('\n--- TASK 2.4: Reject Duplicate Login IDs ---');
   let duplicateRejected = false;

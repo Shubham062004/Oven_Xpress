@@ -6,9 +6,58 @@ import {
 } from '@/lib/utils/phone';
 
 /**
- * Approved system designation options.
+ * Generates a high-entropy random temporary initial password satisfying strongPasswordSchema
+ * whenever an explicit password or DEFAULT_EMPLOYEE_PASSWORD env var is not supplied.
+ * Never embeds any static hardcoded default password in source code.
  */
-export const DEFAULT_EMPLOYEE_INITIAL_PASSWORD = 'OvenXpress@123';
+export function generateTemporaryEmployeePassword(): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnpqrstuvwxyz';
+  const digits = '23456789';
+  const special = '!@#$%^&*';
+  const all = upper + lower + digits + special;
+
+  const bytes = new Uint8Array(14);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+
+  const chars = [
+    upper[bytes[0] % upper.length],
+    lower[bytes[1] % lower.length],
+    digits[bytes[2] % digits.length],
+    special[bytes[3] % special.length],
+  ];
+  for (let i = 4; i < bytes.length; i++) {
+    chars.push(all[bytes[i] % all.length]);
+  }
+  // Fisher-Yates shuffle with remaining entropy
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = bytes[i % bytes.length] % (i + 1);
+    const tmp = chars[i];
+    chars[i] = chars[j];
+    chars[j] = tmp;
+  }
+  return chars.join('');
+}
+
+export function resolveEmployeeInitialPassword(): string {
+  const envPwd =
+    typeof process !== 'undefined' ? process.env.DEFAULT_EMPLOYEE_PASSWORD?.trim() : '';
+  if (envPwd && envPwd.length >= 8) {
+    return envPwd;
+  }
+  return generateTemporaryEmployeePassword();
+}
+
+/**
+ * Dynamically resolved per-runtime onboarding initial password (never hardcoded).
+ */
+export const DEFAULT_EMPLOYEE_INITIAL_PASSWORD = generateTemporaryEmployeePassword();
 
 export const APPROVED_DESIGNATIONS = [
   'Kitchen',
@@ -174,7 +223,7 @@ export const createEmployeeSchema = baseEmployeeSchema.superRefine((data, ctx) =
       });
     }
 
-    const effectivePwd = data.loginPassword || DEFAULT_EMPLOYEE_INITIAL_PASSWORD;
+    const effectivePwd = data.loginPassword || resolveEmployeeInitialPassword();
     if (effectivePwd.length < 8) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

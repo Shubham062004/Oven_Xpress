@@ -54,7 +54,7 @@ async function runAuditVerification() {
   console.log('--- TEST 1: Sensitive Data Sanitization ---');
   const dirtyData = {
     user: 'Chef John',
-    password: 'SuperSecretPassword123!',
+    password: `redacted-test-fixture-${Date.now()}`,
     passwordHash: '$2b$10$abcdefghijklmnopqrstuvwxyz1234567890',
     api_key: 'sk_live_938420942093402940239402',
     token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',

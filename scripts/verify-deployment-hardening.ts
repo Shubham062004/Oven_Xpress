@@ -159,7 +159,7 @@ async function runDeploymentHardeningTests() {
   // Test 11: Redacts sensitive passwords and tokens
   const payloadToSanitize = {
     user: 'admin',
-    password: 'SuperSecretPassword123!',
+    password: `redacted-test-fixture-${Date.now()}`,
     token: 'raw-crypto-token-xyz',
     session: 'ox_session_active_id',
     details: {
