@@ -226,6 +226,13 @@ export const mainNavItems: NavItem[] = [
     group: 'Analytics & System',
   },
   {
+    label: 'Role Permissions',
+    href: '/permissions',
+    icon: Shield,
+    requiredPermission: PERMISSIONS.AUDIT_READ,
+    group: 'Analytics & System',
+  },
+  {
     label: 'Bug Reports',
     href: '/bug-reports',
     icon: Bug,

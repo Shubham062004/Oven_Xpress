@@ -100,6 +100,7 @@ const ROLE_ALLOWED_SUBPATHS: Record<string, string[]> = {
     'profile',
     'coupons',
     'marketing',
+    'permissions',
   ],
   manager: [
     'orders',
@@ -503,6 +504,7 @@ export async function proxy(request: NextRequest) {
       'profile',
       'bug-reports',
       'coupons',
+      'permissions',
     ];
     const pathFirstSegment = pathname.replace(/^\//, '').split('/')[0];
 
