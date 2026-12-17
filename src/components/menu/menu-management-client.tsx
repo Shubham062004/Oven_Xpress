@@ -57,6 +57,7 @@ import { MenuItemDialog } from '@/components/menu/menu-item-dialog';
 import { CategoryDialog } from '@/components/menu/category-dialog';
 import { IngredientDialog } from '@/components/menu/ingredient-dialog';
 import { SchedulesHappyHourTab } from '@/components/menu/schedules-happy-hour-tab';
+import { AiCopilotCard } from '@/components/ai/ai-copilot-card';
 
 interface BranchOption {
   id: string;
@@ -228,6 +229,11 @@ export function MenuManagementClient({
               Day-Part &amp; Happy Hour
             </TabsTrigger>
           )}
+          {(user?.role === 'OWNER' || user?.role === 'MANAGER') && (
+            <TabsTrigger value="ai-copilot" className="gap-1.5 text-xs sm:text-sm">
+              AI Copilot
+            </TabsTrigger>
+          )}
         </TabsList>
 
         {/* Tab 1: Overview */}
@@ -301,6 +307,13 @@ export function MenuManagementClient({
               items={initialItems}
               canUpdate={hasPermission(user, PERMISSIONS.MENU_ITEM_UPDATE)}
             />
+          </TabsContent>
+        )}
+
+        {/* Tab 7: Manager & Owner AI Copilot */}
+        {(user?.role === 'OWNER' || user?.role === 'MANAGER') && (
+          <TabsContent value="ai-copilot" className="outline-hidden focus:outline-hidden">
+            <AiCopilotCard branches={branches} />
           </TabsContent>
         )}
       </Tabs>
