@@ -56,5 +56,5 @@
 
 ## Current Milestone & Next Work
 
-- **Completed:** Roadmap Phase 0 (non-payment items), Phase 1 (MVP Polish & Rush Reliability), Phase 2 (Campus Growth & Trust Loop), and Hardening Block H (`H1`–`H6`).
-- **In Progress (Roadmap Phase 3):** Multi-branch profit margins & cohorts (`B4.2`), day-part menus & happy hour (`B3.1`/`B3.3`), group carts (`B1.6`), campus PWA (`B5.3`), abandoned-checkout nudges (`B5.2`), Gemini AI Copilot (`B7.1`), and Owner Permission Matrix (`B4.3`). See `docs/14-ROADMAP.md` and `CHANGELOG.md` for live milestones.
+- **Completed:** Roadmap Phase 0 (non-payment items), Phase 1 (MVP Polish & Rush Reliability), Phase 2 (Campus Growth & Trust Loop), Hardening Block H (`H1`–`H6`), and Roadmap Phase 3 (`B4.2` Margins & Cohorts, `B3.1`/`B3.3` Day-Part & Happy Hour, `B1.6` Group Carts, `B5.3` Campus PWA, `B5.2` Checkout Nudge, `B7.1` Gemini AI Copilot, `B4.3` Role Permission Matrix). All new Phase 2 & Phase 3 growth features sit safely OFF behind `SystemSetting` feature flags until enabled in `/owner/settings`.
+- **Out of Scope / Deferred:** Online Razorpay checkout, webhooks, signature verification, refunds, and payment CSP remain untouched (`// TODO(payments)`). See `docs/14-ROADMAP.md` and `CHANGELOG.md` for details.

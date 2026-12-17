@@ -189,8 +189,10 @@ Observed from `package.json`:
   - Hostel/Food-Court QR poster generator & `ox_utm` attribution (`B5.1`), Loyalty points & referral rewards (`B1.4`), `VERIFIED_CAMPUS_EMAIL` coupon filter (`B1.5b`), automated Nightly Owner Email+WhatsApp closing summary (`B3.2`), Sentry PII-scrubbed tracing, consent-gated funnel analytics, and Playwright CI E2E smoke tests (`B6.3`).
   - All Phase 2 features default **OFF** behind `SystemSetting` flags until credentials (Resend, MSG91 DLT, Interakt/AiSensy, Sentry, PostHog) and `// TODO(payments)` hooks are activated.
 
-#### Phase 3 — Scale & Multi-Branch Differentiation (Months 3–6)
-- Owner Profit Margin per Dish (`COGS vs Price`) & Cohort Retention reports (`B4.2`), Day-part late-night menu & Happy Hour promos (`B3.1`, `B3.3`), Installable Student PWA + Abandoned Checkout nudge (`B5.3`, `B5.2`), Group Order Cart links (`B1.6`), Manager Gemini Flash Copy Copilot (`B7.1`), and Role Permission Editor UI (`B4.3`).
+#### Phase 3 — Scale & Multi-Branch Differentiation *(Implemented — Feature-Flagged Ready)*
+- **Completed (`H1`–`H6`, `B4.2`, `B3.1`, `B3.3`, `B1.6`, `B5.3`, `B5.2`, `B7.1`, `B4.3`):**
+  - Hardening Block H: DPDP 2023 consent log & `/account/privacy` export/anonymization (`H1`), TOTP 2FA + backup codes + Owner reset (`H2`), Neon PITR runbook + streaming CSV backup (`H3`), k6 campus rush load-test suite & cached menu/slot routes (`H4`), KDS offline backoff & batch 80mm KOT fallback (`H5`), legacy `ADMIN` archive, reconciled feature docs, disabled mock AI stub, and CI secret/seed guard (`H6`).
+  - Scale Features (all gated OFF by default in `SystemSetting`): Profit Margin BOM + Cohort Retention heatmap (`/reports/margins`, `B4.2`), Day-part IST schedules & Happy Hour pricing rules (`B3.1`, `B3.3`), Hostel/Club Group Cart share links (`/g/[code]`, `B1.6`), Installable Campus PWA + offline public menu shell (`B5.3`), Abandoned Checkout WhatsApp Nudge cron (`/api/jobs/checkout-nudge`, `B5.2`), Manager AI Copilot via Gemini Flash (`/api/ai/generate`, `B7.1`), and Owner Role Permission Matrix Editor (`/owner/permissions`, `B4.3`). Payment/Razorpay code remained explicitly out of scope (`// TODO(payments)`).
 
 ---
 

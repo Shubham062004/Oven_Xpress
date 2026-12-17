@@ -98,6 +98,19 @@ All production environment variables must be configured directly within the depl
 | `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` | Server & Client | DSN | Sentry error monitoring DSN (PII scrubbed via `beforeSend`) | Optional; strongly recommended |
 | `SENTRY_AUTH_TOKEN` | CI / Build | Secret | Enables CI/Vercel Sentry source-map upload | Optional for source maps |
 | `NEXT_PUBLIC_POSTHOG_KEY` | Public / Browser | String | Consent-gated PostHog project key (no PII properties sent) | Optional analytics |
+| `MFA_ENCRYPTION_KEY` | Server Only | Secret | 32+ char key (or 64-hex) encrypting stored TOTP secrets at rest | Required when any user enrolls 2FA |
+| `GEMINI_API_KEY` | Server Only | Secret | Server-only Google Gemini API credential | Required only when `AI_COPILOT_ENABLED=true` |
+| `GEMINI_MODEL` | Server Only | String | Gemini model ID (default `gemini-2.5-flash`) | Optional override |
+
+> [!NOTE]
+> **PWA Cache Choice (Task B5.3):** Oven Xpress uses a zero-plugin, hand-authored `public/sw.js` paired with `src/app/manifest.ts` and `/sw.js` security headers in `next.config.ts`, instead of `@serwist/next`, keeping Next.js 16 Turbopack builds clean and ensuring authenticated `/owner`, `/manager`, `/staff`, `/kitchen`, `/account`, `/cart`, and `/checkout` traffic strictly bypasses Service Worker caches.
+
+### Scheduled Cron Endpoints (`/api/jobs/*`, Secured by `CRON_SECRET` or Upstash QStash)
+- `/api/jobs/notifications`: Flushes WhatsApp/SMS `NotificationOutbox` retry queue (recommended: every 1–2 min).
+- `/api/jobs/checkout-nudge`: Processes abandoned opt-in checkout reminders (`CART_NUDGE_ENABLED`, 22:00–08:00 IST quiet hours; recommended: every 10 min).
+- `/api/jobs/nightly-report`: Dispatches Owner closing Email+WhatsApp summary after `NIGHTLY_REPORT_TIME` (recommended: every 15 min).
+- `/api/jobs/loyalty-expiry`: Expires idle loyalty points after configurable months (recommended: daily 03:00 IST).
+- `/api/jobs/retention`: Purges expired `OtpToken` rows, 90d sent/dead outbox rows, and 180d resolved bug-report media (recommended: daily 03:30 IST).
 
 > [!CAUTION]
 > Under no circumstances should `DATABASE_URL` or `AUTH_SECRET` be given a `NEXT_PUBLIC_` prefix. Only variables intended for public browser consumption may use `NEXT_PUBLIC_`.
