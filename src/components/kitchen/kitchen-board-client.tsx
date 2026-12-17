@@ -33,8 +33,17 @@ import {
   UtensilsCrossed,
   XCircle,
   QrCode,
+  WifiOff,
 } from 'lucide-react';
 import { KotPrintReceipt } from './kot-print-receipt';
+import {
+  collectActiveOrderIds,
+  detectMissedOrdersOnReconnect,
+  getAllOpenOrdersForKot,
+  getKdsBackoffSeconds,
+  KDS_BASE_POLL_SECONDS,
+  KDS_SNAPSHOT_STORAGE_KEY,
+} from '@/lib/kitchen/kds-resilience';
 import { PickupVerificationPanel } from './pickup-verification-panel';
 import { toast } from 'sonner';
 import { OrderType } from '@prisma/client';
@@ -161,12 +170,17 @@ export function KitchenBoardClient({
   const [hideCompletedBatchItems, setHideCompletedBatchItems] = useState<boolean>(false);
   const [pickupQrOpen, setPickupQrOpen] = useState<boolean>(false);
 
-  // Real-time ETag polling interval (~5s for serverless reliability)
-  const KITCHEN_POLL_INTERVAL_SECONDS = 5;
+  // Real-time ETag polling interval (~5s for serverless reliability) with offline backoff resilience
   const [isAutoRefresh, setIsAutoRefresh] = useState<boolean>(true);
-  const [countdown, setCountdown] = useState<number>(KITCHEN_POLL_INTERVAL_SECONDS);
+  const [countdown, setCountdown] = useState<number>(KDS_BASE_POLL_SECONDS);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [isOffline, setIsOffline] = useState<boolean>(false);
+  const [consecutivePollFailures, setConsecutivePollFailures] = useState<number>(0);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number>(() => Date.now());
   const boardEtagRef = useRef<string | null>(null);
+  const wasOfflineRef = useRef<boolean>(false);
+  const consecutiveFailuresRef = useRef<number>(0);
+  const knownOrderIdsRef = useRef<Set<string>>(collectActiveOrderIds(initialData));
   const [currentTime, setCurrentTime] = useState<number>(() => Date.now());
 
   // Action processing state per order & per dish checkpoint
@@ -307,14 +321,16 @@ export function KitchenBoardClient({
     }
   };
 
-  // Fullscreen & 80mm thermal KOT print state
+  // Fullscreen & 80mm thermal KOT print state (supports single ticket or batch Print All Open)
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [printKotOrder, setPrintKotOrder] = useState<KitchenOrderCardData | null>(null);
+  const [printKotBatch, setPrintKotBatch] = useState<KitchenOrderCardData[]>([]);
 
   useEffect(() => {
     const cleanupPrint = () => {
       document.body.removeAttribute('data-printing-kot');
       setPrintKotOrder(null);
+      setPrintKotBatch([]);
     };
     window.addEventListener('afterprint', cleanupPrint);
     return () => {
@@ -323,8 +339,11 @@ export function KitchenBoardClient({
     };
   }, []);
 
+  const openKotOrders = useMemo(() => getAllOpenOrdersForKot(boardData), [boardData]);
+
   const handlePrintKot = useCallback((order: KitchenOrderCardData) => {
     document.body.setAttribute('data-printing-kot', 'true');
+    setPrintKotBatch([]);
     setPrintKotOrder(order);
     requestAnimationFrame(() => {
       setTimeout(() => {
@@ -336,6 +355,25 @@ export function KitchenBoardClient({
       }, 60);
     });
   }, []);
+
+  const handlePrintAllOpenKots = useCallback(() => {
+    const allOpen = getAllOpenOrdersForKot(boardData);
+    if (allOpen.length === 0) {
+      toast.info('No open orders to print right now.');
+      return;
+    }
+    document.body.setAttribute('data-printing-kot', 'true');
+    setPrintKotOrder(null);
+    setPrintKotBatch(allOpen);
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        window.print();
+        setTimeout(() => {
+          document.body.removeAttribute('data-printing-kot');
+        }, 1400);
+      }, 80);
+    });
+  }, [boardData]);
 
   // Permissions & Role View Mode
   const isStaffView = user?.role === 'STAFF';
@@ -541,7 +579,7 @@ export function KitchenBoardClient({
     }
   }, [slaSummary.chimeKeys, playNewOrderChime]);
 
-  // Fetch kitchen orders via lightweight ETag endpoint
+  // Fetch kitchen orders via lightweight ETag endpoint with offline cache & backoff
   const fetchBoard = useCallback(
     async (
       branch: string = selectedBranch,
@@ -549,6 +587,8 @@ export function KitchenBoardClient({
       forceFull: boolean = false
     ) => {
       setIsRefreshing(true);
+      let nextDelaySeconds = KDS_BASE_POLL_SECONDS;
+
       try {
         const params = new URLSearchParams();
         if (branch && branch !== 'ALL') params.set('branchId', branch);
@@ -566,7 +606,20 @@ export function KitchenBoardClient({
           credentials: 'same-origin',
         });
 
+        if (response.status >= 500) {
+          throw new Error(`Kitchen server responded with HTTP ${response.status}`);
+        }
+
         if (response.status === 304) {
+          const recovered = wasOfflineRef.current;
+          consecutiveFailuresRef.current = 0;
+          wasOfflineRef.current = false;
+          setConsecutivePollFailures(0);
+          setIsOffline(false);
+          setLastSyncedAt(Date.now());
+          if (recovered) {
+            toast.success('Kitchen connection restored.');
+          }
           return;
         }
 
@@ -584,27 +637,90 @@ export function KitchenBoardClient({
             boardEtagRef.current = nextEtag;
           }
 
-          if (res.data.stats.newOrdersCount > prevNewCountRef.current) {
+          const wasOffline = wasOfflineRef.current;
+          consecutiveFailuresRef.current = 0;
+          wasOfflineRef.current = false;
+          setConsecutivePollFailures(0);
+          setIsOffline(false);
+          setLastSyncedAt(Date.now());
+
+          const missedOnReconnect = wasOffline
+            ? detectMissedOrdersOnReconnect(knownOrderIdsRef.current, res.data)
+            : [];
+
+          if (missedOnReconnect.length > 0) {
+            playNewOrderChime();
+            const first = missedOnReconnect[missedOnReconnect.length - 1];
+            setNewOrderFlash(
+              `Reconnected: ${missedOnReconnect.length} missed order(s) (${first.orderNumber})`
+            );
+            toast.success(
+              `Reconnected! Synced ${missedOnReconnect.length} order(s) placed during outage.`
+            );
+          } else if (res.data.stats.newOrdersCount > prevNewCountRef.current) {
             playNewOrderChime();
             const latestOrder = res.data.newOrders[res.data.newOrders.length - 1];
             setNewOrderFlash(latestOrder?.orderNumber || 'New Order');
+          } else if (wasOffline) {
+            toast.success('Kitchen connection restored.');
           }
+
           prevNewCountRef.current = res.data.stats.newOrdersCount;
+          knownOrderIdsRef.current = collectActiveOrderIds(res.data);
           setBoardData(res.data);
+
+          try {
+            window.sessionStorage.setItem(
+              KDS_SNAPSHOT_STORAGE_KEY,
+              JSON.stringify({ savedAt: Date.now(), data: res.data })
+            );
+          } catch {
+            // sessionStorage quota/privacy fallback ignored
+          }
         } else if (handleShiftLockResponse(res)) {
+          consecutiveFailuresRef.current = 0;
+          wasOfflineRef.current = false;
+          setConsecutivePollFailures(0);
+          setIsOffline(false);
           return;
         } else {
           toast.error(res.error || 'Failed to update kitchen board');
         }
       } catch (err) {
         console.error('KDS refresh error:', err);
+        const failures = consecutiveFailuresRef.current + 1;
+        consecutiveFailuresRef.current = failures;
+        wasOfflineRef.current = true;
+        setConsecutivePollFailures(failures);
+        setIsOffline(true);
+        nextDelaySeconds = getKdsBackoffSeconds(failures);
       } finally {
         setIsRefreshing(false);
-        setCountdown(5);
+        setCountdown(nextDelaySeconds);
       }
     },
     [selectedBranch, orderTypeFilter, playNewOrderChime, handleShiftLockResponse]
   );
+
+  // Sync browser offline/online events + trigger immediate reconnect sync
+  useEffect(() => {
+    const handleOnline = () => {
+      void fetchBoard(selectedBranch, orderTypeFilter, true);
+    };
+    const handleOffline = () => {
+      wasOfflineRef.current = true;
+      setIsOffline(true);
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      handleOffline();
+    }
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [fetchBoard, selectedBranch, orderTypeFilter]);
 
   // Single-node dev SSE supplement (production Vercel instances rely on 5s ETag polling)
   useRealtime({
@@ -622,7 +738,7 @@ export function KitchenBoardClient({
     },
   });
 
-  // Auto-refresh ~5s ETag polling countdown loop
+  // Auto-refresh ~5s ETag polling countdown loop (backs off when offline)
   useEffect(() => {
     if (!isAutoRefresh || (shiftLockState && !shiftLockState.allowed)) return;
 
@@ -630,7 +746,7 @@ export function KitchenBoardClient({
       setCountdown((prev) => {
         if (prev <= 1) {
           fetchBoard();
-          return 5;
+          return getKdsBackoffSeconds(consecutiveFailuresRef.current);
         }
         return prev - 1;
       });
@@ -1251,6 +1367,20 @@ export function KitchenBoardClient({
               )}
             </Button>
 
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handlePrintAllOpenKots}
+              disabled={openKotOrders.length === 0}
+              className="h-8 px-2.5 rounded-xl text-xs gap-1.5 shrink-0 border-border/70 bg-background/60 cursor-pointer"
+              title="Print 80mm thermal KOTs for all open orders (Paper Fallback)"
+            >
+              <Printer className="h-3.5 w-3.5 text-primary" />
+              <span className="hidden md:inline font-semibold">
+                Print All Open ({openKotOrders.length})
+              </span>
+            </Button>
+
             {/* Out-of-Stock Quick Toggle */}
             <Button
               variant="outline"
@@ -1616,6 +1746,51 @@ export function KitchenBoardClient({
 
       {/* ── Main KDS Board Grid ──────────────────────────────────────────────── */}
       <main className="flex-1 p-3 sm:p-4 overflow-x-auto space-y-4">
+        {isOffline && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm"
+          >
+            <div className="flex items-center gap-2.5 text-red-700 dark:text-red-300 font-semibold">
+              <WifiOff className="h-4 w-4 shrink-0" />
+              <span>
+                Offline, retrying in {countdown}s — keeping last known orders synced at{' '}
+                {new Date(lastSyncedAt).toLocaleTimeString('en-IN', {
+                  timeZone: 'Asia/Kolkata',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                  hour12: true,
+                })}
+                {consecutivePollFailures > 0 ? ` (attempt #${consecutivePollFailures})` : ''}.
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void fetchBoard(selectedBranch, orderTypeFilter, true)}
+                className="h-8 rounded-lg border-red-500/40 bg-background text-xs font-semibold gap-1.5"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                Retry Now
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handlePrintAllOpenKots}
+                disabled={openKotOrders.length === 0}
+                className="h-8 rounded-lg border-red-500/40 bg-background text-xs font-semibold gap-1.5"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                Print All Open Orders ({openKotOrders.length})
+              </Button>
+            </div>
+          </div>
+        )}
         {/* TABLET KDS BATCHING BAR: AGGREGATED CONFIRMED + PREPARING ITEMS BY VARIANT */}
         {kitchenBatchSummary.length > 0 && (
           <section
@@ -2890,7 +3065,7 @@ export function KitchenBoardClient({
         </DialogContent>
       </Dialog>
 
-      <KotPrintReceipt order={printKotOrder} />
+      <KotPrintReceipt order={printKotOrder} orders={printKotBatch} />
     </div>
   );
 }

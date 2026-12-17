@@ -166,6 +166,13 @@ Welcome to **Oven Xpress**, your multi-branch restaurant operations platform. Th
   - **READY (Green):** Chef clicks **Mark Ready** when cooking and plating are finished. Waitstaff receive a visual notification to pick up the tray.
   - **COMPLETED (Gray):** Food served to guest table or handed to delivery courier.
 
+#### Offline Outage & Paper KOT Fallback Procedure
+If the kitchen tablet loses Wi-Fi or mobile data during rush:
+1. The KDS displays a red **"Offline, retrying in Xs"** banner and **keeps all previously loaded open orders visible on screen** while automatically retrying with exponential backoff (`5s -> 10s -> 20s -> 30s`).
+2. Immediately click **"Print All Open Orders"** (top toolbar or inside the Offline banner) — or tap the printer icon on any individual `NEW` / `PREPARING` / `READY` order card — to print 80mm paper KOT tickets onto your counter thermal printer (`CTRL+P`).
+3. Continue cooking and assembling orders from the printed KOT tickets until connectivity returns.
+4. When connection returns, KDS automatically re-syncs, restores live 5s polling, and plays the incoming chime + toast if any new customer orders arrived during the outage.
+
 ### 4.3 Order Taking & Payment Tenders
 - **Access:** Open **POS / New Order**.
 - **Selecting Items:** Tap category tabs (Pizzas, Beverages, Desserts, Starters) and click items to add to the active ticket.

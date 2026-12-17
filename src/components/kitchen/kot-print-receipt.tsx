@@ -30,19 +30,21 @@ function getKotTypeLabel(order: KitchenOrderCardData): string {
   return 'COUNTER PICKUP';
 }
 
-export function KotPrintReceipt({ order }: { order: KitchenOrderCardData | null }) {
-  const mounted = useSyncExternalStore(emptySubscribe, getClientSnapshot, getServerSnapshot);
-
-  if (!mounted || !order || typeof document === 'undefined') {
-    return null;
-  }
-
+function SingleKotTicket({
+  order,
+  breakAfter,
+}: {
+  order: KitchenOrderCardData;
+  breakAfter: boolean;
+}) {
   const totalUnits = order.items.reduce((acc, item) => acc + item.quantity, 0);
 
-  return createPortal(
+  return (
     <div
-      className="kot-print-root hidden print:block text-black bg-white"
-      aria-hidden="true"
+      style={{
+        pageBreakAfter: breakAfter ? 'always' : 'auto',
+        marginBottom: breakAfter ? '16px' : 0,
+      }}
     >
       <div style={{ textAlign: 'center', marginBottom: '6px' }}>
         <div style={{ fontSize: '15px', fontWeight: 900, letterSpacing: '0.08em' }}>
@@ -54,42 +56,36 @@ export function KotPrintReceipt({ order }: { order: KitchenOrderCardData | null 
         </div>
       </div>
 
-      <div style={{ borderTop: '1px dashed #000', borderBottom: '1px dashed #000', padding: '5px 0', marginBottom: '6px' }}>
+      <div style={{ borderTop: '1px dashed #000', borderBottom: '1px dashed #000', padding: '5px 0', marginBottom: '6px', fontSize: '11px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 900, fontSize: '13px' }}>
-          <span>#{order.orderNumber}</span>
-          <span>{order.branchCode}</span>
+          <span>{order.orderNumber}</span>
+          <span>{getKotTypeLabel(order)}</span>
         </div>
-        <div style={{ fontWeight: 800, fontSize: '12px', marginTop: '2px' }}>
-          {getKotTypeLabel(order)}
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px' }}>
+          <span>Customer: {order.customerName || 'Walk-in Guest'}</span>
         </div>
-        <div style={{ fontSize: '10px', marginTop: '2px' }}>
-          Placed: {formatIstDateTime(order.createdAt)} IST
-        </div>
+        <div>Placed: {formatIstDateTime(order.createdAt)} IST</div>
         {order.scheduledFor && (
-          <div style={{ fontSize: '11px', fontWeight: 800, marginTop: '2px' }}>
-            SCHEDULED: {formatIstDateTime(order.scheduledFor)} IST
-          </div>
-        )}
-        {order.customerName && (
-          <div style={{ fontSize: '11px', marginTop: '2px' }}>
-            Guest: {order.customerName}
+          <div style={{ fontWeight: 800 }}>
+            Scheduled: {formatIstDateTime(order.scheduledFor)} IST
           </div>
         )}
       </div>
 
       <div style={{ marginBottom: '6px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, borderBottom: '1px solid #000', paddingBottom: '2px', marginBottom: '4px' }}>
-          <span>QTY  ITEM</span>
-        </div>
         {order.items.map((item) => (
           <div key={item.id} style={{ marginBottom: '5px' }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontWeight: 800, fontSize: '12px' }}>
-              <span style={{ minWidth: '24px' }}>{item.quantity}x</span>
-              <span style={{ flex: 1, wordBreak: 'break-word' }}>{item.itemName}</span>
+            <div style={{ fontSize: '12px', fontWeight: 800 }}>
+              {item.quantity}x {item.itemName}
             </div>
-            {item.notes && (
-              <div style={{ paddingLeft: '30px', fontSize: '10px', fontWeight: 700 }}>
-                &gt; {item.notes}
+            {item.variantName && (
+              <div style={{ fontSize: '10px', paddingLeft: '10px' }}>
+                Size: {item.variantName}
+              </div>
+            )}
+            {item.addOns && item.addOns.length > 0 && (
+              <div style={{ fontSize: '10px', paddingLeft: '10px' }}>
+                + Add: {item.addOns.map((a) => a.name).join(', ')}
               </div>
             )}
           </div>
@@ -111,6 +107,37 @@ export function KotPrintReceipt({ order }: { order: KitchenOrderCardData | null 
           Printed: {formatIstDateTime(new Date())} IST
         </div>
       </div>
+    </div>
+  );
+}
+
+export function KotPrintReceipt({
+  order,
+  orders,
+}: {
+  order?: KitchenOrderCardData | null;
+  orders?: KitchenOrderCardData[];
+}) {
+  const mounted = useSyncExternalStore(emptySubscribe, getClientSnapshot, getServerSnapshot);
+
+  const tickets = orders && orders.length > 0 ? orders : order ? [order] : [];
+
+  if (!mounted || tickets.length === 0 || typeof document === 'undefined') {
+    return null;
+  }
+
+  return createPortal(
+    <div
+      className="kot-print-root hidden print:block text-black bg-white"
+      aria-hidden="true"
+    >
+      {tickets.map((ticket, index) => (
+        <SingleKotTicket
+          key={ticket.id}
+          order={ticket}
+          breakAfter={index < tickets.length - 1}
+        />
+      ))}
     </div>,
     document.body
   );
