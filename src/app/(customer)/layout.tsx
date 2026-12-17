@@ -9,6 +9,7 @@ import { FloatingCartBar } from '@/components/customer/floating-cart-bar';
 import { MobileBottomNav } from '@/components/customer/mobile-bottom-nav';
 import { UtmAttributionTracker } from '@/components/customer/utm-attribution-tracker';
 import { CookieConsentBanner } from '@/components/customer/cookie-consent-banner';
+import { CampusPwaShell } from '@/components/customer/campus-pwa-shell';
 
 export default async function CustomerLayout({
   children,
@@ -44,6 +45,9 @@ export default async function CustomerLayout({
 
           {/* DPDP Privacy & Analytics Consent Banner */}
           <CookieConsentBanner />
+
+          {/* Installable Campus PWA Shell & Offline Banner */}
+          <CampusPwaShell />
         </div>
       </WishlistProvider>
     </CartProvider>
