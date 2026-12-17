@@ -16,7 +16,8 @@ export type SettingCategory =
   | 'NOTIFICATIONS'
   | 'PAYMENTS'
   | 'EXPENSES'
-  | 'ATTENDANCE';
+  | 'ATTENDANCE'
+  | 'FEATURES';
 
 export type SettingDataType = 'STRING' | 'NUMBER' | 'BOOLEAN' | 'JSON' | 'TIME';
 export type SettingScopeType = 'GLOBAL' | 'BRANCH';
@@ -762,6 +763,20 @@ export const SETTING_DEFINITIONS: Record<string, SettingDefinition> = {
     max: 480,
     validate: createNumberValidator({ min: 60, max: 480 }),
   },
+
+  // ==========================================
+  // 9. FEATURE FLAGS (PHASE 2 ROLLOUT GATES)
+  // ==========================================
+  OTP_LOGIN_ENABLED: {
+    key: 'OTP_LOGIN_ENABLED',
+    name: 'Phone OTP Customer Login',
+    description: 'Allow customers to sign in or register using 6-digit SMS OTP codes (requires MSG91 credentials in production).',
+    category: 'FEATURES',
+    dataType: 'BOOLEAN',
+    allowedScopes: ['GLOBAL'],
+    defaultValue: false,
+    validate: createBooleanValidator(),
+  },
 };
 
 export const SETTING_CATEGORIES: { id: SettingCategory; label: string; description: string }[] = [
@@ -773,4 +788,5 @@ export const SETTING_CATEGORIES: { id: SettingCategory; label: string; descripti
   { id: 'PAYMENTS', label: 'Payments & Settlement', description: 'Payment tender defaults, split payments, and receipt rules.' },
   { id: 'EXPENSES', label: 'Expenses & Approvals', description: 'Expense authorization limits and approval workflows.' },
   { id: 'ATTENDANCE', label: 'Workforce & Shifts', description: 'Shift grace periods and attendance duration thresholds.' },
+  { id: 'FEATURES', label: 'Feature Flags', description: 'Enable or pause Phase 2 growth capabilities safely (OFF by default until external credentials are ready).' },
 ];

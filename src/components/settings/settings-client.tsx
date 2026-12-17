@@ -88,6 +88,7 @@ const CATEGORY_ICONS: Record<SettingCategory, React.ReactNode> = {
   PAYMENTS: <CreditCard className="size-4" />,
   EXPENSES: <Receipt className="size-4" />,
   ATTENDANCE: <Clock className="size-4" />,
+  FEATURES: <Sparkles className="size-4" />,
 };
 
 export function SettingsClient({

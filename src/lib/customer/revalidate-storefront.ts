@@ -56,4 +56,6 @@ export function revalidateSettingsCaches(branchId?: string | null, branchSlug?: 
   revalidatePath('/food-safety');
   revalidatePath('/contact');
   revalidatePath('/about');
+  revalidatePath('/login');
+  revalidatePath('/register');
 }

@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { loginAction, type LoginFormState } from '@/lib/auth/actions';
+import { PhoneOtpForm } from '@/components/auth/phone-otp-form';
 
 const INITIAL_STATE: LoginFormState = {
   success: false,
@@ -18,9 +19,10 @@ const INITIAL_STATE: LoginFormState = {
 
 interface LoginFormProps {
   portal?: 'customer' | 'staff';
+  otpLoginEnabled?: boolean;
 }
 
-export function LoginForm({ portal = 'customer' }: LoginFormProps) {
+export function LoginForm({ portal = 'customer', otpLoginEnabled = false }: LoginFormProps) {
   const searchParams = useSearchParams();
   const rawCallback = searchParams.get('callbackUrl') || searchParams.get('returnTo');
   const callbackUrl = rawCallback || '';
@@ -39,9 +41,11 @@ export function LoginForm({ portal = 'customer' }: LoginFormProps) {
   ].includes(searchParams.get('error') || '');
 
   const [state, formAction, isPending] = useActionState(loginAction, INITIAL_STATE);
+  const [authMethod, setAuthMethod] = useState<'password' | 'otp'>('password');
   const [showPassword, setShowPassword] = useState(false);
   const [emailValue, setEmailValue] = useState('');
   const [passwordValue, setPasswordValue] = useState('');
+  const canUsePhoneOtp = portal === 'customer' && otpLoginEnabled;
 
   useEffect(() => {
     if (state?.success && state.redirectTo) {
@@ -101,28 +105,61 @@ export function LoginForm({ portal = 'customer' }: LoginFormProps) {
         </Alert>
       )}
 
-      {state?.error && (
-        <Alert variant="destructive">
-          <AlertCircle className="size-4" />
-          <AlertTitle>Authentication Failed</AlertTitle>
-          <AlertDescription className="text-xs">{state.error}</AlertDescription>
-        </Alert>
-      )}
-
-      {state?.unverified && (
-        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
-          <p className="font-semibold">Email Verification Required</p>
-          <p>Your email address must be confirmed before you can access the operational dashboard.</p>
-          <Link
-            href="/verify-email"
-            className="inline-block font-medium text-primary underline hover:text-primary/80"
+      {canUsePhoneOtp && (
+        <div className="grid grid-cols-2 rounded-lg border border-border bg-muted/40 p-1 text-xs font-medium">
+          <button
+            type="button"
+            onClick={() => setAuthMethod('password')}
+            className={cn(
+              'rounded-md py-1.5 transition-colors',
+              authMethod === 'password'
+                ? 'bg-background text-foreground shadow-xs font-semibold'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
           >
-            Go to email verification page &rarr;
-          </Link>
+            Email &amp; Password
+          </button>
+          <button
+            type="button"
+            onClick={() => setAuthMethod('otp')}
+            className={cn(
+              'rounded-md py-1.5 transition-colors',
+              authMethod === 'otp'
+                ? 'bg-background text-foreground shadow-xs font-semibold'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            Phone OTP
+          </button>
         </div>
       )}
 
-      <form action={formAction} className="space-y-4">
+      {canUsePhoneOtp && authMethod === 'otp' ? (
+        <PhoneOtpForm mode="login" callbackUrl={googleCallbackUrl} />
+      ) : (
+        <>
+          {state?.error && (
+            <Alert variant="destructive">
+              <AlertCircle className="size-4" />
+              <AlertTitle>Authentication Failed</AlertTitle>
+              <AlertDescription className="text-xs">{state.error}</AlertDescription>
+            </Alert>
+          )}
+
+          {state?.unverified && (
+            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+              <p className="font-semibold">Email Verification Required</p>
+              <p>Your email address must be confirmed before you can access the operational dashboard.</p>
+              <Link
+                href="/verify-email"
+                className="inline-block font-medium text-primary underline hover:text-primary/80"
+              >
+                Go to email verification page &rarr;
+              </Link>
+            </div>
+          )}
+
+          <form action={formAction} className="space-y-4">
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
         <input type="hidden" name="portal" value={portal} />
         {/* Anti-bot honeypot trap */}
@@ -228,7 +265,9 @@ export function LoginForm({ portal = 'customer' }: LoginFormProps) {
             <span>Sign In</span>
           )}
         </Button>
-      </form>
+          </form>
+        </>
+      )}
 
       {/* Customer-only Google OAuth */}
       {portal === 'customer' && (

@@ -1,15 +1,24 @@
 import { Suspense } from 'react';
+import { connection } from 'next/server';
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { AuthSplitShell } from '@/components/auth/auth-split-shell';
 import { RegisterForm } from '@/components/auth/register-form';
+import { getOtpLoginEnabledWithBuildStatus } from '@/lib/auth/otp-config';
+
+export const revalidate = 300;
 
 export const metadata = {
   title: 'Create Account',
   description: 'Sign up for Oven Xpress to order artisanal pizzas, freshly baked breads, and gourmet treats.',
 };
 
-export default function RegisterPage() {
+export default async function RegisterPage() {
+  const { enabled: otpLoginEnabled, buildFallback } = await getOtpLoginEnabledWithBuildStatus();
+  if (buildFallback && process.env.NEXT_PHASE === 'phase-production-build') {
+    await connection();
+  }
+
   return (
     <AuthSplitShell
       title="Create your account"
@@ -46,7 +55,7 @@ export default function RegisterPage() {
               </div>
             }
           >
-            <RegisterForm />
+            <RegisterForm otpLoginEnabled={otpLoginEnabled} />
           </Suspense>
         </CardContent>
       </Card>

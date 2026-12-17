@@ -33,6 +33,14 @@ export async function ensureSessionHistorySchema(force = false): Promise<boolean
           ADD COLUMN IF NOT EXISTS "endReason" TEXT;
       `);
       await prisma.$executeRawUnsafe(`
+        ALTER TABLE "User"
+          ADD COLUMN IF NOT EXISTS "phoneVerified" TIMESTAMP(3);
+      `);
+      await prisma.$executeRawUnsafe(`
+        CREATE INDEX IF NOT EXISTS "User_phone_idx"
+          ON "User"("phone");
+      `);
+      await prisma.$executeRawUnsafe(`
         CREATE INDEX IF NOT EXISTS "Session_userId_createdAt_idx"
           ON "Session"("userId", "createdAt");
       `);

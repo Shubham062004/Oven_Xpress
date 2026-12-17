@@ -21,16 +21,23 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { registerAction, type RegisterFormState } from '@/lib/auth/actions';
 import { HONEYPOT_FIELD_NAME } from '@/lib/security/constants';
 import { sanitizePhoneInput } from '@/lib/utils/phone';
+import { cn } from 'cn';
+import { PhoneOtpForm } from '@/components/auth/phone-otp-form';
 
 const INITIAL_STATE: RegisterFormState = {
   success: false,
 };
 
-export function RegisterForm() {
+interface RegisterFormProps {
+  otpLoginEnabled?: boolean;
+}
+
+export function RegisterForm({ otpLoginEnabled = false }: RegisterFormProps) {
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get('callbackUrl') || searchParams.get('returnTo') || '/';
 
   const [state, formAction, isPending] = useActionState(registerAction, INITIAL_STATE);
+  const [signupMethod, setSignupMethod] = useState<'email' | 'otp'>('email');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [nameValue, setNameValue] = useState('');
@@ -55,15 +62,48 @@ export function RegisterForm() {
 
   return (
     <div className="space-y-4">
-      {state?.error && (
-        <Alert variant="destructive">
-          <AlertCircle className="size-4" />
-          <AlertTitle>Registration Failed</AlertTitle>
-          <AlertDescription className="text-xs">{state.error}</AlertDescription>
-        </Alert>
+      {otpLoginEnabled && (
+        <div className="grid grid-cols-2 rounded-lg border border-border bg-muted/40 p-1 text-xs font-medium">
+          <button
+            type="button"
+            onClick={() => setSignupMethod('email')}
+            className={cn(
+              'rounded-md py-1.5 transition-colors',
+              signupMethod === 'email'
+                ? 'bg-background text-foreground shadow-xs font-semibold'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            Email &amp; Password
+          </button>
+          <button
+            type="button"
+            onClick={() => setSignupMethod('otp')}
+            className={cn(
+              'rounded-md py-1.5 transition-colors',
+              signupMethod === 'otp'
+                ? 'bg-background text-foreground shadow-xs font-semibold'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            Quick Phone OTP
+          </button>
+        </div>
       )}
 
-      <form action={formAction} className="space-y-3.5">
+      {otpLoginEnabled && signupMethod === 'otp' ? (
+        <PhoneOtpForm mode="register" callbackUrl={callbackUrl} />
+      ) : (
+        <>
+          {state?.error && (
+            <Alert variant="destructive">
+              <AlertCircle className="size-4" />
+              <AlertTitle>Registration Failed</AlertTitle>
+              <AlertDescription className="text-xs">{state.error}</AlertDescription>
+            </Alert>
+          )}
+
+          <form action={formAction} className="space-y-3.5">
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
 
         {/* Honeypot field for bot trap */}
@@ -125,7 +165,9 @@ export function RegisterForm() {
               autoComplete="tel"
             />
           </div>
-          <p className="text-[11px] text-muted-foreground">Used for order delivery & OTP updates</p>
+          <p className="text-[11px] text-muted-foreground">
+            Used for order delivery &amp; pickup coordination
+          </p>
           {state?.fieldErrors?.phone && (
             <p className="text-xs text-destructive">{state.fieldErrors.phone[0]}</p>
           )}
@@ -263,7 +305,9 @@ export function RegisterForm() {
             'Create Customer Account'
           )}
         </Button>
-      </form>
+          </form>
+        </>
+      )}
 
       {/* Switch to login */}
       <div className="border-t pt-4 text-center text-xs text-muted-foreground">

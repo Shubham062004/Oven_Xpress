@@ -1,15 +1,24 @@
 import { Suspense } from 'react';
+import { connection } from 'next/server';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AuthSplitShell } from '@/components/auth/auth-split-shell';
 import { LoginForm } from '@/components/auth/login-form';
+import { getOtpLoginEnabledWithBuildStatus } from '@/lib/auth/otp-config';
+
+export const revalidate = 300;
 
 export const metadata = {
   title: 'Customer Sign In',
   description: 'Sign in with email, mobile number, or Google to track orders and manage saved addresses.',
 };
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  const { enabled: otpLoginEnabled, buildFallback } = await getOtpLoginEnabledWithBuildStatus();
+  if (buildFallback && process.env.NEXT_PHASE === 'phase-production-build') {
+    await connection();
+  }
+
   return (
     <AuthSplitShell title="Welcome back" alignHeader="center">
       <Card className="border-border bg-card shadow-sm">
@@ -24,7 +33,7 @@ export default function LoginPage() {
               </div>
             }
           >
-            <LoginForm portal="customer" />
+            <LoginForm portal="customer" otpLoginEnabled={otpLoginEnabled} />
           </Suspense>
         </CardContent>
       </Card>

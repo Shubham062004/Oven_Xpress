@@ -21,6 +21,7 @@ model User {
   role                    Role                     @relation(fields: [roleId], references: [id], onDelete: Restrict)
   isActive                Boolean                  @default(true)
   emailVerified           DateTime?
+  phoneVerified           DateTime?
   sessions                Session[]
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
@@ -38,6 +39,7 @@ model User {
 
   @@index([roleId])
   @@index([email])
+  @@index([phone])
 }
 
 model Session {
@@ -1647,6 +1649,29 @@ model CouponUsage {
   @@index([userId])
   @@index([customerPhone])
   @@index([orderId])
+}
+
+enum OtpPurpose {
+  LOGIN
+  PHONE_VERIFY
+}
+
+model OtpToken {
+  id         String     @id @default(cuid())
+  phoneE164  String
+  phoneHash  String
+  otpHash    String
+  purpose    OtpPurpose @default(LOGIN)
+  userId     String?
+  expiresAt  DateTime
+  attempts   Int        @default(0)
+  verifiedAt DateTime?
+  ipHash     String?
+  createdAt  DateTime   @default(now())
+
+  @@index([phoneHash, purpose, createdAt])
+  @@index([ipHash, createdAt])
+  @@index([expiresAt])
 }
 
 

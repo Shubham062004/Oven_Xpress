@@ -40,6 +40,14 @@ export function isValidIndianMobile(raw: string | null | undefined): boolean {
 }
 
 /**
+ * Formats a valid Indian mobile number into strict E.164 format (+91XXXXXXXXXX).
+ */
+export function toE164IndianPhone(raw: string | null | undefined): string | null {
+  const tenDigit = normalizeIndianPhone(raw);
+  return tenDigit ? `+91${tenDigit}` : null;
+}
+
+/**
  * Normalizes general 10-digit Indian business/landline phone numbers
  * (e.g. Branch STD+landline or mobile). Accepts optional +91 or 0 prefix
  * that resolves to exact 10 digits, rejecting >10 digit inputs.
