@@ -907,6 +907,49 @@ export const SETTING_DEFINITIONS: Record<string, SettingDefinition> = {
       return { success: true, data: Array.from(new Set(cleaned)).join(',') };
     },
   },
+  NIGHTLY_REPORT_ENABLED: {
+    key: 'NIGHTLY_REPORT_ENABLED',
+    name: 'Enable Nightly Owner Summary',
+    description: 'Send an automated end-of-day closing digest via Email and WhatsApp to executives.',
+    category: 'FEATURES',
+    dataType: 'BOOLEAN',
+    allowedScopes: ['GLOBAL'],
+    defaultValue: false,
+    validate: createBooleanValidator(),
+  },
+  NIGHTLY_REPORT_TIME: {
+    key: 'NIGHTLY_REPORT_TIME',
+    name: 'Nightly Summary Time (IST)',
+    description: '24-hour Asia/Kolkata time when the daily closing summary becomes due (default 23:30 IST).',
+    category: 'FEATURES',
+    dataType: 'TIME',
+    allowedScopes: ['GLOBAL'],
+    defaultValue: '23:30',
+    validate: createStringValidator({
+      regex: /^([01]\d|2[0-3]):[0-5]\d$/,
+      errorMsg: 'Use 24-hour HH:mm format between 00:00 and 23:59',
+    }),
+  },
+  EXECUTIVE_NOTIFICATION_EMAIL: {
+    key: 'EXECUTIVE_NOTIFICATION_EMAIL',
+    name: 'Executive Digest Email',
+    description: 'Primary Owner email address receiving automated nightly branch closing reports.',
+    category: 'NOTIFICATIONS',
+    dataType: 'STRING',
+    allowedScopes: ['GLOBAL'],
+    defaultValue: '',
+    validate: validateOptionalEmail,
+  },
+  EXECUTIVE_NOTIFICATION_PHONE: {
+    key: 'EXECUTIVE_NOTIFICATION_PHONE',
+    name: 'Executive Digest WhatsApp Number',
+    description: '10-digit Indian mobile / +91 WhatsApp number receiving concise nightly closing summaries.',
+    category: 'NOTIFICATIONS',
+    dataType: 'STRING',
+    allowedScopes: ['GLOBAL'],
+    defaultValue: '',
+    validate: validateOptionalPhone,
+  },
 };
 
 export const SETTING_CATEGORIES: { id: SettingCategory; label: string; description: string }[] = [

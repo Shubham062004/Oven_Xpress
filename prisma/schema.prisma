@@ -179,6 +179,7 @@ model Branch {
   notifications     Notification[]
   auditLogs         AuditLog[]
   settings          SystemSetting[]
+  nightlyReportRuns NightlyReportRun[]
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
@@ -1798,6 +1799,35 @@ model LoyaltyTransaction {
   @@index([userId, createdAt])
   @@index([expiresAt, expiredAt])
   @@index([orderId])
+}
+
+enum NightlyReportStatus {
+  PENDING
+  SENT
+  PARTIAL
+  FAILED
+}
+
+model NightlyReportRun {
+  id             String              @id @default(cuid())
+  branchId       String
+  branch         Branch              @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  reportDateIST  String
+  status         NightlyReportStatus @default(PENDING)
+  emailSent      Boolean             @default(false)
+  whatsappSent   Boolean             @default(false)
+  recipientEmail String?
+  recipientPhone String?
+  attempts       Int                 @default(0)
+  lastError      String?
+  summaryJson    Json?
+  triggeredBy    String              @default("CRON")
+  sentAt         DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@unique([branchId, reportDateIST])
+  @@index([reportDateIST, status])
 }
 
 

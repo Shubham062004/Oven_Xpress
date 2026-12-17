@@ -36,6 +36,7 @@ export interface ReportHubCardDef {
   icon: React.ComponentType<{ className?: string }>;
   requiredPermission: string;
   filters: string[];
+  ownerOnly?: boolean;
 }
 
 export const ALL_REPORTS: ReportHubCardDef[] = [
@@ -188,6 +189,17 @@ export const ALL_REPORTS: ReportHubCardDef[] = [
     requiredPermission: 'review.read',
     filters: ['Date', 'Branch', 'Star Rating', 'Status', 'Search'],
   },
+  {
+    id: 'nightly',
+    title: 'Nightly Owner Closing Digest',
+    description: 'Preview automated end-of-day Email & WhatsApp summaries and trigger manual dispatch.',
+    category: 'Sales & Orders',
+    href: '/reports/nightly',
+    icon: FileSpreadsheet,
+    requiredPermission: 'report.sales.read',
+    filters: ['IST Date', 'Branch', 'Email / WhatsApp'],
+    ownerOnly: true,
+  },
 ];
 
 interface ReportHubClientProps {
@@ -204,6 +216,7 @@ export function ReportHubClient({ userPermissions, isOwner }: ReportHubClientPro
   // Filter reports according to user permissions
   const permittedReports = useMemo(() => {
     return ALL_REPORTS.filter((report) => {
+      if (report.ownerOnly && !isSuper) return false;
       if (isSuper) return true;
       return userPermissions.includes(report.requiredPermission);
     });
