@@ -205,6 +205,13 @@ export const mainNavItems: NavItem[] = [
     group: 'Analytics & System',
   },
   {
+    label: 'Loyalty Liability',
+    href: '/reports/loyalty',
+    icon: Star,
+    requiredPermission: PERMISSIONS.REPORT_FINANCE_READ,
+    group: 'Analytics & System',
+  },
+  {
     label: 'Audit Logs',
     href: '/audit-logs',
     icon: ScrollText,

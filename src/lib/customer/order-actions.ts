@@ -21,6 +21,13 @@ import {
   parseAttributionCookie,
   UTM_COOKIE_NAME,
 } from '@/lib/marketing/attribution-core';
+import { ensureLoyaltySchema } from '@/lib/loyalty/loyalty-schema-ensure';
+import {
+  getLoyaltyRateConfig,
+  redeemLoyaltyPointsInTx,
+  reverseLoyaltyOnOrderCancelled,
+} from '@/lib/loyalty/loyalty-service';
+import { calculateRedemptionQuote } from '@/lib/loyalty/loyalty-core';
 import { getProductImage } from '@/lib/customer/menu-utils';
 import { canCustomerCancelOrderStatus } from '@/lib/orders/transitions';
 import { sanitizeCustomerCancellationReason } from '@/lib/orders/cancellation-utils';
@@ -81,6 +88,7 @@ export interface CheckoutPayload {
   replacePendingOrderId?: string;
   whatsappOptIn?: boolean;
   buyerGstin?: string;
+  redeemLoyaltyPoints?: number;
 }
 
 export interface CheckoutResult {
@@ -451,6 +459,7 @@ export async function createCustomerOrderAction(
       replacePendingOrderId,
       whatsappOptIn,
       buyerGstin,
+      redeemLoyaltyPoints = 0,
     } = payload;
 
     let cleanBuyerGstin: string | null = null;
@@ -465,7 +474,11 @@ export async function createCustomerOrderAction(
       cleanBuyerGstin = gstCheck.data || null;
     }
 
-    await Promise.all([ensureInvoiceSchema(), ensureAttributionSchema()]);
+    await Promise.all([
+      ensureInvoiceSchema(),
+      ensureAttributionSchema(),
+      ensureLoyaltySchema(),
+    ]);
 
     let orderAttribution = null;
     try {
@@ -534,6 +547,36 @@ export async function createCustomerOrderAction(
       scheduledDate,
       asJsonAddOns,
     } = prep;
+
+    let preValidatedRedeemPts = 0;
+    let preValidatedLoyaltyDiscount = 0;
+    const loyaltyConfig = await getLoyaltyRateConfig();
+    if (redeemLoyaltyPoints > 0) {
+      if (!currentUser?.id) {
+        return {
+          success: false,
+          error: 'Please sign in to redeem loyalty points on your order.',
+        };
+      }
+      const acct = await prisma.loyaltyAccount.findUnique({
+        where: { userId: currentUser.id },
+        select: { pointsBalance: true },
+      });
+      const quote = calculateRedemptionQuote({
+        requestedPoints: redeemLoyaltyPoints,
+        pointsBalance: acct?.pointsBalance ?? 0,
+        orderSubtotalAfterCoupon: Math.max(0, subtotal - discountAmount),
+        config: loyaltyConfig,
+      });
+      if (quote.error || quote.redeemablePoints <= 0) {
+        return {
+          success: false,
+          error: quote.error || 'Unable to redeem loyalty points on this order.',
+        };
+      }
+      preValidatedRedeemPts = quote.redeemablePoints;
+      preValidatedLoyaltyDiscount = quote.discountRupees;
+    }
 
     let customerId: string | null = null;
 
@@ -704,6 +747,7 @@ export async function createCustomerOrderAction(
       }
 
       const orderNumber = await generateOrderNumber(tx, branchId);
+      const finalTotalAmount = Math.max(0, totalAmount - preValidatedLoyaltyDiscount);
 
       // Create order
       const order = await tx.order.create({
@@ -719,11 +763,13 @@ export async function createCustomerOrderAction(
           deliveryAddress: deliveryAddress || null,
           deliveryNotes: deliveryNotes || (tableNumber ? `Table: ${tableNumber}` : null),
           subtotal,
-          discountAmount,
+          discountAmount: discountAmount + preValidatedLoyaltyDiscount,
           taxAmount,
           packagingCharge,
           deliveryCharge,
-          totalAmount,
+          totalAmount: finalTotalAmount,
+          loyaltyPointsRedeemed: preValidatedRedeemPts,
+          loyaltyDiscountAmount: preValidatedLoyaltyDiscount,
           scheduledFor: scheduledDate,
           notes: deliveryNotes || null,
           couponCode: validatedCouponData?.code || null,
@@ -758,13 +804,25 @@ export async function createCustomerOrderAction(
         },
       });
 
+      if (preValidatedRedeemPts > 0 && currentUser?.id) {
+        await redeemLoyaltyPointsInTx({
+          tx,
+          userId: currentUser.id,
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          requestedPoints: preValidatedRedeemPts,
+          subtotalAfterCoupon: Math.max(0, subtotal - discountAmount),
+          config: loyaltyConfig,
+        });
+      }
+
       // Create Payment record
       await tx.payment.create({
         data: {
           paymentNumber,
           orderId: order.id,
           branchId,
-          amount: totalAmount,
+          amount: finalTotalAmount,
           method: paymentMethod as PaymentMethod,
           // TODO(payments): verify non-CASH payment status transitions remain payment-owned
           status: paymentMethod === 'CASH' ? 'PENDING' : 'SUCCESS',
@@ -893,7 +951,11 @@ export async function getCustomerOrdersAction() {
   const user = await getCurrentUser();
   if (!user || !user.id) return [];
 
-  await Promise.all([ensureInvoiceSchema(), ensureAttributionSchema()]);
+  await Promise.all([
+    ensureInvoiceSchema(),
+    ensureAttributionSchema(),
+    ensureLoyaltySchema(),
+  ]);
 
   // Strictly query customer record belonging to this authenticated user account
   const customer = await prisma.customer.findUnique({
@@ -1048,7 +1110,11 @@ export async function getCustomerOrderDetails(orderNumber: string, token?: strin
     return null;
   }
 
-  await Promise.all([ensureInvoiceSchema(), ensureAttributionSchema()]);
+  await Promise.all([
+    ensureInvoiceSchema(),
+    ensureAttributionSchema(),
+    ensureLoyaltySchema(),
+  ]);
 
   const order = await prisma.order.findUnique({
     where: { orderNumber },
@@ -1268,6 +1334,8 @@ export async function cancelCustomerOrderAction(
         },
       });
     });
+
+    void reverseLoyaltyOnOrderCancelled(order.id);
 
     try {
       publishOrderStatusChanged({

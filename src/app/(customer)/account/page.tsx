@@ -20,6 +20,8 @@ import { SavedAddressesCard } from '@/components/customer/saved-addresses-card';
 import { ReorderButton } from '@/components/customer/reorder-button';
 import type { SavedCustomerAddress } from '@/lib/customer/customer-profile-actions';
 import { expireStalePendingOnlineOrders } from '@/lib/orders/pending-expiry';
+import { getCustomerLoyaltySummary } from '@/lib/loyalty/loyalty-service';
+import { AccountLoyaltyCard } from '@/components/customer/account-loyalty-card';
 import type { Metadata } from 'next';
 
 export const dynamic = 'force-dynamic';
@@ -62,6 +64,8 @@ export default async function CustomerAccountPage() {
     userId: user.id,
     customerId: dbUser?.customer?.id,
   });
+
+  const loyaltySummary = await getCustomerLoyaltySummary(user.id);
 
   // Strictly query ONLY the authenticated user's orders with full item details for reordering
   const recentOrders = await prisma.order.findMany({
@@ -198,6 +202,10 @@ export default async function CustomerAccountPage() {
           </form>
         </div>
       </div>
+
+      {loyaltySummary.config.enabled && (
+        <AccountLoyaltyCard summary={loyaltySummary} />
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
         {/* Saved Addresses */}

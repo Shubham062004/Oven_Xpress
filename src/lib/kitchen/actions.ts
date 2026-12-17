@@ -24,6 +24,8 @@ import { buildPickupQrPayload } from '@/lib/orders/pickup-code';
 import { ensureInvoiceSchema } from '@/lib/invoices/invoice-schema-ensure';
 import { ensureOrderInvoice } from '@/lib/invoices/invoice-service';
 import { ensureAttributionSchema } from '@/lib/marketing/attribution-schema-ensure';
+import { ensureLoyaltySchema } from '@/lib/loyalty/loyalty-schema-ensure';
+import { awardLoyaltyOnOrderCompleted } from '@/lib/loyalty/loyalty-service';
 import type { ActionResult } from '@/lib/auth/types';
 import type {
   KitchenBoardData,
@@ -145,6 +147,7 @@ export async function getKitchenOrders(
       ensureOrderCancellationSchema(),
       ensureInvoiceSchema(),
       ensureAttributionSchema(),
+      ensureLoyaltySchema(),
     ]);
 
     // Fetch active kitchen orders
@@ -1221,6 +1224,8 @@ export async function completeKitchenOrder(
 
       // // TODO(payments): also issue invoice immediately upon Razorpay payment settlement if enabled
       void ensureOrderInvoice(order.id);
+      // // TODO(payments): optionally hook loyalty earn onto confirmed online payment capture
+      void awardLoyaltyOnOrderCompleted(order.id);
     } catch (realtimeErr) {
       console.error(
         '[Realtime] Failed to emit kitchen completed event:',

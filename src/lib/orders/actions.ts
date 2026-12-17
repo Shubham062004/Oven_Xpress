@@ -17,6 +17,11 @@ import { buildPickupQrPayload } from '@/lib/orders/pickup-code';
 import { ensureInvoiceSchema } from '@/lib/invoices/invoice-schema-ensure';
 import { ensureOrderInvoice } from '@/lib/invoices/invoice-service';
 import { ensureAttributionSchema } from '@/lib/marketing/attribution-schema-ensure';
+import { ensureLoyaltySchema } from '@/lib/loyalty/loyalty-schema-ensure';
+import {
+  awardLoyaltyOnOrderCompleted,
+  reverseLoyaltyOnOrderCancelled,
+} from '@/lib/loyalty/loyalty-service';
 import { isValidOrderStatusTransition } from '@/lib/orders/transitions';
 import {
   canDirectlyCancelOrderRole,
@@ -134,7 +139,11 @@ export async function getOrders(
       branchFilter = branchId;
     }
 
-    await Promise.all([ensureInvoiceSchema(), ensureAttributionSchema()]);
+    await Promise.all([
+      ensureInvoiceSchema(),
+      ensureAttributionSchema(),
+      ensureLoyaltySchema(),
+    ]);
     await expireStalePendingOnlineOrders(branchFilter ? { branchId: branchFilter } : undefined);
 
     const staffOnly = isStaffRole(user.role);
@@ -365,7 +374,11 @@ export async function getOrderStats(
 export async function getOrderById(id: string): Promise<ActionResult<OrderDetail>> {
   try {
     const user = await requirePermission(PERMISSIONS.ORDER_READ);
-    await Promise.all([ensureInvoiceSchema(), ensureAttributionSchema()]);
+    await Promise.all([
+      ensureInvoiceSchema(),
+      ensureAttributionSchema(),
+      ensureLoyaltySchema(),
+    ]);
     const order = await prisma.order.findUnique({
       where: { id },
       include: {
@@ -1322,6 +1335,8 @@ export async function updateOrderStatus(
       } else if (newStatus === OrderStatus.COMPLETED) {
         // // TODO(payments): also issue invoice on Razorpay capture if enabled
         void ensureOrderInvoice(id);
+        // // TODO(payments): also check Razorpay settlement hooks if loyalty moves to paid
+        void awardLoyaltyOnOrderCompleted(id);
       }
     } catch (realtimeErr) {
       console.error('[Realtime] Failed to publish order status change:', realtimeErr);
@@ -1434,6 +1449,7 @@ export async function cancelOrder(
     });
 
     await revalidateOrderRoutes(order.id);
+    void reverseLoyaltyOnOrderCancelled(order.id);
 
     // Emit real-time cancellation event after transaction commit
     try {

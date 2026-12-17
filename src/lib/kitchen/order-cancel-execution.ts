@@ -24,6 +24,7 @@ import {
 import type { InsufficientStockDetail } from '@/lib/kitchen/types';
 import { ensureOrderCancellationSchema } from '@/lib/kitchen/cancellation-schema-ensure';
 import { sanitizeCustomerCancellationReason } from '@/lib/orders/cancellation-utils';
+import { reverseLoyaltyOnOrderCancelled } from '@/lib/loyalty/loyalty-service';
 
 const CANCEL_TX_OPTIONS = {
   maxWait: 10000,
@@ -353,6 +354,8 @@ export async function executeApprovedOrderCancellation(params: {
     },
     CANCEL_TX_OPTIONS
   );
+
+  void reverseLoyaltyOnOrderCancelled(order.id);
 
   for (const reqId of pendingRequestIds) {
     await resolveNotificationsForEntity('ORDER_CANCELLATION_REQUEST', reqId).catch(

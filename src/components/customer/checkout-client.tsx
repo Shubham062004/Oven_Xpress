@@ -20,7 +20,12 @@ import {
   Clock,
   AlertTriangle,
   ExternalLink,
+  Sparkles,
 } from 'lucide-react';
+import {
+  calculateRedemptionQuote,
+  DEFAULT_LOYALTY_CONFIG,
+} from '@/lib/loyalty/loyalty-math';
 import { useCart } from '@/context/cart-context';
 import { formatCurrency } from '@/lib/utils/currency';
 import {
@@ -89,6 +94,13 @@ interface CheckoutClientProps {
   savedAddresses: SavedAddress[];
   defaultCustomerAddress?: string | null;
   initialQrZone?: string | null;
+  loyaltyState?: {
+    enabled: boolean;
+    pointsBalance: number;
+    rupeePerPoint: number;
+    minRedeemPoints: number;
+    maxRedeemPct: number;
+  } | null;
 }
 
 export function CheckoutClient({
@@ -96,6 +108,7 @@ export function CheckoutClient({
   savedAddresses,
   defaultCustomerAddress,
   initialQrZone = null,
+  loyaltyState = null,
 }: CheckoutClientProps) {
   const router = useRouter();
   const {
@@ -124,7 +137,8 @@ export function CheckoutClient({
   );
   const [buyerGstin, setBuyerGstin] = useState('');
   const [whatsappOptIn, setWhatsappOptIn] = useState(Boolean(user?.whatsappOptIn));
-  
+  const [useLoyaltyPoints, setUseLoyaltyPoints] = useState(false);
+
   // Address selection
   const initialAddress =
     savedAddresses[0]
@@ -202,6 +216,39 @@ export function CheckoutClient({
   }, [branch?.slug]);
   const preselectedZone = initialQrZone;
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'UPI_QR' | 'UPI' | 'ONLINE' | 'CARD'>('UPI_QR');
+
+  const maxLoyaltyQuote = loyaltyState?.enabled
+    ? calculateRedemptionQuote({
+        requestedPoints: loyaltyState.pointsBalance,
+        pointsBalance: loyaltyState.pointsBalance,
+        orderSubtotalAfterCoupon: Math.max(0, subtotal - discount),
+        config: {
+          ...DEFAULT_LOYALTY_CONFIG,
+          enabled: true,
+          rupeePerPoint: loyaltyState.rupeePerPoint,
+          minRedeemPoints: loyaltyState.minRedeemPoints,
+          maxRedeemPct: loyaltyState.maxRedeemPct,
+        },
+      })
+    : null;
+  // // TODO(payments): allow loyalty point redemption for Razorpay online payment methods once payment pricing includes loyalty deduction
+  const canApplyLoyaltyToOrder =
+    paymentMethod === 'CASH' &&
+    Boolean(loyaltyState?.enabled) &&
+    Boolean(
+      maxLoyaltyQuote &&
+        maxLoyaltyQuote.maxAllowedPoints >= (loyaltyState?.minRedeemPoints ?? 1) &&
+        maxLoyaltyQuote.redeemablePoints > 0
+    );
+  const appliedLoyaltyPoints =
+    useLoyaltyPoints && canApplyLoyaltyToOrder && maxLoyaltyQuote
+      ? maxLoyaltyQuote.redeemablePoints
+      : 0;
+  const appliedLoyaltyDiscount =
+    useLoyaltyPoints && canApplyLoyaltyToOrder && maxLoyaltyQuote
+      ? maxLoyaltyQuote.discountRupees
+      : 0;
+  const payableTotal = Math.max(0, total - appliedLoyaltyDiscount);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittingLabel, setSubmittingLabel] = useState<string>('Placing Your Order...');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -408,6 +455,7 @@ export function CheckoutClient({
           replacePendingOrderId: effectiveReplacePendingId,
           whatsappOptIn,
           buyerGstin: buyerGstin.trim() ? buyerGstin.trim().toUpperCase() : undefined,
+          redeemLoyaltyPoints: appliedLoyaltyPoints > 0 ? appliedLoyaltyPoints : undefined,
         });
 
         if (result.success && result.orderNumber) {
@@ -1370,6 +1418,40 @@ export function CheckoutClient({
                 <span>GST ({gstPercent}%)</span>
                 <span className="font-semibold text-foreground">{formatCurrency(tax)}</span>
               </div>
+
+              {loyaltyState?.enabled && loyaltyState.pointsBalance > 0 && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={useLoyaltyPoints && canApplyLoyaltyToOrder}
+                        disabled={!canApplyLoyaltyToOrder}
+                        onChange={(e) => setUseLoyaltyPoints(e.target.checked)}
+                        className="size-3.5 rounded border-border accent-primary disabled:opacity-50"
+                      />
+                      <Sparkles className="size-3.5 text-amber-500" />
+                      <span>
+                        Redeem Loyalty Points ({loyaltyState.pointsBalance} pts)
+                      </span>
+                    </label>
+                    {appliedLoyaltyDiscount > 0 && (
+                      <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                        -{formatCurrency(appliedLoyaltyDiscount)}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-muted-foreground leading-relaxed">
+                    {paymentMethod !== 'CASH'
+                      ? 'Select Pay at Counter / Cash to redeem loyalty points on this order.'
+                      : maxLoyaltyQuote?.error
+                        ? maxLoyaltyQuote.error
+                        : maxLoyaltyQuote
+                          ? `Use ${maxLoyaltyQuote.redeemablePoints} pts to save ${formatCurrency(maxLoyaltyQuote.discountRupees)} (up to ${loyaltyState.maxRedeemPct}% of order).`
+                          : null}
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Grand Total */}
@@ -1379,7 +1461,7 @@ export function CheckoutClient({
                 <span className="text-[10px] text-muted-foreground">All taxes &amp; packaging included</span>
               </div>
               <span className="text-2xl font-black text-foreground">
-                {formatCurrency(total)}
+                {formatCurrency(payableTotal)}
               </span>
             </div>
 

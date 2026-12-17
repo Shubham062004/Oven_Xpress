@@ -23,6 +23,10 @@ model User {
   emailVerified           DateTime?
   phoneVerified           DateTime?
   whatsappOptIn           Boolean                  @default(false)
+  referralCode            String?                  @unique
+  referredById            String?
+  loyaltyAccount          LoyaltyAccount?
+  loyaltyTransactions     LoyaltyTransaction[]
   sessions                Session[]
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
@@ -757,10 +761,13 @@ model Order {
   utmMedium          String?
   utmCampaign        String?
   utmZone            String?
+  loyaltyPointsRedeemed Int              @default(0)
+  loyaltyDiscountAmount Decimal          @default(0) @db.Decimal(10, 2)
   items              OrderItem[]
   auditLogs          OrderAuditLog[]
   payments           Payment[]
   invoice            Invoice?
+  loyaltyTransactions LoyaltyTransaction[]
   reviews            Review[]
   issues             CustomerIssue[]
   couponCode           String?
@@ -1747,6 +1754,49 @@ model Invoice {
   @@unique([branchId, financialYear, invoiceNumber])
   @@index([branchId, issuedAt])
   @@index([financialYear])
+}
+
+enum LoyaltyTransactionType {
+  EARN
+  REDEEM
+  EXPIRE
+  REFERRAL_BONUS
+  ADJUSTMENT
+  REVERSAL
+}
+
+model LoyaltyAccount {
+  id               String               @id @default(cuid())
+  userId           String               @unique
+  user             User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pointsBalance    Int                  @default(0)
+  lifetimeEarned   Int                  @default(0)
+  lifetimeRedeemed Int                  @default(0)
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  transactions     LoyaltyTransaction[]
+}
+
+model LoyaltyTransaction {
+  id             String                 @id @default(cuid())
+  accountId      String
+  account        LoyaltyAccount         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orderId        String?
+  order          Order?                 @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  type           LoyaltyTransactionType
+  points         Int
+  remainingPts   Int                    @default(0)
+  expiresAt      DateTime?
+  expiredAt      DateTime?
+  description    String?
+  idempotencyKey String?                @unique
+  createdAt      DateTime               @default(now())
+
+  @@index([userId, createdAt])
+  @@index([expiresAt, expiredAt])
+  @@index([orderId])
 }
 
 
