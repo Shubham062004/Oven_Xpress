@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { sanitizeFilename } from '@/lib/security/input-sanitizer';
-import { uploadBlob, downloadBlob, blobExists } from './azure-blob';
+import { uploadBlob, downloadBlob, blobExists, deleteBlob } from './azure-blob';
 
 export const ALLOWED_BUG_SCREENSHOT_MIME_TYPES = [
   'image/jpeg',
@@ -178,4 +178,28 @@ export async function getBugReportScreenshotBuffer(
   }
 
   throw new Error(`Bug report screenshot not found: ${clean}`);
+}
+
+export async function deleteBugReportScreenshot(filename: string): Promise<boolean> {
+  const clean = sanitizeFilename(filename);
+  const blobPath = `bug-reports/${clean}`;
+  let deleted = false;
+
+  try {
+    deleted = await deleteBlob({ blobPath });
+  } catch {
+    // Fall back cleanly if Azure credentials aren't configured locally
+  }
+
+  try {
+    const localFilePath = path.join(LOCAL_BUG_DIR, clean);
+    if (fs.existsSync(localFilePath)) {
+      fs.unlinkSync(localFilePath);
+      deleted = true;
+    }
+  } catch {
+    // Ignore local filesystem read-only errors in serverless
+  }
+
+  return deleted;
 }

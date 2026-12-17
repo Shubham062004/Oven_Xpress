@@ -58,6 +58,7 @@ const CUSTOMER_PUBLIC_PATHS = [
   '/api/bug-reports',
   '/api/realtime',
   '/api/auth',
+  '/api/privacy/consent',
   '/api/webhooks',
   '/api/jobs',
 ];

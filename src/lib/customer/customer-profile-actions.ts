@@ -14,6 +14,8 @@ import {
   normalizeIndianPhone,
 } from '@/lib/utils/phone';
 import { ensureNotificationOutboxSchema } from '@/lib/notifications/outbox-schema-ensure';
+import { recordConsentChoices } from '@/lib/privacy/privacy-service';
+import { ConsentPurpose } from '@prisma/client';
 
 export interface CustomerProfileData {
   id: string;
@@ -460,6 +462,13 @@ export async function updateCustomerWhatsappOptInAction(
       where: { id: authUser.id },
       data: { whatsappOptIn: nextValue },
     });
+
+    await recordConsentChoices({
+      userId: authUser.id,
+      choices: {
+        [ConsentPurpose.WHATSAPP_UPDATES]: nextValue,
+      },
+    }).catch(() => {});
 
     await createAuditLog({
       actorUserId: authUser.id,

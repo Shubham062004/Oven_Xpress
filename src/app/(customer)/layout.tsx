@@ -8,6 +8,7 @@ import { CustomerFooter } from '@/components/customer/customer-footer';
 import { FloatingCartBar } from '@/components/customer/floating-cart-bar';
 import { MobileBottomNav } from '@/components/customer/mobile-bottom-nav';
 import { UtmAttributionTracker } from '@/components/customer/utm-attribution-tracker';
+import { CookieConsentBanner } from '@/components/customer/cookie-consent-banner';
 
 export default async function CustomerLayout({
   children,
@@ -40,6 +41,9 @@ export default async function CustomerLayout({
 
           {/* Mobile Sticky Bottom Navigation */}
           <MobileBottomNav />
+
+          {/* DPDP Privacy & Analytics Consent Banner */}
+          <CookieConsentBanner />
         </div>
       </WishlistProvider>
     </CartProvider>

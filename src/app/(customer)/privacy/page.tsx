@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { connection } from 'next/server';
 import { InfoPageShell } from '@/components/customer/info-page-shell';
 import { getPublicBusinessInfoWithBuildStatus } from '@/lib/settings/business-info';
@@ -54,12 +55,34 @@ export default async function PrivacyPolicyPage() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-base font-bold text-foreground">4. Data Retention &amp; Your Rights</h2>
+        <h2 className="text-base font-bold text-foreground">4. Retention Windows</h2>
+        <ul className="list-disc pl-5 text-muted-foreground space-y-1">
+          <li>
+            <strong>Orders &amp; GST Tax Invoices:</strong> Retained for 8 years to comply with Indian Goods &amp; Services Tax and statutory financial audit laws (anonymized upon account deletion).
+          </li>
+          <li>
+            <strong>Phone OTP Verification Tokens:</strong> Automatically purged once expired (5-minute validity, swept daily).
+          </li>
+          <li>
+            <strong>WhatsApp / SMS Outbox Logs:</strong> Automatically deleted after 90 days.
+          </li>
+          <li>
+            <strong>Customer Bug Report Screenshots:</strong> Uploaded diagnostic attachments are deleted after 180 days.
+          </li>
+        </ul>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-base font-bold text-foreground">5. Your DPDP Rights &amp; Grievance Officer</h2>
         <p className="text-muted-foreground">
-          Under the Digital Personal Data Protection Act, 2023 (India), you may review, update, or request deletion of your personal profile data by{' '}
+          Under the Digital Personal Data Protection Act, 2023 (India), you can manage consent preferences, download a JSON copy of your personal data, or erase and anonymize your account anytime from your{' '}
+          <Link href="/account/privacy" className="font-semibold text-primary hover:underline">
+            Account Privacy &amp; Data Dashboard
+          </Link>
+          . For grievance redressal, contact our Data Grievance Officer at {operatorLabel} by{' '}
           {businessInfo.supportEmail ? (
             <>
-              writing to our Grievance Officer at{' '}
+              emailing{' '}
               <a
                 href={`mailto:${businessInfo.supportEmail}`}
                 className="font-semibold text-primary hover:underline"

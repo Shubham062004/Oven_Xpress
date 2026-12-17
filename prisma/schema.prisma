@@ -39,6 +39,7 @@ model User {
   leaveRequests           LeaveRequest[]           @relation("LeaveApplicant")
   wishlist                CustomerWishlist[]
   couponUsages            CouponUsage[]
+  consentLogs             ConsentLog[]
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
 
@@ -1828,6 +1829,30 @@ model NightlyReportRun {
 
   @@unique([branchId, reportDateIST])
   @@index([reportDateIST, status])
+}
+
+enum ConsentPurpose {
+  ESSENTIAL
+  ANALYTICS
+  WHATSAPP_UPDATES
+  MARKETING
+}
+
+model ConsentLog {
+  id          String         @id @default(cuid())
+  userId      String?
+  user        User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  anonymousId String?
+  purpose     ConsentPurpose
+  version     String         @default("2026-12")
+  grantedAt   DateTime       @default(now())
+  withdrawnAt DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([userId, purpose])
+  @@index([anonymousId, purpose])
+  @@index([createdAt])
 }
 
 

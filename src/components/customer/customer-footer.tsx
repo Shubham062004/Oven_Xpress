@@ -207,6 +207,10 @@ export function CustomerFooter({
             Privacy Policy
           </Link>
           <span aria-hidden="true">•</span>
+          <Link href="/account/privacy" className="hover:text-foreground transition-colors">
+            Your Privacy &amp; Data
+          </Link>
+          <span aria-hidden="true">•</span>
           <Link href="/terms" className="hover:text-foreground transition-colors">
             Terms of Service
           </Link>
