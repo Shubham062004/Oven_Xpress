@@ -258,3 +258,25 @@ export function matchesAllergenExclusions(
   const itemTags = getItemCanonicalAllergens(item);
   return !itemTags.some((tag) => excludedSet.has(tag));
 }
+
+export const TEST_MENU_ITEM_PREFIX = '[Test]';
+
+/**
+ * Excludes only explicitly tagged test fixtures (`isTest === true` or `"[Test]"` name prefix).
+ * Never excludes substrings like `"ca"` so dishes such as Focaccia or Lava Cake remain visible.
+ */
+export function isHiddenTestMenuItem(item: {
+  name: string;
+  isTest?: boolean | null;
+}): boolean {
+  if (item.isTest === true) {
+    return true;
+  }
+  return item.name.trim().toLowerCase().startsWith(TEST_MENU_ITEM_PREFIX.toLowerCase());
+}
+
+export function filterPublicCustomerMenuItems<
+  T extends { name: string; isTest?: boolean | null },
+>(items: readonly T[]): T[] {
+  return items.filter((item) => !isHiddenTestMenuItem(item));
+}

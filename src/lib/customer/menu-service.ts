@@ -12,6 +12,8 @@ import {
   NON_VEG_KEYWORDS,
   isItemVeg,
   getProductImage,
+  TEST_MENU_ITEM_PREFIX,
+  filterPublicCustomerMenuItems,
 } from './menu-utils';
 
 export type { PublicMenuItem, PublicMenuCategory, BranchMenuData };
@@ -87,6 +89,7 @@ export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMen
           items: {
             where: {
               status: 'ACTIVE',
+              NOT: [{ name: { startsWith: TEST_MENU_ITEM_PREFIX, mode: 'insensitive' } }],
             },
             orderBy: [{ isBestseller: 'desc' }, { name: 'asc' }],
             include: {
@@ -103,7 +106,7 @@ export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMen
 
       return categories
         .map((category) => {
-          const items: PublicMenuItem[] = category.items.map((item) => {
+          const items: PublicMenuItem[] = filterPublicCustomerMenuItems(category.items).map((item) => {
             const branchConfig = item.branchAvailability[0];
             const branchAvailable = branchConfig ? branchConfig.isAvailable : true;
             const isAvailable = Boolean(item.isAvailable && branchAvailable);
@@ -196,20 +199,23 @@ const getCachedFeaturedHighlights = unstable_cache(
       return [];
     }
 
-    const items = await prisma.menuItem.findMany({
-      where: {
-        status: 'ACTIVE',
-        isAvailable: true,
-        isBestseller: true,
-      },
-      include: {
-        category: {
-          select: { name: true },
+    const items = filterPublicCustomerMenuItems(
+      await prisma.menuItem.findMany({
+        where: {
+          status: 'ACTIVE',
+          isAvailable: true,
+          isBestseller: true,
+          NOT: [{ name: { startsWith: TEST_MENU_ITEM_PREFIX, mode: 'insensitive' } }],
         },
-      },
-      orderBy: [{ price: 'asc' }, { name: 'asc' }],
-      take: 6,
-    });
+        include: {
+          category: {
+            select: { name: true },
+          },
+        },
+        orderBy: [{ price: 'asc' }, { name: 'asc' }],
+        take: 12,
+      })
+    ).slice(0, 6);
 
     const ratingMap = await getPublishedItemRatings(items.map((i) => i.id));
 
