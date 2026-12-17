@@ -26,6 +26,8 @@ import {
   Sparkles,
   Lock,
   User as UserIcon,
+  Database,
+  Download,
 } from 'lucide-react';
 import {
   SETTING_CATEGORIES,
@@ -105,7 +107,8 @@ export function SettingsClient({
   const rolePrefix = getRolePrefix(pathname, userRole);
   const [isPending, startTransition] = useTransition();
 
-  const [activeCategory, setActiveCategory] = useState<SettingCategory | 'PREFERENCES'>('BUSINESS');
+  const [activeCategory, setActiveCategory] = useState<SettingCategory | 'PREFERENCES' | 'BACKUPS'>('BUSINESS');
+  const [downloadingBackup, setDownloadingBackup] = useState<string | null>(null);
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(initialBranchId);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -161,7 +164,7 @@ export function SettingsClient({
 
   // Filter settings based on active category and search query
   const filteredSettings = useMemo(() => {
-    if (activeCategory === 'PREFERENCES') return [];
+    if (activeCategory === 'PREFERENCES' || activeCategory === 'BACKUPS') return [];
 
     return initialSettings.filter((s) => {
       const matchCat = s.category === activeCategory;
@@ -417,6 +420,22 @@ export function SettingsClient({
               </div>
               <Sparkles className="size-3.5 opacity-70" />
             </button>
+            {userRole === 'OWNER' && (
+              <button
+                onClick={() => setActiveCategory('BACKUPS')}
+                className={`mt-1 w-full flex items-center justify-between px-3 py-2.5 rounded-md text-sm font-medium transition-colors text-left ${
+                  activeCategory === 'BACKUPS'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-foreground hover:bg-accent hover:text-accent-foreground'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <Database className="size-4" />
+                  <span>Offline Backups</span>
+                </div>
+                <Download className="size-3.5 opacity-70" />
+              </button>
+            )}
           </div>
 
           <div className="pt-3">
@@ -446,7 +465,64 @@ export function SettingsClient({
 
         {/* Content Pane */}
         <div className="md:col-span-8 lg:col-span-9 space-y-4">
-          {activeCategory === 'PREFERENCES' ? (
+          {activeCategory === 'BACKUPS' && userRole === 'OWNER' ? (
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <Database className="size-5 text-primary" />
+                  <CardTitle>Critical Offline Data Backups (Streaming CSV)</CardTitle>
+                </div>
+                <CardDescription>
+                  Download cursor-streamed offline backups{selectedBranchId ? ` scoped to ${currentBranchName}` : ' across all branches'}. All downloads are formula-sanitized and audit-logged.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {[
+                    { key: 'orders', label: 'Orders & Totals', desc: 'Order numbers, customer summary, GST, discounts, charges, and timestamps.' },
+                    { key: 'invoices', label: 'GST Tax Invoices', desc: 'B2C/B2B financial year invoice ledger with CGST/SGST/IGST splits.' },
+                    { key: 'employees', label: 'Employees Roster', desc: 'Employee codes, salaries, branch assignments, and linked account status.' },
+                    { key: 'inventory_ledger', label: 'Inventory Stock Ledger', desc: 'All immutable stock purchases, KDS deductions, wastage, and adjustments.' },
+                  ].map((item) => {
+                    const params = new URLSearchParams({ dataset: item.key });
+                    if (selectedBranchId) params.set('branchId', selectedBranchId);
+                    const url = `/api/owner/backup/export?${params.toString()}`;
+                    return (
+                      <div
+                        key={item.key}
+                        className="rounded-lg border border-border/80 bg-card/50 p-4 flex flex-col justify-between gap-3"
+                      >
+                        <div>
+                          <div className="font-semibold text-sm text-foreground">{item.label}</div>
+                          <p className="text-xs text-muted-foreground mt-1">{item.desc}</p>
+                        </div>
+                        <a
+                          href={url}
+                          onClick={() => {
+                            setDownloadingBackup(item.key);
+                            toast.success(`Streaming ${item.label} CSV download...`);
+                            setTimeout(() => setDownloadingBackup(null), 1500);
+                          }}
+                          className={buttonVariants({ variant: 'outline', size: 'sm' }) + ' w-fit gap-1.5'}
+                        >
+                          <Download className="size-3.5" />
+                          <span>{downloadingBackup === item.key ? 'Streaming...' : 'Download CSV'}</span>
+                        </a>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="rounded-md border border-border/70 bg-muted/30 p-3 text-xs text-muted-foreground space-y-1">
+                  <p className="font-medium text-foreground">CLI &amp; Neon PITR Restore Drill</p>
+                  <p>
+                    For automated scheduled offline archives or scratch-branch PITR restoration steps, run{' '}
+                    <code className="font-mono text-foreground">pnpm exec tsx scripts/export-critical-data.ts</code>{' '}
+                    and follow <code className="font-mono text-foreground">docs/BACKUP-AND-RECOVERY.md</code>.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          ) : activeCategory === 'PREFERENCES' ? (
             /* User Preferences Section */
             <Card>
               <CardHeader>

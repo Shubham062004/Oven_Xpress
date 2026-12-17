@@ -45,3 +45,4 @@ next-env.d.ts
 docs/Oven-docs.pdf
 /playwright-report/
 /test-results/
+/backups/
