@@ -10,33 +10,6 @@ const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
  */
 const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
 
-// ─── Shift Schemas ──────────────────────────────────────────────────────────
-
-export const shiftSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, { message: 'Shift name is required' })
-    .max(50, { message: 'Shift name must be 50 characters or less' }),
-  branchId: z
-    .string()
-    .trim()
-    .min(1, { message: 'Branch selection is required' }),
-  startTime: z
-    .string()
-    .trim()
-    .regex(timeRegex, { message: 'Start time must be in HH:mm format (e.g. 09:00)' }),
-  endTime: z
-    .string()
-    .trim()
-    .regex(timeRegex, { message: 'End time must be in HH:mm format (e.g. 17:00)' }),
-  status: z.enum(['ACTIVE', 'INACTIVE']).default('ACTIVE'),
-});
-
-export const updateShiftSchema = shiftSchema;
-
-export type ShiftInput = z.infer<typeof shiftSchema>;
-
 // ─── Attendance Schemas ────────────────────────────────────────────────────
 
 export const attendanceRecordSchema = z.object({

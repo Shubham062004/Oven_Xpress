@@ -18,7 +18,6 @@ import type {
   RevenueTimePoint,
   ProfitLossStatement,
   PurchaseReportRow,
-  DashboardData,
   ReportFilterParams,
   SalesReportRow,
   SalesReportSummary,
@@ -1307,95 +1306,6 @@ export async function getPurchaseReport(params?: {
 }
 
 // ─── Component 8: Owner Dashboard Data ───────────────────────────────────────
-
-/**
- * Get operational dashboard data for today.
- */
-export async function getDashboardData(params?: {
-  branchId?: string;
-}): Promise<ActionResult<DashboardData>> {
-  try {
-    const user = await getCurrentUser();
-    if (!user) return { success: false, error: 'Unauthorized' };
-    if (!hasPermission(user, PERMISSIONS.DASHBOARD_READ)) {
-      return { success: false, error: 'Forbidden: Insufficient permissions' };
-    }
-
-    const todayRange = getDateRangeFromPreset('today');
-    const branchRes = await resolveBranchFilter(user, params?.branchId);
-    if (branchRes.error) return { success: false, error: branchRes.error };
-    const branchId = branchRes.branchId;
-
-    const [
-      salesRes,
-      paymentRes,
-      orderTypeRes,
-      branchCompRes,
-      prodRes,
-      pendingExpenses,
-      pendingSalaries,
-      lowStockItems,
-    ] = await Promise.all([
-      getSalesOverview({ branchId, dateRange: todayRange }),
-      getPaymentMethodBreakdown({ branchId, dateRange: todayRange }),
-      getOrderTypeSales({ branchId, dateRange: todayRange }),
-      hasPermission(user, PERMISSIONS.REPORT_BRANCH_READ)
-        ? getBranchSalesComparison({ dateRange: todayRange })
-        : Promise.resolve({ success: true, data: [] }),
-      getProductSales({ branchId, dateRange: todayRange }),
-      prisma.expense.count({
-        where: {
-          status: 'PENDING_APPROVAL',
-          ...(branchId ? { branchId } : {}),
-        },
-      }),
-      prisma.salaryRecord.count({
-        where: {
-          status: 'PENDING_REVIEW',
-          ...(branchId ? { branchId } : {}),
-        },
-      }),
-      // Low stock count: inventory items where minimumStock > 0
-      prisma.inventoryItem.count({
-        where: {
-          status: 'ACTIVE',
-          reorderLevel: { gt: 0 },
-          ...(branchId ? { branchId } : {}),
-        },
-      }),
-    ]);
-
-    const sales = salesRes.success ? salesRes.data : null;
-
-    const topSellingItems = prodRes.success
-      ? prodRes.data.slice(0, 5).map((p) => ({
-          menuItemName: p.menuItemName,
-          quantitySold: p.quantitySold,
-          revenue: p.netSales,
-        }))
-      : [];
-
-    return {
-      success: true,
-      data: {
-        todaySales: sales?.netRevenue ?? 0,
-        todayOrders: sales?.completedOrders ?? 0,
-        todayExpenses: sales?.approvedExpenses ?? 0,
-        operatingResult: sales?.operatingResult ?? 0,
-        paymentBreakdown: paymentRes.success ? paymentRes.data.methods : [],
-        orderTypeBreakdown: orderTypeRes.success ? orderTypeRes.data : [],
-        branchOverview: branchCompRes.success ? branchCompRes.data : [],
-        topSellingItems,
-        lowStockCount: lowStockItems,
-        pendingExpenseApprovals: pendingExpenses,
-        pendingSalaryReviews: pendingSalaries,
-      },
-    };
-  } catch (error) {
-    console.error('Error in getDashboardData:', error);
-    return { success: false, error: 'Failed to fetch dashboard data' };
-  }
-}
 
 // ─── CSV Export Server Actions ──────────────────────────────────────────────
 

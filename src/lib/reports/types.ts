@@ -166,26 +166,6 @@ export interface PurchaseReportRow {
   receivedAmount: number;
 }
 
-// ─── Dashboard ──────────────────────────────────────────────────────────────
-
-export interface DashboardData {
-  todaySales: number;
-  todayOrders: number;
-  todayExpenses: number;
-  operatingResult: number;
-  paymentBreakdown: PaymentMethodRow[];
-  orderTypeBreakdown: OrderTypeSalesRow[];
-  branchOverview: BranchSalesRow[];
-  topSellingItems: Array<{
-    menuItemName: string;
-    quantitySold: number;
-    revenue: number;
-  }>;
-  lowStockCount: number;
-  pendingExpenseApprovals: number;
-  pendingSalaryReviews: number;
-}
-
 // ─── Step 18: Standardized Reports & Data Export Types ───────────────────────
 
 export interface PaginationMeta {

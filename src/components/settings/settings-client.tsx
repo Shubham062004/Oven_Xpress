@@ -517,7 +517,7 @@ export function SettingsClient({
                   <p>
                     For automated scheduled offline archives or scratch-branch PITR restoration steps, run{' '}
                     <code className="font-mono text-foreground">pnpm exec tsx scripts/export-critical-data.ts</code>{' '}
-                    and follow <code className="font-mono text-foreground">docs/BACKUP-AND-RECOVERY.md</code>.
+                    and follow <code className="font-mono text-foreground">docs/SETUP.md#7-backup--disaster-recovery</code>.
                   </p>
                 </div>
               </CardContent>

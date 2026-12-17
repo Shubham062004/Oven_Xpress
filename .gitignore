@@ -41,8 +41,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-.vercel
 docs/Oven-docs.pdf
-/playwright-report/
-/test-results/
 /backups/
