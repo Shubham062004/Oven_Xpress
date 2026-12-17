@@ -105,7 +105,15 @@ export function SchedulesHappyHourTab({
   }, []);
 
   useEffect(() => {
-    if (branchId) void loadConfig(branchId);
+    if (!branchId) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      if (active) void loadConfig(branchId);
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [branchId, loadConfig]);
 
   const toggleArr = <T,>(arr: T[], val: T, setArr: (next: T[]) => void) => {

@@ -73,23 +73,35 @@ function SingleKotTicket({
       </div>
 
       <div style={{ marginBottom: '6px' }}>
-        {order.items.map((item) => (
-          <div key={item.id} style={{ marginBottom: '5px' }}>
-            <div style={{ fontSize: '12px', fontWeight: 800 }}>
-              {item.quantity}x {item.itemName}
+        {order.items.map((item) => {
+          const itemAddOns =
+            'addOns' in item &&
+            Array.isArray((item as { addOns?: Array<{ name: string }> }).addOns)
+              ? (item as { addOns: Array<{ name: string }> }).addOns
+              : [];
+          return (
+            <div key={item.id} style={{ marginBottom: '5px' }}>
+              <div style={{ fontSize: '12px', fontWeight: 800 }}>
+                {item.quantity}x {item.itemName}
+              </div>
+              {item.variantName && (
+                <div style={{ fontSize: '10px', paddingLeft: '10px' }}>
+                  Size: {item.variantName}
+                </div>
+              )}
+              {itemAddOns.length > 0 && (
+                <div style={{ fontSize: '10px', paddingLeft: '10px' }}>
+                  + Add: {itemAddOns.map((a) => a.name).join(', ')}
+                </div>
+              )}
+              {item.notes && (
+                <div style={{ fontSize: '10px', paddingLeft: '10px' }}>
+                  Note: {item.notes}
+                </div>
+              )}
             </div>
-            {item.variantName && (
-              <div style={{ fontSize: '10px', paddingLeft: '10px' }}>
-                Size: {item.variantName}
-              </div>
-            )}
-            {item.addOns && item.addOns.length > 0 && (
-              <div style={{ fontSize: '10px', paddingLeft: '10px' }}>
-                + Add: {item.addOns.map((a) => a.name).join(', ')}
-              </div>
-            )}
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {(order.notes || order.deliveryNotes) && (

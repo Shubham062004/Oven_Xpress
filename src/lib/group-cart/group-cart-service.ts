@@ -293,7 +293,7 @@ export async function getGroupCartRoomView(params: {
     code: cart.code,
     branchId: cart.branch.id,
     branchName: cart.branch.name,
-    branchSlug: cart.branch.slug,
+    branchSlug: cart.branch.slug || 'fs-lpu',
     hostName: cart.hostName,
     title: cart.title,
     orderType: cart.orderType,

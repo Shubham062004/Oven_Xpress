@@ -94,16 +94,19 @@ export function GroupCartRoomClient({
     [room.code, syncHeaders]
   );
 
-  // Hydrate browser tokens & saved display name
+  // Hydrate browser tokens & saved display name asynchronously
   useEffect(() => {
     hostTokenRef.current = localStorage.getItem(`ox_gc_host_${room.code}`) || '';
     partTokenRef.current = getOrCreateLocalParticipantToken(room.code);
     const savedName = localStorage.getItem('ox_gc_display_name') || '';
-    if (savedName) {
-      setParticipantName(savedName);
-      setNameConfirmed(true);
-    }
-    void refreshRoom(true);
+    const timer = setTimeout(() => {
+      if (savedName) {
+        setParticipantName(savedName);
+        setNameConfirmed(true);
+      }
+      void refreshRoom(true);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [room.code, refreshRoom]);
 
   // 5-second live ETag polling while room is OPEN or LOCKED

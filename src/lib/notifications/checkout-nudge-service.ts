@@ -245,13 +245,16 @@ export async function processAbandonedCheckoutNudgesBatch(options?: {
 
     const payload = buildCheckoutNudgeTemplatePayload({
       branchName: intent.branch.name,
-      branchSlug: intent.branch.slug,
+      branchSlug: intent.branch.slug || 'fs-lpu',
       itemCount: intent.itemCount,
       subtotalInr: intent.subtotalInr,
       appUrl,
     });
 
     const dedupeKey = `checkout-nudge:${intent.id}`;
+    const recipientHash =
+      intent.customerPhoneHash ||
+      hashOtpIdentifier(intent.recipientPhone, getNudgeHashSecret());
 
     try {
       await prisma.$transaction([
@@ -261,14 +264,14 @@ export async function processAbandonedCheckoutNudgesBatch(options?: {
           create: {
             channel: 'WHATSAPP',
             eventType: 'CHECKOUT_NUDGE',
-            recipientPhone: intent.recipientPhone,
-            recipientHash: intent.customerPhoneHash,
-            templateName: payload.templateName,
-            payloadJson: payload as unknown as Prisma.InputJsonValue,
+            recipientE164: intent.recipientPhone,
+            recipientHash,
+            payload: payload as unknown as Prisma.InputJsonValue,
             branchId: intent.branchId,
             userId: intent.userId,
             status: 'PENDING',
             attempts: 0,
+            maxAttempts: 5,
             nextAttemptAt: now,
             dedupeKey,
           },

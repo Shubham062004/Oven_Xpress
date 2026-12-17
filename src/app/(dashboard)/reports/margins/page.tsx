@@ -38,7 +38,7 @@ export default async function MarginsAndCohortsReportPage({
   const resolved = await searchParams;
   const page = resolved.page ? Math.max(1, parseInt(resolved.page, 10) || 1) : 1;
   const preset =
-    (resolved.preset as DateRangePreset) ||
+    (resolved.preset as DateRangePreset | '30d' | '90d') ||
     (!resolved.startDate && !resolved.endDate ? '30d' : 'custom');
   const sortBy = (resolved.sortBy as MarginSortOption) || 'profit_desc';
   const granularity = (resolved.granularity as CohortGranularity) === 'month' ? 'month' : 'week';

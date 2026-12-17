@@ -6,6 +6,7 @@ import type { AuthUser } from '@/lib/auth/types';
 import { isDummyBuildDatabase, CACHE_TAGS } from '@/lib/customer/cache-tags';
 import { getAuthorizedBranchScope } from './report-service';
 import { parseDateRange, getDateRangeFromPreset } from './constants';
+import { formatDateIST, shiftISTDateStr } from './ist-date-utils';
 import type { DateRangePreset } from './types';
 import {
   buildCohortRetentionReport,
@@ -20,7 +21,7 @@ import {
 
 export interface MarginAndCohortFilters {
   branchId?: string;
-  preset?: DateRangePreset;
+  preset?: DateRangePreset | '30d' | '90d';
   startDate?: string;
   endDate?: string;
   orderType?: string;
@@ -99,10 +100,16 @@ export async function getMarginAndCohortReport(
     await resolveScopeForMargins(user, filters.branchId);
 
   const preset = filters.preset || (!filters.startDate && !filters.endDate ? '30d' : 'custom');
-  const range =
+  const todayIst = formatDateIST(new Date());
+  const dateRange =
     preset === 'custom' && filters.startDate && filters.endDate
-      ? parseDateRange(filters.startDate, filters.endDate)
-      : getDateRangeFromPreset(preset === 'custom' ? '30d' : preset);
+      ? { startDate: filters.startDate, endDate: filters.endDate }
+      : preset === '30d'
+        ? { startDate: shiftISTDateStr(todayIst, -29), endDate: todayIst }
+        : preset === '90d'
+          ? { startDate: shiftISTDateStr(todayIst, -89), endDate: todayIst }
+          : getDateRangeFromPreset(preset === 'custom' ? 'month' : preset);
+  const { startDateTime, endDateTime } = parseDateRange(dateRange);
 
   const orderType =
     filters.orderType && ['DINE_IN', 'TAKEAWAY', 'DELIVERY'].includes(filters.orderType)
@@ -145,8 +152,8 @@ export async function getMarginAndCohortReport(
 
   const cacheKeyParts = [
     selectedBranchId,
-    range.startDate.toISOString(),
-    range.endDate.toISOString(),
+    startDateTime.toISOString(),
+    endDateTime.toISOString(),
     orderType,
     sortBy,
     granularity,
@@ -170,8 +177,8 @@ export async function getMarginAndCohortReport(
           JOIN "MenuItem" mi ON mi."id" = oi."menuItemId"
           JOIN "MenuCategory" mc ON mc."id" = mi."categoryId"
           WHERE o."status" <> 'CANCELLED'
-            AND o."createdAt" >= ${range.startDate}
-            AND o."createdAt" <= ${range.endDate}
+            AND o."createdAt" >= ${startDateTime}
+            AND o."createdAt" <= ${endDateTime}
             ${branchClause}
             ${orderTypeClause}
           GROUP BY oi."menuItemId", mi."name", mc."id", mc."name", mi."isBestseller"
@@ -205,8 +212,8 @@ export async function getMarginAndCohortReport(
             o."createdAt" AS "orderedAt"
           FROM "Order" o
           WHERE o."status" <> 'CANCELLED'
-            AND o."createdAt" >= ${range.startDate}
-            AND o."createdAt" <= ${range.endDate}
+            AND o."createdAt" >= ${startDateTime}
+            AND o."createdAt" <= ${endDateTime}
             AND (o."customerId" IS NOT NULL OR NULLIF(o."customerPhone", '') IS NOT NULL)
             ${branchClause}
             ${orderTypeClause}
@@ -283,7 +290,7 @@ export async function getMarginAndCohortReport(
     ['report-margins-cohorts-v1', ...cacheKeyParts],
     {
       revalidate: 300,
-      tags: ['reports:margins-cohorts', CACHE_TAGS.orders, CACHE_TAGS.menus],
+      tags: ['reports:margins-cohorts', CACHE_TAGS.branches, CACHE_TAGS.menus],
     }
   );
 

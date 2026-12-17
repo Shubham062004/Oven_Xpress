@@ -54,8 +54,20 @@ export function AiCopilotCard({ branches }: AiCopilotCardProps) {
   }, []);
 
   useEffect(() => {
-    void loadStatus(branchId);
-  }, [branchId, loadStatus]);
+    let active = true;
+    const params = branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
+    fetch(`/api/ai/generate${params}`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (active && json?.success && json.data) {
+          setStatus(json.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [branchId]);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
