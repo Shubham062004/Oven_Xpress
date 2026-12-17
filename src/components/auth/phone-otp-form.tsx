@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { sanitizePhoneInput } from '@/lib/utils/phone';
 import { requestCustomerOtpAction, verifyCustomerOtpAction } from '@/lib/auth/otp-actions';
+import { trackFunnelEvent } from '@/lib/analytics/events';
 
 interface PhoneOtpFormProps {
   mode?: 'login' | 'register';
@@ -81,6 +82,7 @@ export function PhoneOtpForm({ mode = 'login', callbackUrl = '/account' }: Phone
       setInfoMessage(res.message || 'Verification code sent.');
       setDigits(['', '', '', '', '', '']);
       setStep('otp');
+      void trackFunnelEvent('otp_requested', { portalMode: mode });
     } catch {
       setError('Unable to send OTP right now. Please try again.');
     } finally {
@@ -112,6 +114,7 @@ export function PhoneOtpForm({ mode = 'login', callbackUrl = '/account' }: Phone
       }
 
       setIsRedirecting(true);
+      void trackFunnelEvent('otp_verified', { portalMode: mode });
       window.location.assign(res.redirectTo || '/account');
     } catch {
       setError('Unable to verify OTP right now. Please try again.');

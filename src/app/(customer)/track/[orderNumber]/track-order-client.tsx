@@ -53,6 +53,7 @@ import type {
 } from '@/lib/realtime/types';
 import { toast } from 'sonner';
 import { ReorderButton } from '@/components/customer/reorder-button';
+import { trackFunnelEvent } from '@/lib/analytics/events';
 
 type TrackOrderData = NonNullable<Awaited<ReturnType<typeof getCustomerOrderDetails>>>;
 
@@ -90,7 +91,19 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const orderEtagRef = useRef<string | null>(null);
+  const completedTrackedRef = useRef(false);
   const isTerminalStatus = order.status === 'COMPLETED' || order.status === 'CANCELLED';
+
+  useEffect(() => {
+    if (order.status === 'COMPLETED' && !completedTrackedRef.current) {
+      completedTrackedRef.current = true;
+      void trackFunnelEvent('order_completed', {
+        branchSlug: order.branch.slug,
+        orderType: order.orderType,
+        totalRupees: Number(order.totalAmount),
+      });
+    }
+  }, [order.status, order.branch.slug, order.orderType, order.totalAmount]);
 
   // Razorpay & UPI QR payment state for unpaid / pending orders
   const [isPaying, setIsPaying] = useState(false);
@@ -637,7 +650,10 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
                       <span className="text-xs text-muted-foreground font-medium">
                         Counter Code:
                       </span>
-                      <span className="px-3 py-1 rounded-lg bg-background border border-border font-mono text-base font-black tracking-widest text-foreground">
+                      <span
+                        data-testid="pickup-short-code"
+                        className="px-3 py-1 rounded-lg bg-background border border-border font-mono text-base font-black tracking-widest text-foreground"
+                      >
                         {order.pickupCode}
                       </span>
                     </div>

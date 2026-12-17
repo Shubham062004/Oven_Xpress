@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { trackFunnelEvent } from '@/lib/analytics/events';
 import {
   MapPin,
   User,
@@ -278,6 +279,18 @@ export function CheckoutClient({
     razorpayOrderId: string;
     trackingToken?: string;
   } | null>(null);
+  const checkoutStartedTrackedRef = useRef(false);
+
+  useEffect(() => {
+    if (items.length === 0 || checkoutStartedTrackedRef.current) return;
+    checkoutStartedTrackedRef.current = true;
+    void trackFunnelEvent('checkout_started', {
+      branchSlug: branch?.slug || 'fs-lpu',
+      orderType,
+      itemCount,
+      subtotalRupees: subtotal,
+    });
+  }, [items.length, branch?.slug, orderType, itemCount, subtotal]);
 
   if (items.length === 0) {
     return (
@@ -460,6 +473,14 @@ export function CheckoutClient({
 
         if (result.success && result.orderNumber) {
           setPendingUnpaidAttempt(null);
+          void trackFunnelEvent('order_placed', {
+            branchSlug: branch.slug || 'fs-lpu',
+            orderType,
+            paymentMethod: 'CASH',
+            itemCount,
+            totalRupees: payableTotal,
+          });
+          // // TODO(payments): also track order_placed upon Razorpay online payment verification
           clearCart();
           toast.success('Order placed successfully!');
           const targetUrl =

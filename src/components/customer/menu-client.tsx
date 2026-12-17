@@ -38,6 +38,7 @@ import {
   type PublicMenuItem,
 } from '@/lib/customer/menu-utils';
 import type { BranchLiveEtaInfo } from '@/lib/customer/capacity-utils';
+import { trackFunnelEvent } from '@/lib/analytics/events';
 
 interface MenuClientProps {
   data: BranchMenuData;
@@ -162,8 +163,13 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
     return () => clearTimeout(timer);
   }, [effectiveCategorySlug, data.categories]);
 
-  // Sync active branch into cart context
+  // Sync active branch into cart context and record consent-gated menu view
   useEffect(() => {
+    void trackFunnelEvent('menu_viewed', {
+      branchSlug: data.branch.slug,
+      branchName: data.branch.name,
+      categoryCount: data.categories.length,
+    });
     if (selectedBranch?.id !== data.branch.id) {
       setBranch({
         id: data.branch.id,
@@ -185,7 +191,7 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
         isOpenNow: data.branch.isOpenNow,
       });
     }
-  }, [data.branch, selectedBranch?.id, setBranch]);
+  }, [data.branch, data.categories.length, selectedBranch?.id, setBranch]);
 
   // Flatten items for filtering
   const allItems = useMemo(

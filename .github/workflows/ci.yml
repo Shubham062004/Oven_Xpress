@@ -49,3 +49,43 @@ jobs:
 
       - name: Next.js Production Build
         run: pnpm run build
+
+  e2e:
+    name: Playwright E2E Smoke Tests
+    runs-on: ubuntu-latest
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: "postgresql://dummy:dummy@localhost:5432/dummy?sslmode=require"
+      AUTH_SECRET: "ci-build-verification-secret-string-at-least-32-chars-long"
+      NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000"
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Setup Node.js (v20)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma Client
+        run: pnpm exec prisma generate
+
+      - name: Build App for E2E
+        run: pnpm run build
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright Smoke Tests
+        run: pnpm run test:e2e

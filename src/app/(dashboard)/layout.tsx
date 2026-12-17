@@ -7,6 +7,7 @@ import { SidebarProvider } from '@/providers/sidebar-provider';
 import { AuthProvider } from '@/providers/auth-provider';
 import { AppShell } from '@/components/layout/app-shell';
 import { SessionTimeoutWatcher } from '@/components/auth/session-timeout-watcher';
+import { SentryRoleContext } from '@/components/monitoring/sentry-role-context';
 
 // Enforce dynamic server rendering for all authenticated dashboard pages
 // Prevents serving stale/cached authenticated states
@@ -48,6 +49,7 @@ export default async function DashboardLayout({
   return (
     <AuthProvider user={user} expiresAt={sessionResult.expiresAt?.getTime()}>
       <SidebarProvider>
+        <SentryRoleContext role={user.role} branchId={user.branchId} />
         <AppShell user={user}>{children}</AppShell>
         <SessionTimeoutWatcher />
       </SidebarProvider>

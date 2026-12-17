@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
+import * as Sentry from '@sentry/nextjs';
 import { AlertTriangle, Home, RefreshCw, UtensilsCrossed } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_BRANCH_SLUG } from '@/lib/customer/branch-utils';
@@ -14,6 +15,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
+    Sentry.captureException(error);
     console.error('Unhandled storefront error:', error);
   }, [error]);
 

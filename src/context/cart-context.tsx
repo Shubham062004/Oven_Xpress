@@ -9,6 +9,7 @@ import {
 } from '@/lib/customer/pricing';
 import { DEFAULT_BRANCH_SLUG } from '@/lib/customer/branch-utils';
 import { computeCouponDiscount } from '@/lib/coupons/coupon-math';
+import { trackFunnelEvent } from '@/lib/analytics/events';
 
 export interface CartItemAddOn {
   id: string;
@@ -272,6 +273,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const addItem = (newItem: Omit<CartItem, 'quantity'> & { quantity?: number }) => {
     const lineKey = newItem.id;
     const menuItemId = newItem.menuItemId || newItem.id.split('::')[0];
+    void trackFunnelEvent('item_added', {
+      branchSlug: branch?.slug || DEFAULT_BRANCH_SLUG,
+      category: newItem.category || 'Menu',
+      quantity: Math.max(1, newItem.quantity || 1),
+      orderType,
+    });
     setItems((prev) => {
       const existing = prev.find((i) => i.id === lineKey);
       const addQty = Math.max(1, newItem.quantity || 1);

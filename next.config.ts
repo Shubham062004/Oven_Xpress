@@ -1,6 +1,28 @@
 import type { NextConfig } from 'next';
+import { withSentryConfig } from '@sentry/nextjs/config';
 
 const isProduction = process.env.NODE_ENV === 'production' && Boolean(process.env.VERCEL);
+
+const sentryConnectDomains =
+  process.env.NEXT_PUBLIC_SENTRY_DSN?.trim() || process.env.SENTRY_DSN?.trim()
+    ? [
+        'https://*.ingest.sentry.io',
+        'https://*.ingest.us.sentry.io',
+        'https://*.ingest.de.sentry.io',
+      ]
+    : [];
+
+const posthogConnectDomains = process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim()
+  ? [
+      'https://us.i.posthog.com',
+      'https://eu.i.posthog.com',
+      ...(process.env.NEXT_PUBLIC_POSTHOG_HOST?.trim()
+        ? [process.env.NEXT_PUBLIC_POSTHOG_HOST.trim().replace(/\/$/, '')]
+        : []),
+    ]
+  : [];
+
+const extraConnectSrc = [...sentryConnectDomains, ...posthogConnectDomains];
 
 const securityHeaders = [
   {
@@ -39,7 +61,7 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "font-src 'self' data: https:",
-      "connect-src 'self'",
+      `connect-src ${["'self'", ...extraConnectSrc].join(' ')}`,
       "frame-ancestors 'none'",
       "form-action 'self'",
       "base-uri 'self'",
@@ -82,4 +104,20 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+const hasSentryUploadConfig = Boolean(
+  process.env.SENTRY_AUTH_TOKEN?.trim() &&
+    process.env.SENTRY_ORG?.trim() &&
+    process.env.SENTRY_PROJECT?.trim()
+);
+
+export default hasSentryUploadConfig
+  ? withSentryConfig(nextConfig, {
+      org: process.env.SENTRY_ORG,
+      project: process.env.SENTRY_PROJECT,
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+      silent: !process.env.CI,
+      sourcemaps: {
+        disable: !hasSentryUploadConfig,
+      },
+    })
+  : nextConfig;
