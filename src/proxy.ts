@@ -59,6 +59,8 @@ const CUSTOMER_PUBLIC_PATHS = [
   '/api/realtime',
   '/api/auth',
   '/api/privacy/consent',
+  '/api/group-cart',
+  '/g',
   '/api/webhooks',
   '/api/jobs',
 ];

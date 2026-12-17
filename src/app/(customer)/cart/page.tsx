@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import {
   ShoppingBag,
   Trash2,
@@ -16,7 +17,9 @@ import {
   Bike,
   PackageCheck,
   ShieldCheck,
+  Users,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useCart } from '@/context/cart-context';
 import { isItemVeg } from '@/lib/customer/menu-utils';
 import { formatCurrency } from '@/lib/utils/currency';
@@ -48,9 +51,62 @@ export default function CartPage() {
     removeCoupon,
   } = useCart();
 
+  const router = useRouter();
   const [couponInput, setCouponInput] = useState('');
   const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
   const [couponMessage, setCouponMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [groupCartEnabled, setGroupCartEnabled] = useState(false);
+  const [creatingGroupCart, setCreatingGroupCart] = useState(false);
+
+  useEffect(() => {
+    const slug = branch?.slug || 'fs-lpu';
+    fetch(`/api/storefront/config?branchSlug=${encodeURIComponent(slug)}`)
+      .then((r) => r.json())
+      .then((res) => {
+        if (res?.success && res?.data?.features?.groupCartEnabled) {
+          setGroupCartEnabled(true);
+        }
+      })
+      .catch(() => {});
+  }, [branch?.slug]);
+
+  const handleStartGroupCart = async () => {
+    if (!branch?.id || items.length === 0) return;
+    const hostNameInput = window.prompt('Enter your name for the group cart:', 'Host') || '';
+    if (!hostNameInput.trim()) return;
+    setCreatingGroupCart(true);
+    try {
+      const res = await fetch('/api/group-cart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          branchId: branch.id,
+          hostName: hostNameInput.trim(),
+          title: `${hostNameInput.trim()}'s ${branch.name} Group Order`,
+          orderType,
+          initialItems: items.map((i) => ({
+            menuItemId: i.menuItemId || i.id.split('::')[0],
+            quantity: i.quantity,
+            variantName: i.variantName,
+            addOnIds: (i.addOns || []).map((a) => a.id),
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (data?.success && data.code) {
+        if (data.hostToken) localStorage.setItem(`ox_gc_host_${data.code}`, data.hostToken);
+        if (data.participantToken) localStorage.setItem(`ox_gc_part_${data.code}`, data.participantToken);
+        localStorage.setItem('ox_gc_display_name', hostNameInput.trim());
+        router.push(`/g/${data.code}`);
+      } else {
+        toast.error(data?.error || 'Could not start group cart link.');
+      }
+    } catch {
+      toast.error('Network error while creating group cart link.');
+    } finally {
+      setCreatingGroupCart(false);
+    }
+  };
 
   const handleApplyCoupon = async (codeToApply?: string) => {
     const code = codeToApply || couponInput;
@@ -545,6 +601,18 @@ export default function CartPage() {
               <span>Proceed to Checkout</span>
               <ArrowRight className="size-4" />
             </Link>
+
+            {groupCartEnabled && (
+              <button
+                type="button"
+                disabled={creatingGroupCart}
+                onClick={() => void handleStartGroupCart()}
+                className="w-full py-2.5 rounded-xl border border-primary/40 bg-primary/5 hover:bg-primary/10 text-primary font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <Users className="size-4" />
+                <span>{creatingGroupCart ? 'Creating Link...' : 'Start Group Cart Link (Split w/ Friends)'}</span>
+              </button>
+            )}
 
             <p className="text-center text-[10px] text-muted-foreground flex items-center justify-center gap-1 pt-1">
               <ShieldCheck className="size-3 text-emerald-500" />

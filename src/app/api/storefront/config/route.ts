@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPublicBranchBySlug, getPublicBranches } from '@/lib/customer/branch-service';
-import { getCustomerPricingConfig } from '@/lib/settings/settings-service';
+import { getCustomerPricingConfig, getSetting } from '@/lib/settings/settings-service';
 import { DEFAULT_BRANCH_SLUG } from '@/lib/customer/branch-utils';
 
 /**
@@ -27,7 +27,11 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const pricing = await getCustomerPricingConfig(branch.id);
+    const [pricing, groupCartEnabled, campusPwaEnabled] = await Promise.all([
+      getCustomerPricingConfig(branch.id),
+      getSetting<boolean>('GROUP_CART_ENABLED'),
+      getSetting<boolean>('CAMPUS_PWA_ENABLED'),
+    ]);
 
     return NextResponse.json(
       {
@@ -51,6 +55,10 @@ export async function GET(request: NextRequest) {
             slotLengthMinutes: branch.slotLengthMinutes,
           },
           pricing,
+          features: {
+            groupCartEnabled: Boolean(groupCartEnabled),
+            campusPwaEnabled: Boolean(campusPwaEnabled),
+          },
         },
       },
       {

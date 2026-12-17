@@ -188,6 +188,7 @@ model Branch {
   nightlyReportRuns NightlyReportRun[]
   menuSchedules     MenuSchedule[]
   happyHourRules    HappyHourRule[]
+  groupCarts        GroupCart[]
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
@@ -417,6 +418,7 @@ model MenuItem {
   orderItems             OrderItem[]
   reviews                Review[]
   wishlistedBy           CustomerWishlist[]
+  groupCartItems         GroupCartItem[]
   createdAt              DateTime           @default(now())
   updatedAt              DateTime           @updatedAt
 
@@ -1906,6 +1908,57 @@ model HappyHourRule {
 
   @@index([branchId, isActive])
 }
+
+enum GroupCartStatus {
+  OPEN
+  LOCKED
+  ORDERED
+  EXPIRED
+}
+
+model GroupCart {
+  id                   String          @id @default(cuid())
+  code                 String          @unique
+  branchId             String
+  branch               Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  hostTokenHash        String
+  hostUserId           String?
+  hostName             String
+  title                String
+  orderType            OrderType       @default(TAKEAWAY)
+  status               GroupCartStatus @default(OPEN)
+  expiresAt            DateTime
+  lastActivityAt       DateTime        @default(now())
+  convertedOrderNumber String?
+  items                GroupCartItem[]
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  @@index([status, expiresAt])
+  @@index([branchId])
+}
+
+model GroupCartItem {
+  id                   String    @id @default(cuid())
+  groupCartId          String
+  groupCart            GroupCart @relation(fields: [groupCartId], references: [id], onDelete: Cascade)
+  participantTokenHash String
+  participantName      String
+  menuItemId           String
+  menuItem             MenuItem  @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  itemName             String
+  variantName          String?
+  addOns               Json?
+  unitPrice            Int
+  quantity             Int
+  note                 String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([groupCartId])
+  @@index([groupCartId, participantTokenHash])
+}
+
 
 
 
