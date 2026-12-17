@@ -20,6 +20,7 @@ import { createNotification } from '@/lib/notifications/notification-service';
 import { dispatchOrderStatusAlerts } from '@/lib/notifications/order-alert-dispatcher';
 import { evaluateAndAuto86MenuItems } from '@/lib/inventory/auto-86-service';
 import { convertRecipeQuantity } from '@/lib/inventory/unit-utils';
+import { buildPickupQrPayload } from '@/lib/orders/pickup-code';
 import type { ActionResult } from '@/lib/auth/types';
 import type {
   KitchenBoardData,
@@ -229,6 +230,7 @@ export async function getKitchenOrders(
           id: item.id,
           menuItemId: item.menuItemId,
           itemName: item.itemName,
+          variantName: item.variantName ?? null,
           categoryId: item.menuItem.category?.id ?? item.menuItem.categoryId ?? null,
           categoryName: item.menuItem.category?.name ?? null,
           quantity: item.quantity,
@@ -999,6 +1001,11 @@ export async function markOrderReady(
         });
       }
 
+      const pickupCode = buildPickupQrPayload({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+      }).formattedCode;
+
       // Non-blocking fail-safe WhatsApp / SMS outbox alert (honors flag + user consent)
       void dispatchOrderStatusAlerts({
         eventType: 'ORDER_READY',
@@ -1010,6 +1017,7 @@ export async function markOrderReady(
         userId: order.customerUserId,
         customerPhone: order.customerPhone,
         customerName: order.customerName,
+        pickupCode,
       });
 
       if (order.orderType === OrderType.DELIVERY) {
@@ -1023,6 +1031,7 @@ export async function markOrderReady(
           userId: order.customerUserId,
           customerPhone: order.customerPhone,
           customerName: order.customerName,
+          pickupCode,
         });
       }
     } catch (realtimeErr) {

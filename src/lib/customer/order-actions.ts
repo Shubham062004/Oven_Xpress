@@ -12,6 +12,7 @@ import { recordCouponUsage } from '@/lib/coupons/coupon-service';
 import { prepareValidatedCustomerOrder } from '@/lib/customer/order-pricing-server';
 import { dispatchOrderStatusAlerts } from '@/lib/notifications/order-alert-dispatcher';
 import { ensureNotificationOutboxSchema } from '@/lib/notifications/outbox-schema-ensure';
+import { buildPickupQrPayload, generatePickupQrDataUrl } from '@/lib/orders/pickup-code';
 import { getProductImage } from '@/lib/customer/menu-utils';
 import { canCustomerCancelOrderStatus } from '@/lib/orders/transitions';
 import { sanitizeCustomerCancellationReason } from '@/lib/orders/cancellation-utils';
@@ -1084,11 +1085,22 @@ export async function getCustomerOrderDetails(orderNumber: string, token?: strin
     }
   }
 
+  const pickupPass = buildPickupQrPayload({
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+  });
+  const pickupQrDataUrl =
+    order.status !== 'CANCELLED' && order.status !== 'COMPLETED'
+      ? await generatePickupQrDataUrl(pickupPass.qrPayload).catch(() => null)
+      : null;
+
   return {
     id: order.id,
     orderNumber: order.orderNumber,
     status: order.status,
     orderType: order.orderType,
+    pickupCode: pickupPass.formattedCode,
+    pickupQrDataUrl,
     subtotal: Number(order.subtotal),
     taxAmount: Number(order.taxAmount),
     packagingCharge: Number(order.packagingCharge ?? 0),

@@ -33,8 +33,11 @@ export interface ManagerBulkItemSummary {
   key: string;
   menuItemId: string;
   itemName: string;
+  variantName: string | null;
+  displayName: string;
   totalQuantity: number;
   approvedUnits: number;
+  pendingUnits: number;
   allApproved: boolean;
   orderCount: number;
 }
@@ -268,7 +271,8 @@ export function expandOrderItemsToUnitsForStaff<
 }
 
 /**
- * Aggregates active kitchen items into branch bulk totals for Manager KDS.
+ * Aggregates active CONFIRMED / PREPARING kitchen items into variant-aware batch counts
+ * for tablet KDS headers (e.g. "Margherita (Medium) ×6, Classic Fries ×9").
  */
 export function aggregateBulkItemsForManager<
   TOrder extends {
@@ -276,6 +280,7 @@ export function aggregateBulkItemsForManager<
     items: ReadonlyArray<{
       menuItemId: string;
       itemName: string;
+      variantName?: string | null;
       quantity: number;
       approvedUnitsCount: number;
     }>;
@@ -287,6 +292,8 @@ export function aggregateBulkItemsForManager<
       key: string;
       menuItemId: string;
       itemName: string;
+      variantName: string | null;
+      displayName: string;
       totalQuantity: number;
       approvedUnits: number;
       orderIds: Set<string>;
@@ -295,7 +302,9 @@ export function aggregateBulkItemsForManager<
 
   for (const order of orders) {
     for (const item of order.items) {
-      const normalizedKey = `${item.menuItemId}::${item.itemName.trim().toLowerCase()}`;
+      const cleanVariant = item.variantName?.trim() || null;
+      const normalizedKey = `${item.menuItemId}::${item.itemName.trim().toLowerCase()}::${(cleanVariant || '').toLowerCase()}`;
+      const displayName = cleanVariant ? `${item.itemName} (${cleanVariant})` : item.itemName;
       const qty = Math.max(1, Math.floor(item.quantity || 1));
       const approved = Math.min(qty, Math.max(0, item.approvedUnitsCount || 0));
 
@@ -309,6 +318,8 @@ export function aggregateBulkItemsForManager<
           key: normalizedKey,
           menuItemId: item.menuItemId,
           itemName: item.itemName,
+          variantName: cleanVariant,
+          displayName,
           totalQuantity: qty,
           approvedUnits: approved,
           orderIds: new Set([order.id]),
@@ -318,15 +329,21 @@ export function aggregateBulkItemsForManager<
   }
 
   return Array.from(byDish.values())
-    .map((entry) => ({
-      key: entry.key,
-      menuItemId: entry.menuItemId,
-      itemName: entry.itemName,
-      totalQuantity: entry.totalQuantity,
-      approvedUnits: entry.approvedUnits,
-      allApproved: entry.totalQuantity > 0 && entry.approvedUnits >= entry.totalQuantity,
-      orderCount: entry.orderIds.size,
-    }))
+    .map((entry) => {
+      const pendingUnits = Math.max(0, entry.totalQuantity - entry.approvedUnits);
+      return {
+        key: entry.key,
+        menuItemId: entry.menuItemId,
+        itemName: entry.itemName,
+        variantName: entry.variantName,
+        displayName: entry.displayName,
+        totalQuantity: entry.totalQuantity,
+        approvedUnits: entry.approvedUnits,
+        pendingUnits,
+        allApproved: entry.totalQuantity > 0 && entry.approvedUnits >= entry.totalQuantity,
+        orderCount: entry.orderIds.size,
+      };
+    })
     .sort((a, b) => {
       if (a.allApproved !== b.allApproved) {
         return a.allApproved ? 1 : -1;

@@ -21,6 +21,7 @@ import {
   Bug,
   Tag,
   UserCircle,
+  QrCode,
 } from 'lucide-react';
 
 import { PERMISSIONS } from '@/lib/permissions/definitions';
@@ -61,6 +62,13 @@ export const mainNavItems: NavItem[] = [
     href: '/orders',
     icon: ShoppingCart,
     requiredPermission: PERMISSIONS.ORDER_READ,
+    group: 'Operations',
+  },
+  {
+    label: 'Pickup Counter',
+    href: '/orders/pickup',
+    icon: QrCode,
+    requiredPermission: PERMISSIONS.ORDER_STATUS,
     group: 'Operations',
   },
   {

@@ -24,6 +24,7 @@ import {
   Printer,
   Download,
   XCircle,
+  QrCode,
 } from 'lucide-react';
 import type { OrderStatus, PaymentStatus } from '@prisma/client';
 import { sanitizeCustomerCancellationReason } from '@/lib/orders/cancellation-utils';
@@ -608,6 +609,54 @@ export function TrackOrderClient({ initialOrder, token }: TrackOrderClientProps)
                   );
                 })}
               </div>
+
+              {/* Counter Pickup Signed QR & Short Code Card */}
+              {order.pickupCode && order.status !== 'COMPLETED' && (
+                <div
+                  className={`mt-6 rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-4 justify-between ${
+                    order.status === 'READY'
+                      ? 'bg-emerald-500/10 border-emerald-500/40'
+                      : 'bg-muted/35 border-border/70'
+                  }`}
+                >
+                  <div className="space-y-1.5 text-center sm:text-left">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-primary">
+                      <QrCode className="size-4" />
+                      <span>
+                        {order.orderType === 'DELIVERY'
+                          ? 'Handover Verification Code'
+                          : 'Xpress Counter Pickup Pass'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground max-w-md leading-relaxed">
+                      {order.status === 'READY'
+                        ? 'Your order is ready! Show this QR code or tell staff the counter code below to collect your food immediately.'
+                        : 'Once your order is Ready, show this QR or short code at the Food Square pickup counter.'}
+                    </p>
+                    <div className="pt-1 flex items-center justify-center sm:justify-start gap-2">
+                      <span className="text-xs text-muted-foreground font-medium">
+                        Counter Code:
+                      </span>
+                      <span className="px-3 py-1 rounded-lg bg-background border border-border font-mono text-base font-black tracking-widest text-foreground">
+                        {order.pickupCode}
+                      </span>
+                    </div>
+                  </div>
+
+                  {order.pickupQrDataUrl && (
+                    <div className="shrink-0 bg-white p-2 rounded-xl border border-border shadow-xs">
+                      <Image
+                        src={order.pickupQrDataUrl}
+                        alt={`Pickup QR code for order ${order.orderNumber}`}
+                        width={112}
+                        height={112}
+                        unoptimized
+                        className="size-28 block"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </CardContent>

@@ -18,6 +18,7 @@ export interface KitchenOrderItem {
   id: string;
   menuItemId: string;
   itemName: string;
+  variantName?: string | null;
   categoryId?: string | null;
   categoryName?: string | null;
   quantity: number;

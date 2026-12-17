@@ -32,8 +32,10 @@ import {
   CalendarClock,
   UtensilsCrossed,
   XCircle,
+  QrCode,
 } from 'lucide-react';
 import { KotPrintReceipt } from './kot-print-receipt';
+import { PickupVerificationPanel } from './pickup-verification-panel';
 import { toast } from 'sonner';
 import { OrderType } from '@prisma/client';
 
@@ -156,6 +158,8 @@ export function KitchenBoardClient({
   const [activeColumnView, setActiveColumnView] = useState<
     'ALL' | 'NEW' | 'UPCOMING' | 'PREPARING' | 'READY'
   >('ALL');
+  const [hideCompletedBatchItems, setHideCompletedBatchItems] = useState<boolean>(false);
+  const [pickupQrOpen, setPickupQrOpen] = useState<boolean>(false);
 
   // Real-time ETag polling interval (~5s for serverless reliability)
   const KITCHEN_POLL_INTERVAL_SECONDS = 5;
@@ -402,8 +406,7 @@ export function KitchenBoardClient({
     [currentTime]
   );
 
-  const managerBulkSummary = useMemo(() => {
-    if (isStaffView) return [];
+  const kitchenBatchSummary = useMemo(() => {
     const scopedOrders = [
       ...visibleBoard.newOrders,
       ...visibleBoard.preparingOrders,
@@ -419,11 +422,18 @@ export function KitchenBoardClient({
     );
     return aggregateBulkItemsForManager(scopedOrders);
   }, [
-    isStaffView,
     visibleBoard.newOrders,
     visibleBoard.preparingOrders,
     foodCategoryFilter,
   ]);
+
+  const visibleBatchItems = useMemo(
+    () =>
+      hideCompletedBatchItems
+        ? kitchenBatchSummary.filter((entry) => !entry.allApproved)
+        : kitchenBatchSummary,
+    [kitchenBatchSummary, hideCompletedBatchItems]
+  );
 
   // Ticker for updating live SLA countdowns every second
   useEffect(() => {
@@ -1245,6 +1255,17 @@ export function KitchenBoardClient({
             <Button
               variant="outline"
               size="sm"
+              onClick={() => setPickupQrOpen(true)}
+              className="h-8 px-2.5 rounded-xl text-xs gap-1.5 shrink-0 border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+              title="Verify customer counter pickup QR or short code"
+            >
+              <QrCode className="h-3.5 w-3.5" />
+              <span className="hidden md:inline font-semibold">Pickup QR</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
               onClick={openStockDrawer}
               className="h-8 px-2.5 rounded-xl text-xs gap-1.5 shrink-0 border-border/70 bg-background/60 cursor-pointer"
               title="Mark dishes Sold Out for this branch"
@@ -1595,51 +1616,69 @@ export function KitchenBoardClient({
 
       {/* ── Main KDS Board Grid ──────────────────────────────────────────────── */}
       <main className="flex-1 p-3 sm:p-4 overflow-x-auto space-y-4">
-        {/* BRANCH MANAGER / OWNER: BULK ITEMS SUMMARY STRIP */}
-        {!isStaffView && managerBulkSummary.length > 0 && (
-          <section className="rounded-xl border border-border bg-card p-3 space-y-2">
+        {/* TABLET KDS BATCHING BAR: AGGREGATED CONFIRMED + PREPARING ITEMS BY VARIANT */}
+        {kitchenBatchSummary.length > 0 && (
+          <section
+            aria-label="Active Kitchen Prep Batch Summary"
+            className="rounded-xl border border-border bg-card p-3 sm:p-4 space-y-2.5"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-full bg-primary" />
-                <h2 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                  Bulk Kitchen Summary
+                <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-foreground">
+                  Kitchen Batch Summary (Confirmed &amp; Preparing)
                 </h2>
               </div>
-              <span className="text-[11px] text-muted-foreground">
-                Turns green when all units are approved
-              </span>
+              <button
+                type="button"
+                onClick={() => setHideCompletedBatchItems((v) => !v)}
+                aria-pressed={hideCompletedBatchItems}
+                className={`px-3 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                  hideCompletedBatchItems
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-muted/50 text-muted-foreground border-border hover:text-foreground'
+                }`}
+              >
+                {hideCompletedBatchItems ? 'Showing Pending Only' : 'Hide Completed Items'}
+              </button>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {managerBulkSummary.map((entry) => (
-                <div
-                  key={entry.key}
-                  className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                    entry.allApproved
-                      ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
-                      : entry.approvedUnits > 0
-                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-200'
-                        : 'bg-card border-border/70 text-foreground'
-                  }`}
-                >
-                  <span className="font-black">
-                    {entry.totalQuantity}× {entry.itemName}
-                  </span>
-                  <span
-                    className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+            {visibleBatchItems.length === 0 ? (
+              <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold py-1">
+                All batched prep items in current orders are approved green!
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2.5">
+                {visibleBatchItems.map((entry) => (
+                  <div
+                    key={entry.key}
+                    className={`inline-flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs sm:text-sm font-bold transition-colors ${
                       entry.allApproved
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-muted text-muted-foreground'
+                        ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
+                        : entry.approvedUnits > 0
+                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-200'
+                          : 'bg-background border-border text-foreground'
                     }`}
                   >
-                    {entry.approvedUnits}/{entry.totalQuantity}{' '}
-                    {entry.allApproved ? '✓' : 'ready'}
-                  </span>
-                  <span className="text-[10px] opacity-75">
-                    ({entry.orderCount} {entry.orderCount === 1 ? 'order' : 'orders'})
-                  </span>
-                </div>
-              ))}
-            </div>
+                    <span className="font-black text-sm sm:text-base">
+                      {entry.displayName} &times;{entry.totalQuantity}
+                    </span>
+                    <span
+                      className={`font-mono text-[11px] px-2 py-0.5 rounded-md ${
+                        entry.allApproved
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-muted text-muted-foreground'
+                      }`}
+                    >
+                      {entry.approvedUnits}/{entry.totalQuantity}{' '}
+                      {entry.allApproved ? '✓' : 'ready'}
+                    </span>
+                    <span className="text-[11px] opacity-75">
+                      ({entry.orderCount} {entry.orderCount === 1 ? 'order' : 'orders'})
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         )}
 
@@ -2826,6 +2865,28 @@ export function KitchenBoardClient({
               ))}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Counter Pickup QR Verification Dialog ───────────────────────────── */}
+      <Dialog open={pickupQrOpen} onOpenChange={setPickupQrOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <QrCode className="size-4 text-primary" />
+              Verify Customer Counter Pickup
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Scan the QR on the customer&apos;s live order tracker or enter the 8-character counter code.
+            </DialogDescription>
+          </DialogHeader>
+
+          <PickupVerificationPanel
+            activeBranchId={selectedBranch !== 'ALL' ? selectedBranch : null}
+            onHandOverSuccess={() => {
+              void fetchBoard(selectedBranch, orderTypeFilter, true);
+            }}
+          />
         </DialogContent>
       </Dialog>
 

@@ -13,6 +13,7 @@ import { hasAnyPermission } from '@/lib/permissions/check';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { publishOrderCreated, publishOrderStatusChanged } from '@/lib/realtime/event-bus';
 import { dispatchOrderStatusAlerts } from '@/lib/notifications/order-alert-dispatcher';
+import { buildPickupQrPayload } from '@/lib/orders/pickup-code';
 import { isValidOrderStatusTransition } from '@/lib/orders/transitions';
 import {
   canDirectlyCancelOrderRole,
@@ -1282,6 +1283,11 @@ export async function updateOrderStatus(
           customerName: order.customerName,
         });
       } else if (newStatus === OrderStatus.READY) {
+        const pickupCode = buildPickupQrPayload({
+          orderId: id,
+          orderNumber: order.orderNumber,
+        }).formattedCode;
+
         void dispatchOrderStatusAlerts({
           eventType: 'ORDER_READY',
           orderId: id,
@@ -1292,6 +1298,7 @@ export async function updateOrderStatus(
           userId: order.customer?.userId,
           customerPhone: order.customerPhone || order.customer?.phone,
           customerName: order.customerName,
+          pickupCode,
         });
         if (order.orderType === OrderType.DELIVERY) {
           void dispatchOrderStatusAlerts({
@@ -1304,6 +1311,7 @@ export async function updateOrderStatus(
             userId: order.customer?.userId,
             customerPhone: order.customerPhone || order.customer?.phone,
             customerName: order.customerName,
+            pickupCode,
           });
         }
       }
