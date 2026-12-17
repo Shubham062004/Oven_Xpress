@@ -39,6 +39,7 @@ import {
 } from '@/lib/customer/menu-utils';
 import type { BranchLiveEtaInfo } from '@/lib/customer/capacity-utils';
 import { trackFunnelEvent } from '@/lib/analytics/events';
+import { evaluateItemScheduleAndHappyHour } from '@/lib/menu/schedule-core';
 
 interface MenuClientProps {
   data: BranchMenuData;
@@ -193,10 +194,82 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
     }
   }, [data.branch, data.categories.length, selectedBranch?.id, setBranch]);
 
+  // Live IST Day-part schedules & Happy Hour evaluation on top of cached branch catalog
+  const evaluatedCategories = useMemo(() => {
+    const schedules = data.schedules ?? [];
+    const happyHourRules = data.happyHourRules ?? [];
+    const daypartEnabled = Boolean(data.daypartMenusEnabled);
+    const happyHourEnabled = Boolean(data.happyHourEnabled);
+
+    if (!daypartEnabled && !happyHourEnabled) {
+      return data.categories;
+    }
+
+    const now = new Date();
+    return data.categories.map((cat) => ({
+      ...cat,
+      items: cat.items.map((item) => {
+        const evalRes = evaluateItemScheduleAndHappyHour({
+          item: {
+            id: item.id,
+            name: item.name,
+            categoryId: item.categoryId,
+            price: item.price,
+          },
+          schedules,
+          happyHourRules,
+          daypartEnabled,
+          happyHourEnabled,
+          now,
+        });
+
+        const hhRatio =
+          evalRes.basePrice > 0 && evalRes.happyHourDiscountPerUnit > 0
+            ? evalRes.happyHourPrice / evalRes.basePrice
+            : 1;
+
+        const adjustedVariants =
+          hhRatio < 1
+            ? item.variants.map((v) => ({
+                ...v,
+                price: Math.max(0, Math.round(v.price * hhRatio)),
+              }))
+            : item.variants;
+
+        return {
+          ...item,
+          price: evalRes.happyHourPrice,
+          originalPrice:
+            evalRes.happyHourDiscountPerUnit > 0 ? evalRes.basePrice : item.originalPrice,
+          variants: adjustedVariants,
+          happyHourBadge: evalRes.happyHourBadgeText ?? undefined,
+          daypartBadge: evalRes.daypartBadgeLabel ?? undefined,
+          daypartUnavailableReason: evalRes.daypartUnavailableReason ?? undefined,
+        };
+      }),
+    }));
+  }, [
+    data.categories,
+    data.schedules,
+    data.happyHourRules,
+    data.daypartMenusEnabled,
+    data.happyHourEnabled,
+  ]);
+
+  const activeHappyHourBadges = useMemo(() => {
+    const badges = new Set<string>();
+    for (const cat of evaluatedCategories) {
+      for (const item of cat.items) {
+        if (item.happyHourBadge) badges.add(item.happyHourBadge);
+      }
+    }
+    return Array.from(badges);
+  }, [evaluatedCategories]);
+
   // Flatten items for filtering
   const allItems = useMemo(
-    () => data.categories.flatMap((cat) => cat.items),
-    [data.categories]
+    () => evaluatedCategories.flatMap((cat) => cat.items),
+    [evaluatedCategories]
   );
 
   const vegCount = useMemo(
@@ -251,7 +324,7 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
     const items =
       categoryId === 'all'
         ? allItems
-        : data.categories.find((c) => c.id === categoryId)?.items || [];
+        : evaluatedCategories.find((c) => c.id === categoryId)?.items || [];
     return items.filter(
       (item) =>
         matchesDietaryFilter(item, dietaryFilter) &&
@@ -261,7 +334,7 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
 
   // Grouped by Category with dietary & allergen filtering & sorting applied per section
   const categoriesWithFilteredItems = useMemo(() => {
-    return data.categories
+    return evaluatedCategories
       .map((category) => ({
         ...category,
         items: sortMenuItems(
@@ -274,7 +347,7 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
         ),
       }))
       .filter((category) => category.items.length > 0);
-  }, [data.categories, dietaryFilter, excludedAllergens, sortBy]);
+  }, [evaluatedCategories, dietaryFilter, excludedAllergens, sortBy]);
 
   const showGroupedView = activeCategory === 'all' && !searchQuery.trim();
 
@@ -452,6 +525,21 @@ export function MenuClient({ data, initialCategorySlug }: MenuClientProps) {
           </div>
         </div>
       </div>
+
+      {/* Active Happy Hour Live Banner */}
+      {activeHappyHourBadges.length > 0 && (
+        <div
+          role="status"
+          className="rounded-2xl bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-800 dark:text-emerald-300"
+        >
+          <div className="flex items-center gap-2 font-bold">
+            <Flame className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>
+              Happy Hour Live Now ({activeHappyHourBadges.join(' • ')}) — special prices automatically applied below!
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Closed Hours Notice */}
       {!data.branch.isOpenNow && (

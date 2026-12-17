@@ -5,6 +5,7 @@ import type { MenuItemVariant, MenuItemAddOn } from '@/lib/menu/types';
 import { CACHE_TAGS, isDummyBuildDatabase } from './cache-tags';
 import { runBuildSafePublicQuery } from './build-query';
 import { getPublicBranchBySlug } from './branch-service';
+import { getPublicBranchSchedulesAndHappyHour } from '@/lib/menu/schedule-actions';
 import {
   type PublicMenuItem,
   type PublicMenuCategory,
@@ -160,11 +161,14 @@ export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMen
     }
   );
 
-  const { data: formattedCategories } = await runBuildSafePublicQuery(
-    () => getCachedCategories(),
-    [],
-    `getPublicBranchMenu:${normalizedSlug}`
-  );
+  const [{ data: formattedCategories }, scheduleConfig] = await Promise.all([
+    runBuildSafePublicQuery(
+      () => getCachedCategories(),
+      [],
+      `getPublicBranchMenu:${normalizedSlug}`
+    ),
+    getPublicBranchSchedulesAndHappyHour(branch.id),
+  ]);
 
   return {
     branch: {
@@ -190,6 +194,10 @@ export async function getPublicBranchMenu(branchSlug: string): Promise<BranchMen
       slotLengthMinutes: branch.slotLengthMinutes,
     },
     categories: formattedCategories,
+    daypartMenusEnabled: scheduleConfig.daypartMenusEnabled,
+    happyHourEnabled: scheduleConfig.happyHourEnabled,
+    schedules: scheduleConfig.schedules,
+    happyHourRules: scheduleConfig.happyHourRules,
   };
 }
 

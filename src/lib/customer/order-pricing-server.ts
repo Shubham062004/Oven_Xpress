@@ -11,6 +11,11 @@ import {
 import { assertBranchCapacityAvailable } from '@/lib/customer/capacity-service';
 import type { Prisma } from '@prisma/client';
 import { normalizeIndianPhone } from '@/lib/utils/phone';
+import { getPublicBranchSchedulesAndHappyHour } from '@/lib/menu/schedule-actions';
+import {
+  evaluateItemScheduleAndHappyHour,
+  resolveHappyHourVsCouponStacking,
+} from '@/lib/menu/schedule-core';
 
 export interface ServerOrderLineInput {
   menuItemId: string;
@@ -26,6 +31,7 @@ export interface ValidatedOrderLine {
   addOns: { id: string; name: string; price: number }[];
   quantity: number;
   unitPrice: number;
+  happyHourDiscountAmount: number;
   totalPrice: number;
 }
 
@@ -144,7 +150,15 @@ export async function prepareValidatedCustomerOrder(params: {
   }
 
   let subtotal = 0;
-  const validatedOrderItems: ValidatedOrderLine[] = [];
+  let totalHappyHourDiscount = 0;
+  let allowHappyHourStackWithCoupons = true;
+  const validatedOrderItems: (ValidatedOrderLine & {
+    rawBaseItemUnitPrice: number;
+    rawHappyHourPerUnit: number;
+  })[] = [];
+
+  const scheduleConfig = await getPublicBranchSchedulesAndHappyHour(branch.id);
+  const nowCheckDate = validatedScheduledDate ?? new Date();
 
   for (const cartItem of items) {
     const dbItem = dbMenuItems.find((i) => i.id === cartItem.menuItemId);
@@ -202,11 +216,43 @@ export async function prepareValidatedCustomerOrder(params: {
       }
     }
 
+    // Day-part schedule enforcement + Happy Hour computation in Asia/Kolkata
+    const scheduleEval = evaluateItemScheduleAndHappyHour({
+      item: {
+        id: dbItem.id,
+        name: dbItem.name,
+        categoryId: dbItem.categoryId,
+        price: baseOrVariantPrice,
+      },
+      schedules: scheduleConfig.schedules,
+      happyHourRules: scheduleConfig.happyHourRules,
+      daypartEnabled: scheduleConfig.daypartMenusEnabled,
+      happyHourEnabled: scheduleConfig.happyHourEnabled,
+      now: nowCheckDate,
+    });
+
+    if (!scheduleEval.isAvailableInDaypart) {
+      return {
+        success: false as const,
+        error:
+          scheduleEval.daypartUnavailableReason ||
+          `"${dbItem.name}" is outside its active day-part serving window.`,
+      };
+    }
+
+    if (scheduleEval.happyHourRule && !scheduleEval.happyHourRule.stackWithCoupons) {
+      allowHappyHourStackWithCoupons = false;
+    }
+
     const addOnsSum = selectedAddOns.reduce((acc, a) => acc + a.price, 0);
-    const unitPrice = baseOrVariantPrice + addOnsSum;
+    const rawBaseUnitPrice = baseOrVariantPrice + addOnsSum;
+    const happyHourPerUnit = scheduleEval.happyHourDiscountPerUnit;
+    const unitPrice = Math.max(0, rawBaseUnitPrice - happyHourPerUnit);
     const qty = Math.max(1, Math.min(50, Math.round(cartItem.quantity)));
+    const happyHourLineDiscount = happyHourPerUnit * qty;
     const lineTotal = unitPrice * qty;
     subtotal += lineTotal;
+    totalHappyHourDiscount += happyHourLineDiscount;
 
     const suffixParts: string[] = [];
     if (resolvedVariantName) suffixParts.push(resolvedVariantName);
@@ -222,7 +268,10 @@ export async function prepareValidatedCustomerOrder(params: {
       addOns: selectedAddOns,
       quantity: qty,
       unitPrice,
+      happyHourDiscountAmount: happyHourLineDiscount,
       totalPrice: lineTotal,
+      rawBaseItemUnitPrice: rawBaseUnitPrice,
+      rawHappyHourPerUnit: happyHourPerUnit,
     });
   }
 
@@ -232,9 +281,11 @@ export async function prepareValidatedCustomerOrder(params: {
     null;
 
   if (couponCode) {
+    // Evaluate coupon against pre-happy-hour subtotal so stacking rule can compare fairly
+    const baseSubtotalBeforeHappyHour = subtotal + totalHappyHourDiscount;
     const couponValidation = await validateCoupon({
       code: couponCode,
-      subtotal,
+      subtotal: allowHappyHourStackWithCoupons ? subtotal : baseSubtotalBeforeHappyHour,
       branchId,
       orderType,
       userId: currentUserId,
@@ -247,19 +298,40 @@ export async function prepareValidatedCustomerOrder(params: {
       return { success: false as const, error: couponValidation.message };
     }
 
-    discountAmount = Math.round(couponValidation.discountAmount || 0);
-    if (couponValidation.discountType === 'bill_fixed') {
-      discountScope = 'BILL';
+    const candidateCouponDiscount = Math.round(couponValidation.discountAmount || 0);
+    const stackDecision = resolveHappyHourVsCouponStacking({
+      happyHourTotalDiscount: totalHappyHourDiscount,
+      couponDiscount: candidateCouponDiscount,
+      allowStacking: allowHappyHourStackWithCoupons,
+    });
+
+    if (!stackDecision.useHappyHour && totalHappyHourDiscount > 0) {
+      // Revert Happy Hour pricing cleanly when coupon wins and non-stackable
+      subtotal = 0;
+      for (const line of validatedOrderItems) {
+        line.unitPrice = line.rawBaseItemUnitPrice;
+        line.happyHourDiscountAmount = 0;
+        line.totalPrice = line.unitPrice * line.quantity;
+        subtotal += line.totalPrice;
+      }
+      totalHappyHourDiscount = 0;
     }
-    validatedCouponData = {
-      code: couponValidation.code || couponCode.trim().toUpperCase(),
-      freeItemName: couponValidation.freeItemName,
-      instruction:
-        couponInstruction ||
-        (couponValidation.freeItemName
-          ? `Free Gift: ${couponValidation.freeItemName}`
-          : undefined),
-    };
+
+    if (stackDecision.useCoupon) {
+      discountAmount = candidateCouponDiscount;
+      if (couponValidation.discountType === 'bill_fixed') {
+        discountScope = 'BILL';
+      }
+      validatedCouponData = {
+        code: couponValidation.code || couponCode.trim().toUpperCase(),
+        freeItemName: couponValidation.freeItemName,
+        instruction:
+          couponInstruction ||
+          (couponValidation.freeItemName
+            ? `Free Gift: ${couponValidation.freeItemName}`
+            : undefined),
+      };
+    }
   }
 
   const breakdown = calculateOrderPricingBreakdown({

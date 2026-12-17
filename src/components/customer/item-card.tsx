@@ -35,6 +35,8 @@ function ItemCardComponent({ item, priority = false }: ItemCardProps) {
   const lastLineKey = matchingCartLines[matchingCartLines.length - 1]?.id ?? item.id;
 
   const hasCustomization = item.variants.length > 0 || item.addOns.length > 0;
+  const isBlockedByDaypart = Boolean(item.daypartUnavailableReason);
+  const canOrderNow = item.isAvailable && !isBlockedByDaypart;
   const displayPrice =
     item.variants.length > 0
       ? Math.min(...item.variants.map((v) => v.price))
@@ -43,7 +45,7 @@ function ItemCardComponent({ item, priority = false }: ItemCardProps) {
   const isVeg = isItemVeg(item);
 
   const handleQuickAdd = () => {
-    if (!item.isAvailable) return;
+    if (!canOrderNow) return;
     if (hasCustomization) {
       setCustomizeOpen(true);
       return;
@@ -158,13 +160,26 @@ function ItemCardComponent({ item, priority = false }: ItemCardProps) {
                 Sold Out
               </span>
             </div>
+          ) : isBlockedByDaypart ? (
+            <div className="absolute inset-0 bg-black/55 flex items-center justify-center p-2 text-center">
+              <span className="px-3 py-1 rounded-full bg-zinc-900/95 text-amber-300 text-[11px] font-bold border border-amber-400/30">
+                {item.daypartBadge || 'Scheduled Window'}
+              </span>
+            </div>
           ) : (
-            item.prepTimeMinutes > 0 && (
-              <div className="absolute bottom-2.5 right-2.5 bg-black/80 text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-xs">
-                <Clock className="size-2.5" aria-hidden="true" />
-                <span>Ready in ~{item.prepTimeMinutes} min</span>
-              </div>
-            )
+            <div className="absolute bottom-2.5 right-2.5 flex flex-col items-end gap-1">
+              {item.happyHourBadge && (
+                <div className="bg-emerald-600 text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-full shadow-xs">
+                  {item.happyHourBadge}
+                </div>
+              )}
+              {item.prepTimeMinutes > 0 && (
+                <div className="bg-black/80 text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-xs">
+                  <Clock className="size-2.5" aria-hidden="true" />
+                  <span>Ready in ~{item.prepTimeMinutes} min</span>
+                </div>
+              )}
+            </div>
           )}
         </div>
 
@@ -252,6 +267,16 @@ function ItemCardComponent({ item, priority = false }: ItemCardProps) {
                   className="text-[11px] font-semibold text-muted-foreground bg-muted px-3 py-1.5 rounded-xl cursor-not-allowed"
                 >
                   Sold out
+                </button>
+              ) : isBlockedByDaypart ? (
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  title={item.daypartUnavailableReason}
+                  className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2.5 py-1.5 rounded-xl cursor-not-allowed"
+                >
+                  Timed Menu
                 </button>
               ) : inCartQty > 0 ? (
                 <div className="flex items-center gap-1 bg-primary text-primary-foreground rounded-xl p-1 shadow-xs">

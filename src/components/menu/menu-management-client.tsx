@@ -11,6 +11,7 @@ import {
   Plus,
   SlidersHorizontal,
   Loader2,
+  Clock,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -55,6 +56,7 @@ import { RecipeList } from '@/components/menu/recipe-list';
 import { MenuItemDialog } from '@/components/menu/menu-item-dialog';
 import { CategoryDialog } from '@/components/menu/category-dialog';
 import { IngredientDialog } from '@/components/menu/ingredient-dialog';
+import { SchedulesHappyHourTab } from '@/components/menu/schedules-happy-hour-tab';
 
 interface BranchOption {
   id: string;
@@ -220,6 +222,12 @@ export function MenuManagementClient({
               Recipes / BOM
             </TabsTrigger>
           )}
+          {canReadItem && (
+            <TabsTrigger value="schedules" className="gap-1.5 text-xs sm:text-sm">
+              <Clock className="h-4 w-4" />
+              Day-Part &amp; Happy Hour
+            </TabsTrigger>
+          )}
         </TabsList>
 
         {/* Tab 1: Overview */}
@@ -281,6 +289,18 @@ export function MenuManagementClient({
         {canReadItem && (
           <TabsContent value="recipes" className="outline-hidden focus:outline-hidden">
             <RecipeList items={initialItems} categories={initialCategories} />
+          </TabsContent>
+        )}
+
+        {/* Tab 6: Day-Part Menus & Happy Hour Rules */}
+        {canReadItem && (
+          <TabsContent value="schedules" className="outline-hidden focus:outline-hidden">
+            <SchedulesHappyHourTab
+              branches={branches}
+              categories={initialCategories}
+              items={initialItems}
+              canUpdate={hasPermission(user, PERMISSIONS.MENU_ITEM_UPDATE)}
+            />
           </TabsContent>
         )}
       </Tabs>

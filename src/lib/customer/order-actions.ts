@@ -789,6 +789,7 @@ export async function createCustomerOrderAction(
               addOns: asJsonAddOns(item.addOns),
               quantity: item.quantity,
               unitPrice: item.unitPrice,
+              happyHourDiscountAmount: item.happyHourDiscountAmount,
               totalPrice: item.totalPrice,
             })),
           },

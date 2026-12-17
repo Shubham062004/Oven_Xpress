@@ -6,6 +6,7 @@
  */
 
 import type { MenuItemVariant, MenuItemAddOn } from '@/lib/menu/types';
+import type { HappyHourRuleDef, MenuScheduleRule } from '@/lib/menu/schedule-core';
 
 export interface PublicMenuItem {
   id: string;
@@ -13,6 +14,9 @@ export interface PublicMenuItem {
   description: string | null;
   price: number;
   originalPrice?: number;
+  happyHourBadge?: string;
+  daypartBadge?: string;
+  daypartUnavailableReason?: string;
   imageUrl: string | null;
   categoryId: string;
   categoryName: string;
@@ -63,6 +67,10 @@ export interface BranchMenuData {
     slotLengthMinutes?: number;
   };
   categories: PublicMenuCategory[];
+  daypartMenusEnabled?: boolean;
+  happyHourEnabled?: boolean;
+  schedules?: MenuScheduleRule[];
+  happyHourRules?: HappyHourRuleDef[];
 }
 
 export const NON_VEG_KEYWORDS = [
