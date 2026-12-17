@@ -1,5 +1,6 @@
 import React from 'react';
 import { getPublicBranches } from '@/lib/customer/branch-service';
+import { getPublicBusinessInfo } from '@/lib/settings/business-info';
 import { CartProvider } from '@/context/cart-context';
 import { WishlistProvider } from '@/context/wishlist-context';
 import { CustomerHeader } from '@/components/customer/customer-header';
@@ -12,7 +13,10 @@ export default async function CustomerLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const branches = await getPublicBranches();
+  const [branches, businessInfo] = await Promise.all([
+    getPublicBranches(),
+    getPublicBusinessInfo(),
+  ]);
 
   return (
     <CartProvider>
@@ -25,7 +29,7 @@ export default async function CustomerLayout({
           <main className="flex-1 pb-10 md:pb-8">{children}</main>
 
           {/* Storefront Footer */}
-          <CustomerFooter branches={branches} />
+          <CustomerFooter branches={branches} businessInfo={businessInfo} />
 
           {/* Floating Cart bar for Mobile */}
           <FloatingCartBar />

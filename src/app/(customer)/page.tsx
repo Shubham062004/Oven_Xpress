@@ -30,6 +30,7 @@ import {
 } from '@/lib/customer/branch-utils';
 import { getFeaturedMenuHighlightsWithBuildStatus } from '@/lib/customer/menu-service';
 import { getHomepageOffersAndReviewsWithBuildStatus } from '@/lib/customer/home-service';
+import { getPublicBusinessInfoWithBuildStatus } from '@/lib/settings/business-info';
 import { formatCurrency } from '@/lib/utils/currency';
 import { ItemCard } from '@/components/customer/item-card';
 import {
@@ -37,7 +38,6 @@ import {
   OrderAheadCtaButton,
 } from '@/components/customer/homepage-hero-actions';
 
-// TODO(owner): verify kitchen baking claims (stone-deck oven temp & cheese sourcing), social handles, and sample student reviews before marketing launch
 export const revalidate = 300;
 
 export const metadata = {
@@ -50,33 +50,6 @@ export const metadata = {
 
 const HERO_BLUR_DATA_URL =
   'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTIiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjE2IiBoZWlnaHQ9IjEyIiBmaWxsPSIjMmExYjEyIi8+PC9zdmc+';
-
-const FALLBACK_TESTIMONIALS = [
-  {
-    id: 'campus-1',
-    author: 'Aarav M. (B.Tech CSE)',
-    branchName: 'Food Square (LPU)',
-    rating: 5,
-    comment:
-      'Ordered the Classic Margherita Combo 10 minutes before break ended and walked straight to the pickup counter without standing in line.',
-  },
-  {
-    id: 'campus-2',
-    author: 'Simran K. (MBA)',
-    branchName: 'Food Square (LPU)',
-    rating: 5,
-    comment:
-      'Cheesy garlic bread and cold coffee combo under ₹250 is unbeatable on campus. Always fresh and piping hot.',
-  },
-  {
-    id: 'campus-3',
-    author: 'Rohan S. (BH-4 Resident)',
-    branchName: 'Food Square (LPU)',
-    rating: 5,
-    comment:
-      'Evening hostel delivery to BH-4 was quick, clearly packed, and easy to pay over UPI.',
-  },
-];
 
 const HOME_FAQ_PREVIEW = [
   {
@@ -94,17 +67,19 @@ const HOME_FAQ_PREVIEW = [
 ];
 
 export default async function CustomerHomePage() {
-  const [branchResult, highlightsResult, homeResult] = await Promise.all([
+  const [branchResult, highlightsResult, homeResult, businessResult] = await Promise.all([
     getPublicBranchesWithBuildStatus(),
     getFeaturedMenuHighlightsWithBuildStatus(),
     getHomepageOffersAndReviewsWithBuildStatus(),
+    getPublicBusinessInfoWithBuildStatus(),
   ]);
 
   if (
     process.env.NEXT_PHASE === 'phase-production-build' &&
     (branchResult.buildFallback ||
       highlightsResult.buildFallback ||
-      homeResult.buildFallback)
+      homeResult.buildFallback ||
+      businessResult.buildFallback)
   ) {
     // Avoid baking empty DB fallback HTML into the Full Route Cache for 5 minutes if Neon was unreachable during build.
     await connection();
@@ -113,10 +88,14 @@ export default async function CustomerHomePage() {
   const branches = branchResult.branches;
   const featuredItems = highlightsResult.items;
   const { offers, reviews } = homeResult;
+  const { businessInfo } = businessResult;
 
   const defaultBranch = branches[0];
   const primaryMenuUrl = defaultBranch ? `/b/${defaultBranch.slug}/menu` : '#branches';
-  const displayReviews = reviews.length > 0 ? reviews : FALLBACK_TESTIMONIALS;
+  const contactPhone = businessInfo.supportPhone || defaultBranch?.phone || '+91 80054 97014';
+  const whatsappDigits = businessInfo.whatsappNumber
+    ? businessInfo.whatsappNumber.replace(/\D/g, '')
+    : null;
 
   const categories = [
     { name: 'Pizzas', Icon: Pizza, desc: 'From ₹149 • Veg & Chicken', slug: 'pizzas' },
@@ -423,7 +402,6 @@ export default async function CustomerHomePage() {
       </section>
 
       {/* 6. Brand Quality Section (Verified campus kitchen highlights) */}
-      {/* TODO(owner): verify oven baking temperature, dough fermentation duration, and cheese/oil sourcing certifications before adding technical claims */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 [content-visibility:auto] [contain-intrinsic-size:0_360px]">
         <div className="rounded-3xl bg-neutral-900 text-white p-6 sm:p-10 border border-white/10 shadow-xl overflow-hidden relative">
           <div className="relative z-10 max-w-2xl space-y-4">
@@ -437,7 +415,7 @@ export default async function CustomerHomePage() {
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="size-4 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-white">Fresh Daily Dough</strong> — Hand-stretched bases prepared daily and baked fresh on every order.
+                  <strong className="text-white">Baked Fresh on Order</strong> — Prepared only after your ticket enters the Food Square kitchen queue.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
@@ -449,7 +427,7 @@ export default async function CustomerHomePage() {
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="size-4 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-white">Student Combos from ₹229</strong> — Pizza, fries, and cold drink bundles priced for daily campus cravings.
+                  <strong className="text-white">Student Value Combos</strong> — Pizza, fries, and cold drink bundles priced for daily campus cravings.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
@@ -488,33 +466,53 @@ export default async function CustomerHomePage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {displayReviews.map((rev) => (
-            <div
-              key={rev.id}
-              className="rounded-2xl bg-card border border-border/70 p-5 space-y-3 shadow-xs flex flex-col justify-between"
-            >
-              <div className="space-y-2.5">
-                <div
-                  role="img"
-                  className="flex items-center gap-0.5 text-amber-500"
-                  aria-label={`${rev.rating} out of 5 stars`}
-                >
-                  {Array.from({ length: rev.rating }).map((_, idx) => (
-                    <Star key={idx} className="size-3.5 fill-amber-500" />
-                  ))}
+        {reviews.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {reviews.map((rev) => (
+              <div
+                key={rev.id}
+                className="rounded-2xl bg-card border border-border/70 p-5 space-y-3 shadow-xs flex flex-col justify-between"
+              >
+                <div className="space-y-2.5">
+                  <div
+                    role="img"
+                    className="flex items-center gap-0.5 text-amber-500"
+                    aria-label={`${rev.rating} out of 5 stars`}
+                  >
+                    {Array.from({ length: rev.rating }).map((_, idx) => (
+                      <Star key={idx} className="size-3.5 fill-amber-500" />
+                    ))}
+                  </div>
+                  <p className="text-xs sm:text-sm text-foreground leading-relaxed">
+                    &ldquo;{rev.comment}&rdquo;
+                  </p>
                 </div>
-                <p className="text-xs sm:text-sm text-foreground leading-relaxed">
-                  &ldquo;{rev.comment}&rdquo;
-                </p>
+                <div className="pt-2 border-t border-border/50 text-xs">
+                  <div className="font-bold text-foreground">{rev.author}</div>
+                  <div className="text-[11px] text-muted-foreground">{rev.branchName}</div>
+                </div>
               </div>
-              <div className="pt-2 border-t border-border/50 text-xs">
-                <div className="font-bold text-foreground">{rev.author}</div>
-                <div className="text-[11px] text-muted-foreground">{rev.branchName}</div>
-              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-card border border-border/70 p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h3 className="text-sm sm:text-base font-bold text-foreground">
+                Verified student ratings appear here after orders are reviewed
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Placed an order at Food Square recently? Leave an honest review from your order history page.
+              </p>
             </div>
-          ))}
-        </div>
+            <Link
+              href={primaryMenuUrl}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary/10 text-primary font-bold text-xs hover:bg-primary/20 transition-colors shrink-0 w-fit"
+            >
+              <span>Order Now</span>
+              <ChevronRight className="size-3.5" />
+            </Link>
+          </div>
+        )}
       </section>
 
       {/* 8. Quick FAQ Preview + Campus Connect (Instagram & WhatsApp) */}
@@ -552,46 +550,71 @@ export default async function CustomerHomePage() {
             </p>
           </div>
 
-          {/* TODO(owner): verify official Instagram handle and WhatsApp business link */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
+            {whatsappDigits ? (
+              <a
+                href={`https://wa.me/${whatsappDigits}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between px-4 py-3 rounded-xl bg-emerald-700 text-white font-bold text-xs sm:text-sm hover:bg-emerald-800 transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <MessageCircle className="size-4 shrink-0" />
+                  <span>WhatsApp Food Square ({formatIndianPhone(businessInfo.whatsappNumber)})</span>
+                </span>
+                <ChevronRight className="size-4 shrink-0" />
+              </a>
+            ) : null}
+
             <a
-              href="https://wa.me/918005497014"
-              target="_blank"
-              rel="noopener noreferrer"
+              href={toTelHref(contactPhone)}
               className="flex items-center justify-between px-4 py-3 rounded-xl bg-emerald-700 text-white font-bold text-xs sm:text-sm hover:bg-emerald-800 transition-colors"
             >
               <span className="flex items-center gap-2">
-                <MessageCircle className="size-4 shrink-0" />
-                <span>WhatsApp Food Square ({formatIndianPhone(defaultBranch?.phone)})</span>
+                <Phone className="size-4 shrink-0" />
+                <span>Call Kitchen Desk ({formatIndianPhone(contactPhone)})</span>
               </span>
               <ChevronRight className="size-4 shrink-0" />
             </a>
 
-            <a
-              href="https://instagram.com/ovenxpress.lpu"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-between px-4 py-3 rounded-xl bg-muted hover:bg-muted/80 text-foreground border border-border/80 font-bold text-xs sm:text-sm transition-colors"
-            >
-              <span className="flex items-center gap-2">
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="size-4 text-primary shrink-0"
-                >
-                  <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                  <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-                </svg>
-                <span>@ovenxpress.lpu on Instagram</span>
-              </span>
-              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-            </a>
+            {businessInfo.instagramHandle ? (
+              <a
+                href={`https://instagram.com/${businessInfo.instagramHandle}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between px-4 py-3 rounded-xl bg-muted hover:bg-muted/80 text-foreground border border-border/80 font-bold text-xs sm:text-sm transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="size-4 text-primary shrink-0"
+                  >
+                    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                  </svg>
+                  <span>@{businessInfo.instagramHandle} on Instagram</span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+              </a>
+            ) : (
+              <Link
+                href="/contact"
+                className="flex items-center justify-between px-4 py-3 rounded-xl bg-muted hover:bg-muted/80 text-foreground border border-border/80 font-bold text-xs sm:text-sm transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <MapPin className="size-4 text-primary shrink-0" />
+                  <span>Location &amp; Counter Hours</span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+              </Link>
+            )}
           </div>
         </div>
       </section>

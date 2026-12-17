@@ -11,10 +11,31 @@ import {
   toTelHref,
 } from '@/lib/customer/branch-utils';
 import type { PublicBranch } from '@/lib/customer/branch-service';
+import type { PublicBusinessInfo } from '@/lib/settings/business-info';
 
-export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] }) {
+export function CustomerFooter({
+  branches = [],
+  businessInfo,
+}: {
+  branches?: PublicBranch[];
+  businessInfo?: PublicBusinessInfo;
+}) {
   const { branch } = useCart();
   const activeSlug = branch?.slug || branches[0]?.slug || DEFAULT_BRANCH_SLUG;
+  const displayPhone =
+    businessInfo?.supportPhone || branch?.phone || branches[0]?.phone || null;
+  const displayEmail = businessInfo?.supportEmail || null;
+  const displayAddress =
+    businessInfo?.fullAddress ||
+    'Food Square, Block 14 Food Court, LPU Phagwara, Punjab 144411';
+  const brandName = businessInfo?.brandName || 'Oven Xpress';
+  const legalName = businessInfo?.legalName || null;
+  const fssai = businessInfo?.fssai || null;
+  const gstin = businessInfo?.gstin || null;
+  const regulatoryParts = [
+    fssai ? `FSSAI Lic. No.: ${fssai}` : null,
+    gstin ? `GSTIN: ${gstin}` : null,
+  ].filter(Boolean);
 
   return (
     <footer className="border-t border-border/60 bg-muted/20 pt-8 sm:pt-10 pb-36 md:pb-12 px-4 sm:px-6 lg:px-8 block mt-auto">
@@ -39,21 +60,30 @@ export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] })
           <div className="space-y-1 text-[11px] text-muted-foreground">
             <div className="flex items-start gap-1.5">
               <MapPin className="size-3.5 text-primary shrink-0 mt-0.5" />
-              <span>Food Square, Block 14 Food Court, LPU Phagwara, Punjab 144411</span>
+              <span>{displayAddress}</span>
             </div>
-            <div className="flex items-center gap-1.5">
-              <Phone className="size-3.5 text-primary shrink-0" />
-              <a
-                href={toTelHref('+91 80054 97014')}
-                className="font-semibold text-foreground hover:text-primary hover:underline"
-              >
-                {formatIndianPhone('+91 80054 97014')}
-              </a>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Mail className="size-3.5 text-primary shrink-0" />
-              <span>[SUPPORT_EMAIL]</span>
-            </div>
+            {displayPhone ? (
+              <div className="flex items-center gap-1.5">
+                <Phone className="size-3.5 text-primary shrink-0" />
+                <a
+                  href={toTelHref(displayPhone)}
+                  className="font-semibold text-foreground hover:text-primary hover:underline"
+                >
+                  {formatIndianPhone(displayPhone)}
+                </a>
+              </div>
+            ) : null}
+            {displayEmail ? (
+              <div className="flex items-center gap-1.5">
+                <Mail className="size-3.5 text-primary shrink-0" />
+                <a
+                  href={`mailto:${displayEmail}`}
+                  className="hover:text-primary hover:underline break-all"
+                >
+                  {displayEmail}
+                </a>
+              </div>
+            ) : null}
           </div>
           <p className="text-muted-foreground/80 flex items-center gap-1.5 text-[11px]">
             <span>Made with</span>
@@ -161,11 +191,16 @@ export function CustomerFooter({ branches = [] }: { branches?: PublicBranch[] })
 
       <div className="max-w-7xl mx-auto border-t border-border/40 mt-8 pt-6 flex flex-col lg:flex-row items-center justify-between gap-4 text-[11px] text-muted-foreground">
         <div className="flex flex-col sm:flex-row items-center gap-2 text-center sm:text-left">
-          <span>&copy; {new Date().getFullYear()} [LEGAL BUSINESS NAME] • Oven Xpress.</span>
-          <span className="inline-flex items-center gap-1 font-medium text-foreground/80">
-            <ShieldCheck className="size-3.5 text-emerald-600" />
-            FSSAI Lic. No.: [FSSAI_NO] • GSTIN: [GSTIN]
+          <span>
+            &copy; {new Date().getFullYear()} {legalName ? `${legalName} • ` : ''}
+            {brandName}.
           </span>
+          {regulatoryParts.length > 0 ? (
+            <span className="inline-flex items-center gap-1 font-medium text-foreground/80">
+              <ShieldCheck className="size-3.5 text-emerald-600" />
+              {regulatoryParts.join(' • ')}
+            </span>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3">
           <Link href="/privacy" className="hover:text-foreground transition-colors">

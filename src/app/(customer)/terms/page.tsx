@@ -1,22 +1,38 @@
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import { InfoPageShell } from '@/components/customer/info-page-shell';
+import { getPublicBusinessInfoWithBuildStatus } from '@/lib/settings/business-info';
+
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: 'Terms of Service',
-  description: 'Terms governing online ordering, counter pickup, campus delivery, pricing, and cancellations at Oven Xpress.',
+  description:
+    'Terms governing online ordering, counter pickup, campus delivery, pricing, and cancellations at Oven Xpress.',
 };
 
-export default function TermsOfServicePage() {
+export default async function TermsOfServicePage() {
+  const { businessInfo, buildFallback } = await getPublicBusinessInfoWithBuildStatus();
+  if (buildFallback && process.env.NEXT_PHASE === 'phase-production-build') {
+    await connection();
+  }
+
+  const subtitleParts = [
+    businessInfo.effectiveDate ? `Last Updated: ${businessInfo.effectiveDate}` : null,
+    `Entity: ${businessInfo.legalName || businessInfo.brandName}`,
+    businessInfo.gstin ? `GSTIN: ${businessInfo.gstin}` : null,
+  ].filter(Boolean);
+
   return (
     <InfoPageShell
       badge="Terms & Conditions"
       title="Terms of Service"
-      subtitle="Last Updated: [EFFECTIVE DATE] • Entity: [LEGAL BUSINESS NAME] • GSTIN: [GSTIN]"
+      subtitle={subtitleParts.join(' • ')}
     >
       <section className="space-y-2">
         <h2 className="text-base font-bold text-foreground">1. Ordering &amp; Acceptance</h2>
         <p className="text-muted-foreground">
-          Orders placed on Oven Xpress are subject to item availability and operating kitchen hours (typically 11:00 AM – 11:00 PM IST at Food Square, LPU Phagwara). Once the kitchen marks an order as Preparing, bespoke oven items cannot be modified.
+          Orders placed on {businessInfo.brandName} are subject to item availability and operating kitchen hours (typically 11:00 AM – 11:00 PM IST at Food Square, LPU Phagwara). Once the kitchen marks an order as Preparing, bespoke oven items cannot be modified.
         </p>
       </section>
 
@@ -37,7 +53,10 @@ export default function TermsOfServicePage() {
       <section className="space-y-2">
         <h2 className="text-base font-bold text-foreground">4. Cancellations &amp; Disputes</h2>
         <p className="text-muted-foreground">
-          Orders may be cancelled prior to kitchen preparation start. Approved prepaid refunds are routed back to the original payment method within 5–7 business days via Razorpay. Governing jurisdiction: [JURISDICTION CITY, PUNJAB, INDIA].
+          Orders may be cancelled prior to kitchen preparation start. Approved prepaid refunds are routed back to the original payment method within 5–7 business days via Razorpay.
+          {businessInfo.jurisdictionCity ? (
+            <> Governing jurisdiction: {businessInfo.jurisdictionCity}.</>
+          ) : null}
         </p>
       </section>
     </InfoPageShell>

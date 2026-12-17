@@ -1,6 +1,11 @@
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import Link from 'next/link';
 import { InfoPageShell } from '@/components/customer/info-page-shell';
+import { getPublicBusinessInfoWithBuildStatus } from '@/lib/settings/business-info';
+import { formatIndianPhone, toTelHref } from '@/lib/customer/branch-utils';
+
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: 'Refund & Cancellation Policy',
@@ -8,12 +13,24 @@ export const metadata: Metadata = {
     'Cancellation window before preparation, Razorpay/UPI refund processing timelines, and issue resolution at Oven Xpress.',
 };
 
-export default function RefundPolicyPage() {
+export default async function RefundPolicyPage() {
+  const { businessInfo, buildFallback } = await getPublicBusinessInfoWithBuildStatus();
+  if (buildFallback && process.env.NEXT_PHASE === 'phase-production-build') {
+    await connection();
+  }
+
+  const subtitleParts = [
+    businessInfo.effectiveDate ? `Effective Date: ${businessInfo.effectiveDate}` : null,
+    businessInfo.legalName || businessInfo.brandName,
+    businessInfo.gstin ? `GSTIN: ${businessInfo.gstin}` : null,
+  ].filter(Boolean);
+  const displayPhone = businessInfo.supportPhone || '+91 80054 97014';
+
   return (
     <InfoPageShell
       badge="Refunds & Cancellations"
       title="Refund & Cancellation Policy"
-      subtitle="Effective Date: [EFFECTIVE DATE] • [LEGAL BUSINESS NAME] • GSTIN: [GSTIN]"
+      subtitle={subtitleParts.join(' • ')}
     >
       <section className="space-y-2">
         <h2 className="text-base font-bold text-foreground">
@@ -48,10 +65,28 @@ export default function RefundPolicyPage() {
         </h2>
         <p className="text-muted-foreground">
           Phone:{' '}
-          <a href="tel:+918005497014" className="text-primary font-semibold hover:underline">
-            +91 80054 97014
-          </a>{' '}
-          • Email: <strong>[SUPPORT_EMAIL]</strong> • FSSAI Lic. No.: <strong>[FSSAI_NO]</strong> •{' '}
+          <a href={toTelHref(displayPhone)} className="text-primary font-semibold hover:underline">
+            {formatIndianPhone(displayPhone)}
+          </a>
+          {businessInfo.supportEmail ? (
+            <>
+              {' '}
+              • Email:{' '}
+              <a
+                href={`mailto:${businessInfo.supportEmail}`}
+                className="font-semibold text-primary hover:underline"
+              >
+                {businessInfo.supportEmail}
+              </a>
+            </>
+          ) : null}
+          {businessInfo.fssai ? (
+            <>
+              {' '}
+              • FSSAI Lic. No.: <strong>{businessInfo.fssai}</strong>
+            </>
+          ) : null}{' '}
+          •{' '}
           <Link href="/contact" className="text-primary font-semibold hover:underline">
             Contact Details
           </Link>

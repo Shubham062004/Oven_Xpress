@@ -50,4 +50,10 @@ export function revalidateSettingsCaches(branchId?: string | null, branchSlug?: 
   }
   revalidatePath('/', 'layout');
   revalidatePath('/');
+  revalidatePath('/privacy');
+  revalidatePath('/terms');
+  revalidatePath('/refund-policy');
+  revalidatePath('/food-safety');
+  revalidatePath('/contact');
+  revalidatePath('/about');
 }
