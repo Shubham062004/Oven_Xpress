@@ -189,6 +189,7 @@ model Branch {
   menuSchedules     MenuSchedule[]
   happyHourRules    HappyHourRule[]
   groupCarts        GroupCart[]
+  checkoutIntents   CheckoutIntent[]
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
@@ -1958,6 +1959,30 @@ model GroupCartItem {
   @@index([groupCartId])
   @@index([groupCartId, participantTokenHash])
 }
+
+model CheckoutIntent {
+  id                String    @id @default(cuid())
+  userId            String?
+  branchId          String
+  branch            Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  branchSlug        String
+  sessionKey        String
+  customerPhoneHash String?
+  recipientPhone    String?
+  whatsappOptIn     Boolean   @default(false)
+  itemCount         Int       @default(1)
+  subtotalInr       Int       @default(0)
+  nudgedAt          DateTime?
+  convertedOrderId  String?
+  convertedAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([sessionKey, branchId])
+  @@index([nudgedAt, convertedAt, updatedAt])
+  @@index([customerPhoneHash, nudgedAt])
+}
+
 
 
 

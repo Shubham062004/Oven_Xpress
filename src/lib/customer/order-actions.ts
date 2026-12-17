@@ -12,6 +12,7 @@ import { generateTrackingToken, authorizeOrderAccess } from '@/lib/customer/trac
 import { recordCouponUsage } from '@/lib/coupons/coupon-service';
 import { prepareValidatedCustomerOrder } from '@/lib/customer/order-pricing-server';
 import { dispatchOrderStatusAlerts } from '@/lib/notifications/order-alert-dispatcher';
+import { markCheckoutIntentConverted } from '@/lib/notifications/checkout-nudge-service';
 import { ensureNotificationOutboxSchema } from '@/lib/notifications/outbox-schema-ensure';
 import { buildPickupQrPayload, generatePickupQrDataUrl } from '@/lib/orders/pickup-code';
 import { ensureInvoiceSchema } from '@/lib/invoices/invoice-schema-ensure';
@@ -850,6 +851,15 @@ export async function createCustomerOrderAction(
         instruction: validatedCouponData.instruction,
       });
     }
+
+    // Mark any prior abandoned checkout intent as converted
+    // TODO(payments): also invoke markCheckoutIntentConverted inside payment webhook on capture
+    void markCheckoutIntentConverted({
+      branchId,
+      orderId: createdOrder.id,
+      customerPhone: cleanCustomerPhone,
+      userId: currentUser?.id ?? null,
+    });
 
     try {
       await invalidateDashboardCaches();

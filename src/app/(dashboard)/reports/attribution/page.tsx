@@ -4,6 +4,7 @@ import { QrCode, TrendingUp } from 'lucide-react';
 import { requireRole } from '@/lib/auth/guards';
 import { prisma } from '@/lib/db/prisma';
 import { getCampaignAttributionReport } from '@/lib/marketing/attribution-service';
+import { getCheckoutNudgeReportMetrics } from '@/lib/notifications/checkout-nudge-service';
 import { formatCurrency } from '@/lib/utils/currency';
 import { buttonVariants } from '@/components/ui/button';
 
@@ -32,10 +33,16 @@ export default async function CampaignAttributionReportPage({
     scopedBranchId = emp?.branchId ?? null;
   }
 
-  const report = await getCampaignAttributionReport({
-    days,
-    branchId: scopedBranchId,
-  });
+  const [report, nudgeMetrics] = await Promise.all([
+    getCampaignAttributionReport({
+      days,
+      branchId: scopedBranchId,
+    }),
+    getCheckoutNudgeReportMetrics({
+      days,
+      branchId: scopedBranchId,
+    }),
+  ]);
 
   const rolePrefix = user.role ? `/${user.role.toLowerCase()}` : '';
 
@@ -73,6 +80,45 @@ export default async function CampaignAttributionReportPage({
             <QrCode className="size-3.5" />
             <span>QR Poster Builder</span>
           </Link>
+        </div>
+      </div>
+
+      {/* Abandoned Checkout Recovery Nudge Conversion Strip */}
+      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-foreground">
+              Abandoned Checkout WhatsApp Recovery Nudges ({days}d)
+            </h2>
+            <p className="text-[11px] text-muted-foreground">
+              Single opted-in WhatsApp reminder after 30m idle (respecting 22:00–08:00 IST quiet hours &amp; 24h cap).
+            </p>
+          </div>
+          <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
+            {nudgeMetrics.conversionRatePct.toFixed(1)}% recovery rate
+          </span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div className="rounded-lg bg-muted/30 p-3">
+            <div className="text-muted-foreground">Tracked Intents</div>
+            <div className="text-lg font-black text-foreground mt-0.5">{nudgeMetrics.totalIntents}</div>
+          </div>
+          <div className="rounded-lg bg-muted/30 p-3">
+            <div className="text-muted-foreground">Nudges Sent</div>
+            <div className="text-lg font-black text-foreground mt-0.5">{nudgeMetrics.nudgesSent}</div>
+          </div>
+          <div className="rounded-lg bg-muted/30 p-3">
+            <div className="text-muted-foreground">Converted After Nudge</div>
+            <div className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+              {nudgeMetrics.convertedAfterNudge}
+            </div>
+          </div>
+          <div className="rounded-lg bg-muted/30 p-3">
+            <div className="text-muted-foreground">Recovered Cart Value</div>
+            <div className="text-lg font-black text-foreground mt-0.5">
+              {formatCurrency(nudgeMetrics.recoveredSubtotalInr)}
+            </div>
+          </div>
         </div>
       </div>
 

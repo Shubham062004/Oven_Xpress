@@ -42,6 +42,7 @@ import {
   createCustomerOrderAction,
 } from '@/lib/customer/order-actions';
 import { updateCustomerWhatsappOptInAction } from '@/lib/customer/customer-profile-actions';
+import { recordCheckoutIntentAction } from '@/lib/notifications/checkout-nudge-actions';
 import {
   formatMinutesAgoLabel,
   type DuplicateOrderInfo,
@@ -291,6 +292,32 @@ export function CheckoutClient({
       subtotalRupees: subtotal,
     });
   }, [items.length, branch?.slug, orderType, itemCount, subtotal]);
+
+  // Persist opt-in checkout intent for abandoned-cart WhatsApp recovery nudge (non-payment flow)
+  // TODO(payments): mark intent converted when Razorpay online payment capture confirms
+  useEffect(() => {
+    if (items.length === 0 || !branch?.id) return;
+    if (!whatsappOptIn && !isValidIndianMobile(customerPhone)) return;
+
+    const timer = setTimeout(() => {
+      let sessionKey = localStorage.getItem('ox_checkout_intent_key_v1');
+      if (!sessionKey) {
+        sessionKey = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem('ox_checkout_intent_key_v1', sessionKey);
+      }
+      void recordCheckoutIntentAction({
+        branchId: branch.id,
+        branchSlug: branch.slug || 'fs-lpu',
+        sessionKey,
+        customerPhone: isValidIndianMobile(customerPhone) ? customerPhone : null,
+        whatsappOptIn,
+        itemCount,
+        subtotalInr: Math.round(subtotal),
+      });
+    }, 800);
+
+    return () => clearTimeout(timer);
+  }, [items.length, branch?.id, branch?.slug, customerPhone, whatsappOptIn, itemCount, subtotal]);
 
   if (items.length === 0) {
     return (
