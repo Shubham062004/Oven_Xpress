@@ -85,6 +85,7 @@ const USER_FILTER_OPTIONS: Array<{
   { value: 'FIRST_ORDER_ONLY', label: 'First-Time Orders Only', hint: '0 completed orders yet' },
   { value: 'JOINED_LAST_10_DAYS', label: 'New Signups (Last 10 Days)', hint: 'Joined in last 10 days' },
   { value: 'JOINED_LAST_30_DAYS', label: 'Recent Signups (Last 30 Days)', hint: 'Joined in last 30 days' },
+  { value: 'VERIFIED_CAMPUS_EMAIL', label: 'Verified Campus Emails Only', hint: 'Requires verified @lpu.in / campus email' },
   { value: 'SPECIFIC_USERS', label: 'Selected Customers Only', hint: 'Pick exact accounts' },
 ];
 
@@ -93,6 +94,7 @@ const USER_FILTER_LABEL_MAP: Record<CouponUserFilter, string> = {
   FIRST_ORDER_ONLY: 'First-Time Orders Only',
   JOINED_LAST_10_DAYS: 'New Signups (Last 10 Days)',
   JOINED_LAST_30_DAYS: 'Recent Signups (Last 30 Days)',
+  VERIFIED_CAMPUS_EMAIL: 'Verified Campus Emails Only',
   SPECIFIC_USERS: 'Selected Customers Only',
 };
 
@@ -957,6 +959,21 @@ function CouponFormContent({
             )}
           </div>
         </div>
+
+        {/* Campus Email Cohort Notice when VERIFIED_CAMPUS_EMAIL is selected */}
+        {userFilter === 'VERIFIED_CAMPUS_EMAIL' && (
+          <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 text-xs text-muted-foreground space-y-1">
+            <p className="font-semibold text-foreground flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-primary" />
+              <span>Verified Campus Email Gate</span>
+            </p>
+            <p>
+              Only signed-in customers whose verified email domain matches your configured{' '}
+              <code className="font-mono text-foreground">CAMPUS_EMAIL_ALLOWLIST</code>{' '}
+              (default <code className="font-mono text-foreground">lpu.in,lpu.co.in</code> in Settings) can redeem this coupon.
+            </p>
+          </div>
+        )}
 
         {/* Specific User Selector when SPECIFIC_USERS is selected */}
         {userFilter === 'SPECIFIC_USERS' && (

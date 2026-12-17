@@ -9,7 +9,8 @@ export type CouponUserFilter =
   | 'FIRST_ORDER_ONLY'
   | 'JOINED_LAST_10_DAYS'
   | 'JOINED_LAST_30_DAYS'
-  | 'SPECIFIC_USERS';
+  | 'SPECIFIC_USERS'
+  | 'VERIFIED_CAMPUS_EMAIL';
 
 export interface CouponUsageSummaryItem {
   identifier: string;

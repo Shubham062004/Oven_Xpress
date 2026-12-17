@@ -94,6 +94,7 @@ const AUDIENCE_SHORT_LABELS: Record<CouponUserFilter, string> = {
   FIRST_ORDER_ONLY: '1st Order Only',
   JOINED_LAST_10_DAYS: 'Joined ≤ 10d',
   JOINED_LAST_30_DAYS: 'Joined ≤ 30d',
+  VERIFIED_CAMPUS_EMAIL: 'Campus Email',
   SPECIFIC_USERS: 'Targeted Users',
 };
 

@@ -1,9 +1,10 @@
 import 'server-only';
 import { prisma } from '@/lib/db/prisma';
-import { getCustomerPricingConfig } from '@/lib/settings/settings-service';
+import { getCustomerPricingConfig, getSetting } from '@/lib/settings/settings-service';
 import { calculateOrderPricingBreakdown } from '@/lib/customer/pricing';
 import { computeCouponDiscount, evaluateBasicCouponRules } from './coupon-math';
-import { ensureCouponBillFixedTypeSchema } from './coupon-schema-ensure';
+import { ensureCampusCouponFilterSchema } from './coupon-schema-ensure';
+import { isVerifiedCampusEmailEligible } from './coupon-validation';
 
 export interface ValidateCouponParams {
   code: string;
@@ -46,7 +47,7 @@ export async function validateCoupon({
   customerEmail,
   instruction,
 }: ValidateCouponParams): Promise<ValidateCouponResult> {
-  await ensureCouponBillFixedTypeSchema();
+  await ensureCampusCouponFilterSchema();
 
   const cleanCode = code.trim().toUpperCase();
   if (!cleanCode) {
@@ -117,11 +118,16 @@ export async function validateCoupon({
   }
 
   // Check user filter & eligibility
-  let userRecord: { id: string; createdAt: Date } | null = null;
+  let userRecord: {
+    id: string;
+    createdAt: Date;
+    email: string;
+    emailVerified: Date | null;
+  } | null = null;
   if (userId) {
     userRecord = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, createdAt: true },
+      select: { id: true, createdAt: true, email: true, emailVerified: true },
     });
   }
 
@@ -202,6 +208,39 @@ export async function validateCoupon({
       return {
         valid: false,
         message: 'This exclusive coupon is not available for this account',
+      };
+    }
+  }
+
+  // Check Verified Campus Email Requirement (domain allowlist + emailVerified)
+  if (coupon.userFilter === 'VERIFIED_CAMPUS_EMAIL') {
+    if (!userRecord) {
+      return {
+        valid: false,
+        message:
+          'Please sign in with a verified campus email account to unlock this student coupon',
+      };
+    }
+
+    const allowlistRaw = await getSetting<string>('CAMPUS_EMAIL_ALLOWLIST');
+    const campusCheck = isVerifiedCampusEmailEligible({
+      email: userRecord.email,
+      emailVerified: userRecord.emailVerified,
+      allowlistRaw,
+    });
+
+    if (!campusCheck.eligible) {
+      if (campusCheck.reason === 'EMAIL_NOT_VERIFIED') {
+        return {
+          valid: false,
+          message:
+            'Please verify your campus email address in your Account Profile before using this student coupon',
+        };
+      }
+      const allowedListDisplay = campusCheck.allowlist.map((d) => `@${d}`).join(', ');
+      return {
+        valid: false,
+        message: `This coupon is exclusively for verified campus email accounts (${allowedListDisplay})`,
       };
     }
   }

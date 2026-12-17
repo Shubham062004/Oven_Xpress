@@ -879,6 +879,34 @@ export const SETTING_DEFINITIONS: Record<string, SettingDefinition> = {
     max: 500,
     validate: createNumberValidator({ min: 0, max: 500 }),
   },
+  CAMPUS_EMAIL_ALLOWLIST: {
+    key: 'CAMPUS_EMAIL_ALLOWLIST',
+    name: 'Campus Email Domain Allowlist',
+    description: 'Comma-separated email domains eligible for Verified Campus Email coupons (e.g. lpu.in,lpu.co.in).',
+    category: 'FEATURES',
+    dataType: 'STRING',
+    allowedScopes: ['GLOBAL'],
+    defaultValue: 'lpu.in,lpu.co.in',
+    validate: (val: unknown) => {
+      if (typeof val !== 'string') {
+        return { success: false, error: 'Allowlist must be a comma-separated domain string' };
+      }
+      const cleaned = val
+        .split(/[\s,;]+/)
+        .map((d) => d.trim().toLowerCase().replace(/^@+/, ''))
+        .filter(Boolean);
+      if (cleaned.length === 0) {
+        return { success: false, error: 'Enter at least one campus domain (e.g. lpu.in,lpu.co.in)' };
+      }
+      const domainRe = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+      for (const domain of cleaned) {
+        if (!domainRe.test(domain)) {
+          return { success: false, error: `Invalid email domain format: "${domain}"` };
+        }
+      }
+      return { success: true, data: Array.from(new Set(cleaned)).join(',') };
+    },
+  },
 };
 
 export const SETTING_CATEGORIES: { id: SettingCategory; label: string; description: string }[] = [

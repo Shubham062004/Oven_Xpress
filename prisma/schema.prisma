@@ -1611,6 +1611,7 @@ enum CouponUserFilter {
   JOINED_LAST_10_DAYS
   JOINED_LAST_30_DAYS
   SPECIFIC_USERS
+  VERIFIED_CAMPUS_EMAIL
 }
 
 model Coupon {

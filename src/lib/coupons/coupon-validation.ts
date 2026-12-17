@@ -26,6 +26,87 @@ export interface NormalizedCouponPayload {
   endDate: Date | null;
 }
 
+export const VALID_COUPON_USER_FILTERS: readonly CouponUserFilter[] = [
+  'ALL_USERS',
+  'FIRST_ORDER_ONLY',
+  'JOINED_LAST_10_DAYS',
+  'JOINED_LAST_30_DAYS',
+  'SPECIFIC_USERS',
+  'VERIFIED_CAMPUS_EMAIL',
+];
+
+export const DEFAULT_CAMPUS_EMAIL_ALLOWLIST = 'lpu.in,lpu.co.in';
+
+export function parseCampusEmailAllowlist(raw?: string | null): string[] {
+  const source = raw && raw.trim().length > 0 ? raw : DEFAULT_CAMPUS_EMAIL_ALLOWLIST;
+  const cleaned = source
+    .split(/[\s,;]+/)
+    .map((entry) => entry.trim().toLowerCase().replace(/^@+/, ''))
+    .filter((entry) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(entry));
+  if (cleaned.length === 0) {
+    return ['lpu.in', 'lpu.co.in'];
+  }
+  return Array.from(new Set(cleaned));
+}
+
+export function isVerifiedCampusEmailEligible(params: {
+  email?: string | null;
+  emailVerified?: Date | boolean | string | null;
+  allowlistRaw?: string | null;
+}): {
+  eligible: boolean;
+  reason?: 'EMAIL_MISSING' | 'EMAIL_NOT_VERIFIED' | 'DOMAIN_NOT_ALLOWED';
+  normalizedDomain?: string;
+  allowlist: string[];
+} {
+  const allowlist = parseCampusEmailAllowlist(params.allowlistRaw);
+  const email = (params.email || '').trim().toLowerCase();
+  const atIndex = email.lastIndexOf('@');
+  if (!email || atIndex <= 0 || atIndex === email.length - 1) {
+    return {
+      eligible: false,
+      reason: 'EMAIL_MISSING',
+      allowlist,
+    };
+  }
+
+  const domain = email.slice(atIndex + 1);
+  const isVerified =
+    params.emailVerified instanceof Date
+      ? true
+      : typeof params.emailVerified === 'string'
+        ? params.emailVerified.trim().length > 0
+        : Boolean(params.emailVerified);
+
+  const matchesAllowlist = allowlist.some(
+    (allowed) => domain === allowed || domain.endsWith(`.${allowed}`)
+  );
+
+  if (!matchesAllowlist) {
+    return {
+      eligible: false,
+      reason: 'DOMAIN_NOT_ALLOWED',
+      normalizedDomain: domain,
+      allowlist,
+    };
+  }
+
+  if (!isVerified) {
+    return {
+      eligible: false,
+      reason: 'EMAIL_NOT_VERIFIED',
+      normalizedDomain: domain,
+      allowlist,
+    };
+  }
+
+  return {
+    eligible: true,
+    normalizedDomain: domain,
+    allowlist,
+  };
+}
+
 const VALID_COUPON_CODE_RE = /^[A-Z0-9][A-Z0-9_-]{1,23}$/;
 
 /**
@@ -125,6 +206,13 @@ export function validateAndNormalizeCouponInput(
     return {
       ok: false,
       error: 'Select at least one branch or enable All Branches.',
+    };
+  }
+
+  if (!VALID_COUPON_USER_FILTERS.includes(input.userFilter)) {
+    return {
+      ok: false,
+      error: 'Invalid audience restriction selected.',
     };
   }
 

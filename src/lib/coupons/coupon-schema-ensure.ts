@@ -31,6 +31,9 @@ export async function ensureCouponBillFixedTypeSchema(
       await prisma.$executeRawUnsafe(
         `ALTER TYPE "CouponDiscountType" ADD VALUE IF NOT EXISTS 'BILL_FIXED';`
       );
+      await prisma.$executeRawUnsafe(
+        `ALTER TYPE "CouponUserFilter" ADD VALUE IF NOT EXISTS 'VERIFIED_CAMPUS_EMAIL';`
+      );
       globalForCouponSchema.__oxCouponBillFixedReady = true;
       return true;
     } catch (error) {
@@ -44,3 +47,5 @@ export async function ensureCouponBillFixedTypeSchema(
   globalForCouponSchema.__oxCouponBillFixedPromise = promise;
   return promise;
 }
+
+export const ensureCampusCouponFilterSchema = ensureCouponBillFixedTypeSchema;
