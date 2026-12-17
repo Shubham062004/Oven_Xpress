@@ -212,6 +212,13 @@ export const mainNavItems: NavItem[] = [
     group: 'Analytics & System',
   },
   {
+    label: 'Margins & Cohorts',
+    href: '/reports/margins',
+    icon: TrendingUp,
+    requiredPermission: PERMISSIONS.REPORT_FINANCE_READ,
+    group: 'Analytics & System',
+  },
+  {
     label: 'Audit Logs',
     href: '/audit-logs',
     icon: ScrollText,

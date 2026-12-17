@@ -200,6 +200,16 @@ export const ALL_REPORTS: ReportHubCardDef[] = [
     filters: ['IST Date', 'Branch', 'Email / WhatsApp'],
     ownerOnly: true,
   },
+  {
+    id: 'margins',
+    title: 'Dish Profit Margins & Cohorts',
+    description: 'Analyze per-dish gross margins from BOM recipes, flag low-margin bestsellers, and inspect repeat customer cohorts.',
+    category: 'Financial Flow',
+    href: '/reports/margins',
+    icon: TrendingUp,
+    requiredPermission: 'report.finance.read',
+    filters: ['Date Range', 'Branch', 'Order Type', 'Rank / Grain'],
+  },
 ];
 
 interface ReportHubClientProps {
