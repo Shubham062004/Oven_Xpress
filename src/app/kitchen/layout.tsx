@@ -2,7 +2,11 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { requireRole } from '@/lib/auth/guards';
 import { ROLES } from '@/lib/permissions/definitions';
-import { getForcedPasswordChangeRedirectPath } from '@/lib/auth/password-policy';
+import {
+  getForcedMfaEnrollRedirectPath,
+  getForcedPasswordChangeRedirectPath,
+} from '@/lib/auth/password-policy';
+import { getSetting } from '@/lib/settings/settings-service';
 import { validateSession } from '@/lib/auth/session';
 import { AuthProvider } from '@/providers/auth-provider';
 import { SessionTimeoutWatcher } from '@/components/auth/session-timeout-watcher';
@@ -25,6 +29,15 @@ export default async function KitchenLayout({
   const forcePasswordRedirect = getForcedPasswordChangeRedirectPath(user, '/kitchen');
   if (forcePasswordRedirect) {
     redirect(forcePasswordRedirect);
+  }
+  const mfaRequiredForStaff = Boolean(await getSetting<boolean>('MFA_REQUIRED_FOR_STAFF'));
+  const forceMfaRedirect = getForcedMfaEnrollRedirectPath(
+    user,
+    '/kitchen',
+    mfaRequiredForStaff
+  );
+  if (forceMfaRedirect) {
+    redirect(forceMfaRedirect);
   }
   const sessionResult = await validateSession();
 

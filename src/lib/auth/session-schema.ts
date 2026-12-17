@@ -37,7 +37,12 @@ export async function ensureSessionHistorySchema(force = false): Promise<boolean
           ADD COLUMN IF NOT EXISTS "phoneVerified" TIMESTAMP(3),
           ADD COLUMN IF NOT EXISTS "whatsappOptIn" BOOLEAN NOT NULL DEFAULT false,
           ADD COLUMN IF NOT EXISTS "referralCode" TEXT,
-          ADD COLUMN IF NOT EXISTS "referredById" TEXT;
+          ADD COLUMN IF NOT EXISTS "referredById" TEXT,
+          ADD COLUMN IF NOT EXISTS "totpEnabled" BOOLEAN NOT NULL DEFAULT false,
+          ADD COLUMN IF NOT EXISTS "totpSecretEnc" TEXT,
+          ADD COLUMN IF NOT EXISTS "totpPendingSecretEnc" TEXT,
+          ADD COLUMN IF NOT EXISTS "totpBackupHashes" JSONB DEFAULT '[]'::jsonb,
+          ADD COLUMN IF NOT EXISTS "totpEnrolledAt" TIMESTAMP(3);
       `);
       await prisma.$executeRawUnsafe(`
         CREATE INDEX IF NOT EXISTS "User_phone_idx"

@@ -46,6 +46,7 @@ import { formatCurrency } from '@/lib/utils/currency';
 import {
   toggleUserBlockAction,
   deleteSystemUserAction,
+  resetUserMfaAction,
   type AdminUserDetail,
 } from '@/lib/users/actions';
 
@@ -140,6 +141,22 @@ export function UserDetailClient({
     });
   };
 
+  const handleResetUserMfa = () => {
+    startTransition(async () => {
+      const res = await resetUserMfaAction(detail.user.id);
+      if (res.success) {
+        toast.success('Two-Factor Authentication reset for user.');
+        setDetail((prev) => ({
+          ...prev,
+          user: { ...prev.user, totpEnabled: false },
+        }));
+        router.refresh();
+      } else {
+        toast.error(res.error || 'Failed to reset 2FA.');
+      }
+    });
+  };
+
   return (
     <div className="space-y-6 pb-10">
       {/* Top Breadcrumb & Actions */}
@@ -168,6 +185,19 @@ export function UserDetailClient({
               {detail.user.isActive ? <Ban className="size-3.5" /> : <ShieldCheck className="size-3.5" />}
               {detail.user.isActive ? 'Block User' : 'Unblock User'}
             </Button>
+
+            {isOwnerActor && detail.user.totpEnabled && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isPending}
+                onClick={handleResetUserMfa}
+                className="gap-1.5 text-xs border-amber-500/40 text-amber-600 hover:bg-amber-500/10"
+              >
+                <ShieldCheck className="size-3.5" />
+                Reset 2FA
+              </Button>
+            )}
 
             {isOwnerActor && (
               <Button

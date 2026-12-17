@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clock, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Eye, EyeOff, Loader2, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { loginAction, type LoginFormState } from '@/lib/auth/actions';
+import { verifyLoginMfaAction } from '@/lib/auth/mfa-actions';
 import { PhoneOtpForm } from '@/components/auth/phone-otp-form';
 
 const INITIAL_STATE: LoginFormState = {
@@ -41,17 +42,28 @@ export function LoginForm({ portal = 'customer', otpLoginEnabled = false }: Logi
   ].includes(searchParams.get('error') || '');
 
   const [state, formAction, isPending] = useActionState(loginAction, INITIAL_STATE);
+  const [mfaState, mfaFormAction, isMfaPending] = useActionState(
+    verifyLoginMfaAction,
+    INITIAL_STATE
+  );
+  const [mfaCancelled, setMfaCancelled] = useState(false);
   const [authMethod, setAuthMethod] = useState<'password' | 'otp'>('password');
   const [showPassword, setShowPassword] = useState(false);
   const [emailValue, setEmailValue] = useState('');
   const [passwordValue, setPasswordValue] = useState('');
   const canUsePhoneOtp = portal === 'customer' && otpLoginEnabled;
+  const showMfaStep = Boolean((state?.mfaRequired || mfaState?.mfaRequired) && !mfaCancelled);
 
   useEffect(() => {
-    if (state?.success && state.redirectTo) {
-      window.location.assign(state.redirectTo);
+    const redirect = mfaState?.success
+      ? mfaState.redirectTo
+      : state?.success
+        ? state.redirectTo
+        : undefined;
+    if (redirect) {
+      window.location.assign(redirect);
     }
-  }, [state]);
+  }, [state, mfaState]);
 
   return (
     <div className="space-y-4">
@@ -136,6 +148,66 @@ export function LoginForm({ portal = 'customer', otpLoginEnabled = false }: Logi
 
       {canUsePhoneOtp && authMethod === 'otp' ? (
         <PhoneOtpForm mode="login" callbackUrl={googleCallbackUrl} />
+      ) : showMfaStep ? (
+        <form action={mfaFormAction} className="space-y-4">
+          <div className="rounded-xl border border-primary/30 bg-primary/5 p-3.5 space-y-1">
+            <div className="flex items-center gap-2 text-xs font-bold text-foreground">
+              <ShieldCheck className="size-4 text-primary" />
+              <span>Two-Factor Authentication Required</span>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              {state?.mfaHint ||
+                'Enter the 6-digit code from your authenticator app or an 8-character backup code.'}
+            </p>
+          </div>
+
+          {mfaState?.error && (
+            <Alert variant="destructive">
+              <AlertCircle className="size-4" />
+              <AlertTitle>2FA Verification Failed</AlertTitle>
+              <AlertDescription className="text-xs">{mfaState.error}</AlertDescription>
+            </Alert>
+          )}
+
+          <div className="space-y-2">
+            <Label htmlFor="mfa-code" className="text-sm font-medium">
+              Authenticator or Backup Code
+            </Label>
+            <Input
+              id="mfa-code"
+              name="code"
+              type="text"
+              autoComplete="one-time-code"
+              required
+              autoFocus
+              placeholder="123456 or XXXX-XXXX"
+              className="h-10 font-mono tracking-widest text-center uppercase"
+            />
+          </div>
+
+          <Button
+            type="submit"
+            disabled={isMfaPending || Boolean(mfaState?.success && mfaState?.redirectTo)}
+            className="w-full h-10 font-medium text-sm"
+          >
+            {isMfaPending ? (
+              <>
+                <Loader2 className="mr-2 size-4 animate-spin" />
+                <span>Verifying 2FA...</span>
+              </>
+            ) : (
+              <span>Verify &amp; Sign In</span>
+            )}
+          </Button>
+
+          <button
+            type="button"
+            onClick={() => setMfaCancelled(true)}
+            className="w-full text-center text-xs text-muted-foreground hover:text-foreground hover:underline cursor-pointer"
+          >
+            &larr; Back to Email &amp; Password
+          </button>
+        </form>
       ) : (
         <>
           {state?.error && (
@@ -159,7 +231,13 @@ export function LoginForm({ portal = 'customer', otpLoginEnabled = false }: Logi
             </div>
           )}
 
-          <form action={formAction} className="space-y-4">
+          <form
+            action={(fd) => {
+              setMfaCancelled(false);
+              formAction(fd);
+            }}
+            className="space-y-4"
+          >
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
         <input type="hidden" name="portal" value={portal} />
         {/* Anti-bot honeypot trap */}

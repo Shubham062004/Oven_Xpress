@@ -25,6 +25,11 @@ model User {
   whatsappOptIn           Boolean                  @default(false)
   referralCode            String?                  @unique
   referredById            String?
+  totpEnabled             Boolean                  @default(false)
+  totpSecretEnc           String?
+  totpPendingSecretEnc    String?
+  totpBackupHashes        Json?                    @default("[]")
+  totpEnrolledAt          DateTime?
   loyaltyAccount          LoyaltyAccount?
   loyaltyTransactions     LoyaltyTransaction[]
   sessions                Session[]

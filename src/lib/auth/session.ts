@@ -334,6 +334,8 @@ export async function validateSession(): Promise<SessionValidationResult> {
       permissions,
       isActive: sessionRecord.user.isActive,
       mustChangePassword: sessionRecord.user.mustChangePassword,
+      totpEnabled: Boolean(sessionRecord.user.totpEnabled),
+      totpEnrolledAt: sessionRecord.user.totpEnrolledAt ?? null,
       emailVerified: sessionRecord.user.emailVerified,
       branchName: employee?.branch?.name ?? null,
       branchId: employee?.branchId ?? null,

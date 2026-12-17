@@ -43,6 +43,7 @@ import {
 } from '@/lib/profile/profile-actions';
 import { updateUserPreferencesAction } from '@/lib/settings/actions';
 import { logoutAction } from '@/lib/auth/actions';
+import { MfaSecurityCard } from '@/components/profile/mfa-security-card';
 import { sanitizePhoneInput } from '@/lib/utils/phone';
 import { cn } from '@/lib/utils';
 
@@ -1344,6 +1345,15 @@ export function ProfileClient({
               </Button>
             </div>
           </form>
+
+          {/* Two-Factor Authentication */}
+          <MfaSecurityCard
+            totpEnabled={profileData.user.totpEnabled}
+            totpEnrolledAt={profileData.user.totpEnrolledAt}
+            backupCodesRemaining={profileData.user.totpBackupCodesRemaining}
+            mfaRequiredNotice={profileData.user.mfaRequiredForUser}
+            userRole={profileData.user.role}
+          />
 
           {/* Active Sessions */}
           <section className="rounded-xl border border-border/75 bg-card/60">

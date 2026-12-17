@@ -44,6 +44,8 @@ import {
   sendPasswordResetEmail,
 } from '@/lib/mail/mailer';
 import { maskEmail } from '@/lib/security/pii-mask';
+import { issueLoginMfaChallengeCookie } from '@/lib/auth/mfa-service';
+import { ensureSessionHistorySchema } from '@/lib/auth/session-schema';
 
 export interface LoginFormState extends ActionResult {
   redirectTo?: string;
@@ -52,6 +54,8 @@ export interface LoginFormState extends ActionResult {
     password?: string[];
   };
   unverified?: boolean;
+  mfaRequired?: boolean;
+  mfaHint?: string;
 }
 
 export interface RegisterFormState extends ActionResult {
@@ -188,6 +192,7 @@ export async function loginAction(
   }
 
   try {
+    await ensureSessionHistorySchema();
     // 2. Query user by email or phone
     const user = await prisma.user.findFirst({
       where: buildIdentifierWhereClause(cleanIdentifier),
@@ -300,6 +305,22 @@ export async function loginAction(
 
     // Success: clear rate limiter
     await resetLoginRateLimit(cleanIdentifier, clientCtx.ipAddress ?? undefined);
+
+    // 5b. Require TOTP 2FA challenge if enrolled on this account
+    if (user.totpEnabled && user.totpSecretEnc) {
+      await issueLoginMfaChallengeCookie({
+        userId: user.id,
+        portal: activePortal === 'staff' ? 'staff' : 'customer',
+        callbackUrl,
+      });
+
+      return {
+        success: false,
+        mfaRequired: true,
+        mfaHint:
+          'Enter the 6-digit code from your authenticator app or a single-use 8-character backup code.',
+      };
+    }
 
     // 6. Create persistent session and set HTTP-only cookies
     await createSession(user.id, {

@@ -24,6 +24,7 @@ import {
   PRIMARY_OWNER_EMAIL,
   isDemoOrNonPrimarySeedUser,
 } from './cleanup-rules';
+import { resetUserMfaByOwnerService } from '@/lib/auth/mfa-service';
 
 export async function toggleUserBlockAction(
   targetUserId: string
@@ -478,6 +479,7 @@ export interface AdminUserDetail {
     role: string;
     isActive: boolean;
     mustChangePassword: boolean;
+    totpEnabled: boolean;
     emailVerified: Date | null;
     passwordChangedAt: Date | null;
     addresses: unknown;
@@ -602,6 +604,7 @@ export async function getUserFullDetailAction(
   data?: AdminUserDetail;
 }> {
   try {
+    await ensureSessionHistorySchema();
     const actor = await requirePermission(PERMISSIONS.USERS_READ);
     const scope = await getAuthorizedBranchScope(actor);
 
@@ -734,6 +737,7 @@ export async function getUserFullDetailAction(
           role: userRecord.role.name,
           isActive: userRecord.isActive,
           mustChangePassword: userRecord.mustChangePassword,
+          totpEnabled: Boolean(userRecord.totpEnabled),
           emailVerified: userRecord.emailVerified,
           passwordChangedAt: userRecord.passwordChangedAt,
           addresses: userRecord.addresses,
@@ -844,5 +848,34 @@ export async function getUserFullDetailAction(
   } catch (error) {
     console.error('Failed to fetch detailed user info:', error);
     return { success: false, error: 'Failed to load user details.' };
+  }
+}
+
+export async function resetUserMfaAction(
+  targetUserId: string
+): Promise<ActionResult> {
+  try {
+    const actor = await requirePermission(PERMISSIONS.USERS_UPDATE);
+    if (actor.role.toUpperCase() !== ROLES.OWNER) {
+      return {
+        success: false,
+        error: 'Forbidden: Only the Owner can reset another user account’s 2FA.',
+      };
+    }
+
+    const res = await resetUserMfaByOwnerService({
+      ownerUserId: actor.id,
+      targetUserId,
+    });
+    if (!res.success) {
+      return { success: false, error: res.error };
+    }
+
+    revalidatePath('/users');
+    revalidatePath(`/users/${targetUserId}`);
+    return { success: true };
+  } catch (error) {
+    console.error('Failed to reset user MFA:', error);
+    return { success: false, error: 'Unable to reset user 2FA right now.' };
   }
 }

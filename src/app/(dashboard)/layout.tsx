@@ -2,7 +2,11 @@ import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { validateSession } from '@/lib/auth/session';
 import { isOperationalRole } from '@/lib/permissions/definitions';
-import { getForcedPasswordChangeRedirectPath } from '@/lib/auth/password-policy';
+import {
+  getForcedMfaEnrollRedirectPath,
+  getForcedPasswordChangeRedirectPath,
+} from '@/lib/auth/password-policy';
+import { getSetting } from '@/lib/settings/settings-service';
 import { SidebarProvider } from '@/providers/sidebar-provider';
 import { AuthProvider } from '@/providers/auth-provider';
 import { AppShell } from '@/components/layout/app-shell';
@@ -44,6 +48,16 @@ export default async function DashboardLayout({
   const forcePasswordRedirect = getForcedPasswordChangeRedirectPath(user, currentPath);
   if (forcePasswordRedirect) {
     redirect(forcePasswordRedirect);
+  }
+
+  const mfaRequiredForStaff = Boolean(await getSetting<boolean>('MFA_REQUIRED_FOR_STAFF'));
+  const forceMfaRedirect = getForcedMfaEnrollRedirectPath(
+    user,
+    currentPath,
+    mfaRequiredForStaff
+  );
+  if (forceMfaRedirect) {
+    redirect(forceMfaRedirect);
   }
 
   return (

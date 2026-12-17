@@ -950,6 +950,16 @@ export const SETTING_DEFINITIONS: Record<string, SettingDefinition> = {
     defaultValue: '',
     validate: validateOptionalPhone,
   },
+  MFA_REQUIRED_FOR_STAFF: {
+    key: 'MFA_REQUIRED_FOR_STAFF',
+    name: 'Require 2FA for Owner & Managers',
+    description: 'When enabled, OWNER and MANAGER accounts must enroll TOTP Two-Factor Authentication upon next login (optional for STAFF).',
+    category: 'FEATURES',
+    dataType: 'BOOLEAN',
+    allowedScopes: ['GLOBAL'],
+    defaultValue: false,
+    validate: createBooleanValidator(),
+  },
 };
 
 export const SETTING_CATEGORIES: { id: SettingCategory; label: string; description: string }[] = [

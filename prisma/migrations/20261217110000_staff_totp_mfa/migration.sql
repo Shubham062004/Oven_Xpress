@@ -1,0 +1,7 @@
+-- AlterTable
+ALTER TABLE "User"
+  ADD COLUMN IF NOT EXISTS "totpEnabled" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS "totpSecretEnc" TEXT,
+  ADD COLUMN IF NOT EXISTS "totpPendingSecretEnc" TEXT,
+  ADD COLUMN IF NOT EXISTS "totpBackupHashes" JSONB DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS "totpEnrolledAt" TIMESTAMP(3);

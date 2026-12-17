@@ -20,7 +20,8 @@ import {
 import { createAuditLog, getClientContext } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
 import type { ActionResult } from '@/lib/auth/types';
-import { getUserPreferences } from '@/lib/settings/settings-service';
+import { getUserPreferences, getSetting } from '@/lib/settings/settings-service';
+import { ensureSessionHistorySchema } from '@/lib/auth/session-schema';
 import { getMissingEmployeeProfileFields } from '@/lib/employees/profile-completeness';
 import {
   resolveNotificationsForEntity,
@@ -46,6 +47,10 @@ export interface ProfileDetails {
     updatedAt: Date;
     passwordChangedAt: Date | null;
     mustChangePassword: boolean;
+    totpEnabled: boolean;
+    totpEnrolledAt: Date | null;
+    totpBackupCodesRemaining: number;
+    mfaRequiredForUser: boolean;
   };
   employee: {
     id: string;
@@ -91,6 +96,7 @@ export interface ProfileDetails {
  */
 export async function getProfileData(): Promise<ProfileDetails> {
   const authUser = await requireAuthentication();
+  await ensureSessionHistorySchema();
   const session = await getSession();
 
   const userRecord = await prisma.user.findUnique({
@@ -109,11 +115,18 @@ export async function getProfileData(): Promise<ProfileDetails> {
     throw new Error('User not found.');
   }
 
-  const [activeSessions, pastSessions, preferences] = await Promise.all([
+  const [activeSessions, pastSessions, preferences, mfaRequiredSetting] = await Promise.all([
     getUserActiveSessions(authUser.id, session?.sessionToken),
     getUserPastSessionsWithTimeline(authUser.id),
     getUserPreferences(authUser.id),
+    getSetting<boolean>('MFA_REQUIRED_FOR_STAFF'),
   ]);
+  const backupHashes = Array.isArray(userRecord.totpBackupHashes)
+    ? (userRecord.totpBackupHashes as unknown[])
+    : [];
+  const roleUpper = userRecord.role.name.toUpperCase();
+  const mfaRequiredForUser =
+    Boolean(mfaRequiredSetting) && (roleUpper === 'OWNER' || roleUpper === 'MANAGER');
 
   return {
     user: {
@@ -130,6 +143,10 @@ export async function getProfileData(): Promise<ProfileDetails> {
       updatedAt: userRecord.updatedAt,
       passwordChangedAt: userRecord.passwordChangedAt,
       mustChangePassword: userRecord.mustChangePassword,
+      totpEnabled: Boolean(userRecord.totpEnabled),
+      totpEnrolledAt: userRecord.totpEnrolledAt ?? null,
+      totpBackupCodesRemaining: backupHashes.length,
+      mfaRequiredForUser,
     },
     employee: userRecord.employee
       ? {

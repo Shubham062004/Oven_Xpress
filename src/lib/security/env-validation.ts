@@ -138,6 +138,7 @@ export interface FeatureFlagEnvRequirements {
   LOYALTY_ENABLED?: boolean;
   NIGHTLY_REPORT_ENABLED?: boolean;
   GST_INVOICES_ENABLED?: boolean;
+  MFA_REQUIRED_FOR_STAFF?: boolean;
 }
 
 /**
@@ -172,6 +173,10 @@ export function validateFeatureFlaggedEnv(
     if (!has('CRON_SECRET') && !has('QSTASH_CURRENT_SIGNING_KEY')) {
       warnings.push('Set CRON_SECRET or QSTASH_CURRENT_SIGNING_KEY to secure nightly cron triggers.');
     }
+  }
+
+  if (flags.MFA_REQUIRED_FOR_STAFF && isProd && !has('MFA_ENCRYPTION_KEY')) {
+    missing.push('MFA_ENCRYPTION_KEY');
   }
 
   return {

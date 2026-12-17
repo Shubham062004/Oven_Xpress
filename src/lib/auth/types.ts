@@ -10,6 +10,8 @@ export interface AuthUser {
   permissions: string[];
   isActive: boolean;
   mustChangePassword?: boolean;
+  totpEnabled?: boolean;
+  totpEnrolledAt?: Date | null;
   emailVerified?: Date | null;
   branchName?: string | null;
   branchId?: string | null;
