@@ -86,6 +86,18 @@ All production environment variables must be configured directly within the depl
 | `NODE_ENV` | Server Only | String | Runtime environment mode | Must be set to `production` |
 | `NEXT_PUBLIC_APP_URL` | Public / Browser | String | Canonical URL of deployed application | Production domain (e.g., `https://app.ovenxpress.com`) |
 | `NEXT_PUBLIC_APP_NAME` | Public / Browser | String | Branding name | Defaults to `"Oven Xpress"` |
+| `RESEND_API_KEY` | Server Only | Secret | Resend transactional email API key | Required for Email verification, resets, Nightly Digest |
+| `MAIL_FROM` | Server Only | String | Sender header (`Oven Xpress <noreply@...>`) | Verified domain sender when Resend enabled |
+| `MSG91_AUTH_KEY` | Server Only | Secret | MSG91 SMS Flow v5 API key | Required when `OTP_LOGIN_ENABLED=true` (India DLT approved) |
+| `MSG91_TEMPLATE_ID` | Server Only | String | Approved DLT template ID for OTP/alerts | Required in production for SMS |
+| `MSG91_SENDER_ID` | Server Only | String | 6-char DLT Header / Sender ID | Approved on DLT portal (3–7 business days) |
+| `WHATSAPP_PROVIDER` | Server Only | String | `interakt` or `aisensy` | Required when `WHATSAPP_ALERTS_ENABLED=true` |
+| `WHATSAPP_API_KEY` | Server Only | Secret | Interakt / AiSensy API credential | Required when `WHATSAPP_ALERTS_ENABLED=true` |
+| `CRON_SECRET` | Server Only | Secret | Bearer token authenticating `/api/jobs/*` Vercel Cron triggers | Recommended in production |
+| `QSTASH_CURRENT_SIGNING_KEY` | Server Only | Secret | Upstash QStash signature verification key | Required if using QStash webhooks |
+| `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` | Server & Client | DSN | Sentry error monitoring DSN (PII scrubbed via `beforeSend`) | Optional; strongly recommended |
+| `SENTRY_AUTH_TOKEN` | CI / Build | Secret | Enables CI/Vercel Sentry source-map upload | Optional for source maps |
+| `NEXT_PUBLIC_POSTHOG_KEY` | Public / Browser | String | Consent-gated PostHog project key (no PII properties sent) | Optional analytics |
 
 > [!CAUTION]
 > Under no circumstances should `DATABASE_URL` or `AUTH_SECRET` be given a `NEXT_PUBLIC_` prefix. Only variables intended for public browser consumption may use `NEXT_PUBLIC_`.

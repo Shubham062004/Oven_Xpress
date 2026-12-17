@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const port = Number(process.env.PORT || 3000);
+const port = Number(process.env.PLAYWRIGHT_PORT || 3100);
 const baseURL = process.env.PLAYWRIGHT_BASE_URL || `http://127.0.0.1:${port}`;
 const skipServer = process.env.PLAYWRIGHT_SKIP_SERVER === '1';
 
@@ -24,9 +24,9 @@ export default defineConfig({
   webServer: skipServer
     ? undefined
     : {
-        command: 'pnpm run start',
+        command: `pnpm exec next start -p ${port}`,
         url: baseURL,
-        reuseExistingServer: !process.env.CI,
+        reuseExistingServer: false,
         timeout: 120 * 1000,
       },
 });

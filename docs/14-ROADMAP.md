@@ -182,10 +182,12 @@ Observed from `package.json`:
   - Auto-"86" out-of-stock triggers (`B2.1`), branch capacity throttling & surge ETA (`B1.2` / `B2.2` with Prisma baseline + `20261209023905_branch_capacity_and_eta` migrations), 80mm thermal KOT print view (`B2.3`), allergen exclusion chips & pills (`B1.5`), and CI `pnpm test` + `@prisma/client` `6.19.3` alignment + unused icon warning fixes (`A3.1`–`A3.2`).
   - *Note:* Razorpay/payment actions, webhooks, CSP, UPI QR modal, and refunds remain deferred to Phase 0 security work (`// TODO(payments)`).
 
-#### Phase 2 — Campus Growth & Trust Loop (Months 1–2)
-- Launch Passwordless Phone OTP Login + automated WhatsApp `"Ready at Food Square Counter"` pings (`B1.1`), counter Pickup QR verification + KDS oven tray batching bar (`B2.4`).
-- Ship India GST Tax Invoices (`B4.1`) for student society/faculty reimbursements and printable Hostel/Food-Court UTM QR posters (`B5.1`).
-- Launch Points-Based Loyalty Ledger & Campus Referrals (`B1.4`), Nightly EOD WhatsApp/Email owner digest (`B3.2`), Sentry error tracking, Playwright checkout/KDS E2E smoke tests, and checkout funnel analytics (`B6.3`).
+#### Phase 2 — Campus Growth & Trust Loop *(Implemented — Ready for Production Rollout)*
+- **Completed (`0.1–0.3`, `B1.1`, `B1.1b`, `B2.4`, `B4.1`, `B5.1`, `B1.4`, `B1.5b`, `B3.2`, `B6.3`):**
+  - Menu `'ca'` filter fix (`0.1`), Resend transactional mailers (`0.2`), centralized `BUSINESS_*` legal metadata replacing placeholders (`0.3`).
+  - Customer-only Phone OTP login via MSG91 (`B1.1`), WhatsApp & SMS fallback `NotificationOutbox` with explicit opt-in (`B1.1b`), signed Pickup QR & KDS tray batching (`B2.4`), GST tax invoices & monthly CSV export (`B4.1`).
+  - Hostel/Food-Court QR poster generator & `ox_utm` attribution (`B5.1`), Loyalty points & referral rewards (`B1.4`), `VERIFIED_CAMPUS_EMAIL` coupon filter (`B1.5b`), automated Nightly Owner Email+WhatsApp closing summary (`B3.2`), Sentry PII-scrubbed tracing, consent-gated funnel analytics, and Playwright CI E2E smoke tests (`B6.3`).
+  - All Phase 2 features default **OFF** behind `SystemSetting` flags until credentials (Resend, MSG91 DLT, Interakt/AiSensy, Sentry, PostHog) and `// TODO(payments)` hooks are activated.
 
 #### Phase 3 — Scale & Multi-Branch Differentiation (Months 3–6)
 - Owner Profit Margin per Dish (`COGS vs Price`) & Cohort Retention reports (`B4.2`), Day-part late-night menu & Happy Hour promos (`B3.1`, `B3.3`), Installable Student PWA + Abandoned Checkout nudge (`B5.3`, `B5.2`), Group Order Cart links (`B1.6`), Manager Gemini Flash Copy Copilot (`B7.1`), and Role Permission Editor UI (`B4.3`).
