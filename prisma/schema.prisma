@@ -162,6 +162,7 @@ model Branch {
   cancellationRequests OrderCancellationRequest[]
   payments             Payment[]
   paymentReconciliations PaymentReconciliation[]
+  invoices             Invoice[]
   expenses          Expense[]
   expenseTemplates  ExpenseTemplate[]
   salaryStructures  SalaryStructure[]
@@ -751,9 +752,11 @@ model Order {
   inventoryConsumed  Boolean          @default(false)
   inventoryConsumedAt DateTime?
   trackingTokenHash  String?
+  buyerGstin         String?
   items              OrderItem[]
   auditLogs          OrderAuditLog[]
   payments           Payment[]
+  invoice            Invoice?
   reviews            Review[]
   issues             CustomerIssue[]
   couponCode           String?
@@ -1711,6 +1714,33 @@ model NotificationOutbox {
 
   @@index([status, nextAttemptAt])
   @@index([orderId])
+}
+
+model Invoice {
+  id            String   @id @default(cuid())
+  invoiceNumber String
+  financialYear String
+  branchId      String
+  branch        Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  orderId       String   @unique
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  buyerName     String
+  buyerGstin    String?
+  sacCode       String   @default("996331")
+  taxableValue  Decimal  @db.Decimal(10, 2)
+  cgst          Decimal  @default(0) @db.Decimal(10, 2)
+  sgst          Decimal  @default(0) @db.Decimal(10, 2)
+  igst          Decimal  @default(0) @db.Decimal(10, 2)
+  roundOff      Decimal  @default(0) @db.Decimal(10, 2)
+  total         Decimal  @db.Decimal(10, 2)
+  issuedAt      DateTime @default(now())
+  pdfUrl        String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([branchId, financialYear, invoiceNumber])
+  @@index([branchId, issuedAt])
+  @@index([financialYear])
 }
 
 

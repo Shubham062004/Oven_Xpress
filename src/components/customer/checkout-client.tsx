@@ -119,6 +119,7 @@ export function CheckoutClient({
   const [customerPhone, setCustomerPhone] = useState(
     user?.phone ? sanitizePhoneInput(user.phone) : ''
   );
+  const [buyerGstin, setBuyerGstin] = useState('');
   const [whatsappOptIn, setWhatsappOptIn] = useState(Boolean(user?.whatsappOptIn));
   
   // Address selection
@@ -401,6 +402,7 @@ export function CheckoutClient({
           allowDuplicate,
           replacePendingOrderId: effectiveReplacePendingId,
           whatsappOptIn,
+          buyerGstin: buyerGstin.trim() ? buyerGstin.trim().toUpperCase() : undefined,
         });
 
         if (result.success && result.orderNumber) {
@@ -814,6 +816,21 @@ export function CheckoutClient({
                   className="w-full px-3 py-2.5 bg-muted/40 border border-border/80 rounded-xl focus:outline-none focus:border-primary"
                 />
               </div>
+            </div>
+
+            <div className="space-y-1 text-xs">
+              <label htmlFor="checkout-buyer-gstin" className="font-semibold text-muted-foreground">
+                Company GSTIN for Tax Invoice (Optional)
+              </label>
+              <input
+                id="checkout-buyer-gstin"
+                type="text"
+                maxLength={15}
+                value={buyerGstin}
+                onChange={(e) => setBuyerGstin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                placeholder="e.g. 03ABCDE1234F1Z5 (leave blank for personal receipt)"
+                className="w-full px-3 py-2 bg-muted/40 border border-border/80 rounded-xl font-mono focus:outline-none focus:border-primary"
+              />
             </div>
 
             <div className="pt-1 border-t border-border/40">

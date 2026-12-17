@@ -13,6 +13,8 @@ import { prepareValidatedCustomerOrder } from '@/lib/customer/order-pricing-serv
 import { dispatchOrderStatusAlerts } from '@/lib/notifications/order-alert-dispatcher';
 import { ensureNotificationOutboxSchema } from '@/lib/notifications/outbox-schema-ensure';
 import { buildPickupQrPayload, generatePickupQrDataUrl } from '@/lib/orders/pickup-code';
+import { ensureInvoiceSchema } from '@/lib/invoices/invoice-schema-ensure';
+import { validateOptionalGstin } from '@/lib/settings/legal-validators';
 import { getProductImage } from '@/lib/customer/menu-utils';
 import { canCustomerCancelOrderStatus } from '@/lib/orders/transitions';
 import { sanitizeCustomerCancellationReason } from '@/lib/orders/cancellation-utils';
@@ -72,6 +74,7 @@ export interface CheckoutPayload {
   allowDuplicate?: boolean;
   replacePendingOrderId?: string;
   whatsappOptIn?: boolean;
+  buyerGstin?: string;
 }
 
 export interface CheckoutResult {
@@ -441,7 +444,22 @@ export async function createCustomerOrderAction(
       allowDuplicate = false,
       replacePendingOrderId,
       whatsappOptIn,
+      buyerGstin,
     } = payload;
+
+    let cleanBuyerGstin: string | null = null;
+    if (buyerGstin && buyerGstin.trim().length > 0) {
+      const gstCheck = validateOptionalGstin(buyerGstin);
+      if (!gstCheck.success) {
+        return {
+          success: false,
+          error: gstCheck.error || 'Invalid 15-character Buyer GSTIN format.',
+        };
+      }
+      cleanBuyerGstin = gstCheck.data || null;
+    }
+
+    await ensureInvoiceSchema();
 
     if (!items || items.length === 0) {
       return { success: false, error: 'Your cart is empty. Please add items to order.' };
@@ -697,6 +715,7 @@ export async function createCustomerOrderAction(
           couponCode: validatedCouponData?.code || null,
           couponInstruction: validatedCouponData?.instruction || null,
           confirmedAt: new Date(),
+          buyerGstin: cleanBuyerGstin,
           createdBy: currentUser ? currentUser.id : 'CUSTOMER_SELF_SERVICE',
           items: {
             create: validatedOrderItems.map((item) => ({
@@ -856,6 +875,8 @@ export async function getCustomerOrdersAction() {
   const user = await getCurrentUser();
   if (!user || !user.id) return [];
 
+  await ensureInvoiceSchema();
+
   // Strictly query customer record belonging to this authenticated user account
   const customer = await prisma.customer.findUnique({
     where: { userId: user.id },
@@ -1008,6 +1029,8 @@ export async function getCustomerOrderDetails(orderNumber: string, token?: strin
   if (!orderNumber || typeof orderNumber !== 'string') {
     return null;
   }
+
+  await ensureInvoiceSchema();
 
   const order = await prisma.order.findUnique({
     where: { orderNumber },

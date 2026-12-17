@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { ReorderButton } from '@/components/customer/reorder-button';
 import { CancelPendingOrderButton } from '@/components/customer/cancel-pending-order-button';
+import { getSetting } from '@/lib/settings/settings-service';
 import type { Metadata } from 'next';
 
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,10 @@ export const metadata: Metadata = {
 
 export default async function CustomerOrdersPage() {
   const user = await requireAuthentication('/account/orders');
-  const orders = await getCustomerOrdersAction();
+  const [orders, gstInvoicesEnabled] = await Promise.all([
+    getCustomerOrdersAction(),
+    getSetting<boolean>('GST_INVOICES_ENABLED'),
+  ]);
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
@@ -170,6 +174,15 @@ export default async function CustomerOrdersPage() {
                       <span>{isUnpaidPending ? 'Pay / Track' : 'Track'}</span>
                       <ChevronRight className="size-3.5" />
                     </Link>
+
+                    {gstInvoicesEnabled && !isCancelled && !isUnpaidPending && (
+                      <Link
+                        href={`/account/orders/${order.id}/invoice`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border/80 hover:border-primary/50 bg-card hover:bg-muted font-semibold text-xs text-foreground transition-colors"
+                      >
+                        <span>Tax Invoice</span>
+                      </Link>
+                    )}
                   </div>
                 </div>
 

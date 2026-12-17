@@ -14,6 +14,8 @@ import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { publishOrderCreated, publishOrderStatusChanged } from '@/lib/realtime/event-bus';
 import { dispatchOrderStatusAlerts } from '@/lib/notifications/order-alert-dispatcher';
 import { buildPickupQrPayload } from '@/lib/orders/pickup-code';
+import { ensureInvoiceSchema } from '@/lib/invoices/invoice-schema-ensure';
+import { ensureOrderInvoice } from '@/lib/invoices/invoice-service';
 import { isValidOrderStatusTransition } from '@/lib/orders/transitions';
 import {
   canDirectlyCancelOrderRole,
@@ -131,6 +133,7 @@ export async function getOrders(
       branchFilter = branchId;
     }
 
+    await ensureInvoiceSchema();
     await expireStalePendingOnlineOrders(branchFilter ? { branchId: branchFilter } : undefined);
 
     const staffOnly = isStaffRole(user.role);
@@ -361,6 +364,7 @@ export async function getOrderStats(
 export async function getOrderById(id: string): Promise<ActionResult<OrderDetail>> {
   try {
     const user = await requirePermission(PERMISSIONS.ORDER_READ);
+    await ensureInvoiceSchema();
     const order = await prisma.order.findUnique({
       where: { id },
       include: {
@@ -1314,6 +1318,9 @@ export async function updateOrderStatus(
             pickupCode,
           });
         }
+      } else if (newStatus === OrderStatus.COMPLETED) {
+        // // TODO(payments): also issue invoice on Razorpay capture if enabled
+        void ensureOrderInvoice(id);
       }
     } catch (realtimeErr) {
       console.error('[Realtime] Failed to publish order status change:', realtimeErr);

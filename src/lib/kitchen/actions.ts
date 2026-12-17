@@ -21,6 +21,8 @@ import { dispatchOrderStatusAlerts } from '@/lib/notifications/order-alert-dispa
 import { evaluateAndAuto86MenuItems } from '@/lib/inventory/auto-86-service';
 import { convertRecipeQuantity } from '@/lib/inventory/unit-utils';
 import { buildPickupQrPayload } from '@/lib/orders/pickup-code';
+import { ensureInvoiceSchema } from '@/lib/invoices/invoice-schema-ensure';
+import { ensureOrderInvoice } from '@/lib/invoices/invoice-service';
 import type { ActionResult } from '@/lib/auth/types';
 import type {
   KitchenBoardData,
@@ -138,7 +140,10 @@ export async function getKitchenOrders(
         ? (orderTypeFilter as OrderType)
         : undefined;
 
-    await ensureOrderCancellationSchema();
+    await Promise.all([
+      ensureOrderCancellationSchema(),
+      ensureInvoiceSchema(),
+    ]);
 
     // Fetch active kitchen orders
     const orders = await prisma.order.findMany({
@@ -1211,6 +1216,9 @@ export async function completeKitchenOrder(
         orderType: order.orderType,
         updatedAt: new Date().toISOString(),
       });
+
+      // // TODO(payments): also issue invoice immediately upon Razorpay payment settlement if enabled
+      void ensureOrderInvoice(order.id);
     } catch (realtimeErr) {
       console.error(
         '[Realtime] Failed to emit kitchen completed event:',

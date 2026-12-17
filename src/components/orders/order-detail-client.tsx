@@ -226,6 +226,14 @@ export function OrderDetailClient({ initialOrder }: OrderDetailClientProps) {
 
         {/* Action Controls */}
         <div className="flex items-center gap-2">
+          {order.status !== OrderStatus.CANCELLED && order.status !== OrderStatus.REFUNDED && (
+            <Link
+              href={`${rolePrefix}/orders/${order.id}/invoice`}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground transition-colors"
+            >
+              <span>GST Invoice</span>
+            </Link>
+          )}
           {canCreatePayment && !isTerminalState && order.paymentSummary.remainingAmount > 0 && (
             <Button
               onClick={() => setPaymentDialogOpen(true)}

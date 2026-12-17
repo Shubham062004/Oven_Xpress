@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { requireAuthentication } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { ReportHubClient } from '@/components/reports/report-hub-client';
+import { MonthlyGstExportCard } from '@/components/invoices/monthly-gst-export-card';
+import { getISTDateParts } from '@/lib/customer/branch-utils';
 import { redirect } from 'next/navigation';
 
 export const metadata: Metadata = {
@@ -13,6 +15,8 @@ export default async function ReportsPage() {
   const user = await requireAuthentication('/reports');
 
   const isOwner = user.role === 'OWNER';
+  const canExportGstCsv = isOwner || user.role === 'MANAGER';
+  const istNow = getISTDateParts();
 
   // Check if the user has any report viewing capability
   const reportPermissions = [
@@ -47,6 +51,9 @@ export default async function ReportsPage() {
 
   return (
     <div className="p-6 md:p-8 space-y-8">
+      {canExportGstCsv && (
+        <MonthlyGstExportCard defaultYear={istNow.year} defaultMonth={istNow.month} />
+      )}
       <ReportHubClient
         userPermissions={user.permissions}
         isOwner={isOwner}

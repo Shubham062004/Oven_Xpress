@@ -787,6 +787,16 @@ export const SETTING_DEFINITIONS: Record<string, SettingDefinition> = {
     defaultValue: false,
     validate: createBooleanValidator(),
   },
+  GST_INVOICES_ENABLED: {
+    key: 'GST_INVOICES_ENABLED',
+    name: 'GST Tax Invoices',
+    description: 'Issue sequential FY-numbered GST tax invoices with CGST/SGST breakdown and monthly CSV exports.',
+    category: 'FEATURES',
+    dataType: 'BOOLEAN',
+    allowedScopes: ['GLOBAL'],
+    defaultValue: false,
+    validate: createBooleanValidator(),
+  },
 };
 
 export const SETTING_CATEGORIES: { id: SettingCategory; label: string; description: string }[] = [

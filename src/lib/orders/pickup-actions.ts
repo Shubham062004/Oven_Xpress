@@ -25,6 +25,8 @@ import {
   parsePickupScanOrInput,
   verifySignedPickupCode,
 } from '@/lib/orders/pickup-code';
+import { ensureInvoiceSchema } from '@/lib/invoices/invoice-schema-ensure';
+import { ensureOrderInvoice } from '@/lib/invoices/invoice-service';
 
 export interface PickupVerifiedOrderPreview {
   id: string;
@@ -151,6 +153,7 @@ export async function verifyPickupCodeAction(input: {
   }
 
   const scope = await getAuthorizedBranchScope(user);
+  await ensureInvoiceSchema();
 
   const includeShape = {
     branch: { select: { name: true } },
@@ -289,6 +292,7 @@ export async function handOverPickupOrderAction(input: {
   }
 
   const scope = await getAuthorizedBranchScope(user);
+  await ensureInvoiceSchema();
 
   try {
     const txRes = await prisma.$transaction(async (tx) => {
@@ -419,6 +423,10 @@ export async function handOverPickupOrderAction(input: {
         orderType: txRes.orderType,
         updatedAt: new Date().toISOString(),
       });
+
+      // Auto-issue GST tax invoice upon verified counter completion
+      // // TODO(payments): also trigger invoice issuance upon confirmed Razorpay payment capture
+      void ensureOrderInvoice(txRes.orderId);
     } catch {
       // Non-blocking
     }
