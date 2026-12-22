@@ -78,7 +78,9 @@ export function MobileSidebar({ user }: MobileSidebarProps) {
               <div key={item.href}>
                 {showGroupHeader && (
                   <div className="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-                    {item.group}
+                    {userRole === 'manager' && item.group === 'Analytics & System'
+                      ? 'System'
+                      : item.group}
                   </div>
                 )}
                 <Link

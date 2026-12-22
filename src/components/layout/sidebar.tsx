@@ -153,7 +153,9 @@ export function Sidebar({ user }: SidebarProps) {
                   <div className="my-2 border-t border-sidebar-border" />
                 ) : (
                   <div className="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-                    {item.group}
+                    {userRole === 'manager' && item.group === 'Analytics & System'
+                      ? 'System'
+                      : item.group}
                   </div>
                 ))}
               {isCollapsed ? (
