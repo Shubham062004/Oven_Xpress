@@ -266,7 +266,7 @@ export function EmployeeFormDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
-            {isEditing ? `Edit Employee (${employee?.employeeCode})` : 'Add New Employee'}
+            {isEditing ? `Edit Member (${employee?.employeeCode})` : 'Add New Member'}
           </DialogTitle>
           <DialogDescription>
             {isEditing
@@ -426,7 +426,7 @@ export function EmployeeFormDialog({
               </Button>
               <Button type="submit" disabled={isPending}>
                 {isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
-                Create Employee
+                Create Member
               </Button>
             </DialogFooter>
           </form>

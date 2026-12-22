@@ -14,6 +14,10 @@ export const metadata: Metadata = {
 export default async function ReportsPage() {
   const user = await requireAuthentication('/reports');
 
+  if (user.role === 'MANAGER') {
+    redirect('/manager');
+  }
+
   const isOwner = user.role === 'OWNER';
   const canExportGstCsv = isOwner || user.role === 'MANAGER';
   const istNow = getISTDateParts();

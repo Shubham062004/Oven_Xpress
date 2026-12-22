@@ -158,7 +158,7 @@ export function EmployeeDetailClient({
           className="text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="mr-1.5 size-4" />
-          Back to Employees
+          Back to Members
         </Button>
       </div>
 
@@ -221,7 +221,7 @@ export function EmployeeDetailClient({
           {canUpdate && (
             <Button variant="outline" size="sm" onClick={() => setEditDialogOpen(true)}>
               <Pencil className="mr-1.5 size-4" />
-              Edit Employee
+              Edit Member
             </Button>
           )}
           {canDeactivate && (

@@ -20,7 +20,7 @@ export default async function CampaignAttributionReportPage({
 }: {
   searchParams?: Promise<{ days?: string }>;
 }) {
-  const user = await requireRole(['OWNER', 'MANAGER']);
+  const user = await requireRole(['OWNER']);
   const sp = searchParams ? await searchParams : undefined;
   const days = sp?.days === '7' ? 7 : sp?.days === '90' ? 90 : 30;
 

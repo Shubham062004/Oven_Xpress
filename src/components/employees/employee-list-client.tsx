@@ -457,8 +457,8 @@ export function EmployeeListClient({
     <div className="space-y-6">
       {/* Header */}
       <PageHeader
-        title="Employees"
-        description="Manage staff across restaurant branches."
+        title="Members"
+        description="Manage family members across restaurant branches."
       >
         <div className="flex flex-wrap items-center gap-2">
           {canCreate && (
@@ -484,7 +484,7 @@ export function EmployeeListClient({
           {canCreate && (
             <Button onClick={() => setCreateDialogOpen(true)}>
               <Plus className="mr-1.5 size-4" />
-              Add Employee
+              Add Member
             </Button>
           )}
         </div>
@@ -505,7 +505,7 @@ export function EmployeeListClient({
         <Card size="sm">
           <CardHeader>
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Active Employees
+              Active Members
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -549,7 +549,7 @@ export function EmployeeListClient({
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             id="employee-search"
-            placeholder="Search by name, employee code, phone, or email..."
+            placeholder="Search by name, member code, phone, or email..."
             value={searchQuery}
             onChange={(e) => handleSearchChange(e.target.value)}
             className="pl-8"
@@ -571,7 +571,7 @@ export function EmployeeListClient({
       {!isPending && sortedEmployees.length === 0 && (
         <EmptyState
           icon={Users}
-          title={searchQuery ? 'No matching employees' : 'No employees yet'}
+          title={searchQuery ? 'No matching members' : 'No members yet'}
           description={
             searchQuery
               ? `No staff records matched "${searchQuery}". Try searching with a different term.`
@@ -581,7 +581,7 @@ export function EmployeeListClient({
             searchQuery
               ? { label: 'Clear Search', onClick: clearSearch }
               : canCreate
-                ? { label: 'Add Employee', onClick: () => setCreateDialogOpen(true) }
+                ? { label: 'Add Member', onClick: () => setCreateDialogOpen(true) }
                 : undefined
           }
         />
@@ -653,7 +653,7 @@ export function EmployeeListClient({
                     className="cursor-pointer select-none hover:text-foreground inline-flex items-center gap-1.5 transition-colors font-semibold"
                     aria-label={`Sort by Employee name, currently ${sortColumn === 'employee' ? sortDirection : 'none'}`}
                   >
-                    <span>Employee</span>
+                    <span>Member</span>
                     <SortIndicator column="employee" currentColumn={sortColumn} direction={sortDirection} />
                   </button>
                 </TableHead>
@@ -928,7 +928,7 @@ export function EmployeeListClient({
                               handleEdit(emp);
                             }}
                             aria-label={`Edit employee ${emp.firstName} ${emp.lastName}`}
-                            title="Edit employee"
+                            title="Edit member"
                           >
                             <Pencil className="size-4" />
                           </Button>
@@ -943,7 +943,7 @@ export function EmployeeListClient({
                               handleDelete(emp);
                             }}
                             aria-label={`Delete employee ${emp.firstName} ${emp.lastName}`}
-                            title="Delete employee"
+                            title="Delete member"
                             className="text-destructive hover:text-destructive hover:bg-destructive/10"
                           >
                             <Trash2 className="size-4" />
@@ -967,7 +967,7 @@ export function EmployeeListClient({
             onPageChange={handlePageChange}
             onPageSizeChange={handlePageSizeChange}
             isLoading={isPending}
-            itemLabel="employees"
+            itemLabel="members"
           />
         </Card>
       )}
@@ -1080,8 +1080,8 @@ export function EmployeeListClient({
                           variant="ghost"
                           size="icon-sm"
                           onClick={() => handleEdit(emp)}
-                          aria-label="Edit employee"
-                          title="Edit employee"
+                          aria-label="Edit member"
+                          title="Edit member"
                         >
                           <Pencil className="size-4" />
                         </Button>
@@ -1091,8 +1091,8 @@ export function EmployeeListClient({
                           variant="ghost"
                           size="icon-sm"
                           onClick={() => handleDelete(emp)}
-                          aria-label="Delete employee"
-                          title="Delete employee"
+                          aria-label="Delete member"
+                          title="Delete member"
                           className="text-destructive hover:text-destructive hover:bg-destructive/10"
                         >
                           <Trash2 className="size-4" />
@@ -1116,7 +1116,7 @@ export function EmployeeListClient({
               onPageChange={handlePageChange}
               onPageSizeChange={handlePageSizeChange}
               isLoading={isPending}
-              itemLabel="employees"
+              itemLabel="members"
             />
           </Card>
         </div>

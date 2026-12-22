@@ -30,7 +30,7 @@ export type NavGroup =
   | 'Overview'
   | 'Operations'
   | 'Inventory & Supply'
-  | 'People & Payroll'
+  | 'Family'
   | 'Customers & Growth'
   | 'Analytics & System';
 
@@ -121,32 +121,32 @@ export const mainNavItems: NavItem[] = [
     group: 'Inventory & Supply',
   },
   {
-    label: 'Employees',
+    label: 'Members',
     href: '/employees',
     icon: Users,
     requiredPermission: PERMISSIONS.EMPLOYEE_READ,
-    group: 'People & Payroll',
+    group: 'Family',
   },
   {
     label: 'System Users',
     href: '/users',
     icon: Shield,
     requiredPermission: PERMISSIONS.USERS_READ,
-    group: 'People & Payroll',
+    group: 'Family',
   },
   {
     label: 'Attendance',
     href: '/attendance',
     icon: UserCheck,
     requiredPermission: PERMISSIONS.ATTENDANCE_READ,
-    group: 'People & Payroll',
+    group: 'Family',
   },
   {
     label: 'Salaries',
     href: '/salary',
     icon: Banknote,
     requiredPermission: PERMISSIONS.SALARY_READ,
-    group: 'People & Payroll',
+    group: 'Family',
   },
   {
     label: 'Customers',
@@ -298,8 +298,6 @@ export const ROLE_ALLOWED_SUBPATHS: Record<string, string[]> = {
     'customers',
     'feedback',
     'reviews',
-    'reports',
-    'sales',
     'bug-reports',
     'notifications',
     'profile',

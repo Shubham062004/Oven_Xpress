@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { requirePermission } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
@@ -28,6 +29,9 @@ interface SalesPageProps {
 
 export default async function SalesPage({ searchParams }: SalesPageProps) {
   const user = await requirePermission(PERMISSIONS.REPORT_SALES_READ);
+  if (user.role === 'MANAGER') {
+    redirect('/manager');
+  }
   const resolvedParams = await searchParams;
 
   const isRestrictedBranchUser = user.role === 'MANAGER' || user.role === 'STAFF';

@@ -56,7 +56,7 @@ export function EmployeeDeleteDialog({
               <Trash2 className="size-5" />
             </div>
             <div>
-              <DialogTitle>Delete Employee?</DialogTitle>
+              <DialogTitle>Delete Member?</DialogTitle>
               <DialogDescription>
                 Confirm action for <span className="font-semibold text-foreground">{employee.firstName} {employee.lastName}</span> ({employee.employeeCode})
               </DialogDescription>

@@ -32,8 +32,8 @@ import { ManagerEmployeesClient } from '@/components/employees/manager-employees
 import { OwnerLeaveRequestsPanel } from '@/components/employees/owner-leave-requests-panel';
 
 export const metadata: Metadata = {
-  title: 'Employees',
-  description: 'Manage staff across restaurant branches.',
+  title: 'Members',
+  description: 'Manage family members across restaurant branches.',
 };
 
 export default async function EmployeesPage() {

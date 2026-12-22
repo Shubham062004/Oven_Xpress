@@ -259,8 +259,8 @@ export function ManagerEmployeesClient({
     <div className="space-y-6">
       {/* Header */}
       <PageHeader
-        title="Employees & Attendance"
-        description="Manage branch staff attendance, categories, and your own schedule."
+        title="Members & Attendance"
+        description="Manage branch members, attendance, categories, and your own schedule."
       >
         <div className="flex flex-wrap items-center gap-2">
           {/* Date Picker */}
@@ -421,7 +421,7 @@ export function ManagerEmployeesClient({
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search by employee name, code, designation, phone, or email..."
+              placeholder="Search by member name, code, designation, phone, or email..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9"
@@ -435,7 +435,7 @@ export function ManagerEmployeesClient({
                 <TableHeader>
                   <TableRow>
                     <TableHead>Code</TableHead>
-                    <TableHead>Employee</TableHead>
+                    <TableHead>Member</TableHead>
                     <TableHead>Designation</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Check-In</TableHead>
@@ -548,7 +548,7 @@ export function ManagerEmployeesClient({
                                 type="button"
                                 variant="ghost"
                                 size="icon-sm"
-                                title="View Employee"
+                                title="View Member"
                                 aria-label={`View ${row.firstName} ${row.lastName}`}
                                 onClick={() =>
                                   router.push(`/manager/employees/${row.employeeId}`)

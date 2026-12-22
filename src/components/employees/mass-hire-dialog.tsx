@@ -381,10 +381,10 @@ export function MassHireDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UsersRound className="size-5 text-primary" />
-            Mass Hire Employees
+            Mass Add Members
           </DialogTitle>
           <DialogDescription>
-            Hire multiple employees at once using only Name, Email, Phone, Employee ID, Joining Date, and Salary. Staff will fill their remaining personal details from Edit Profile.
+            Add multiple members at once using only Name, Email, Phone, Member ID, Joining Date, and Salary. Members will fill their remaining personal details from Edit Profile.
           </DialogDescription>
         </DialogHeader>
 
@@ -719,7 +719,7 @@ export function MassHireDialog({
               </Button>
               <Button type="submit" disabled={isPending || nonEmptyEntries.length === 0}>
                 {isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
-                Hire {nonEmptyEntries.length} Employee{nonEmptyEntries.length === 1 ? '' : 's'}
+                Add {nonEmptyEntries.length} Member{nonEmptyEntries.length === 1 ? '' : 's'}
               </Button>
             </DialogFooter>
           </form>
