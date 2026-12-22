@@ -258,7 +258,7 @@ export function ManagerBranchRequestsClient({
               Submit your first branch request for owner review and approval.
             </p>
           </div>
-          <Button size="sm" onClick={openCreate} className="gap-1.5">
+          <Button size="sm" onClick={openCreate} className="gap-1.5 mx-auto w-fit">
             <Plus className="size-4" />
             New Request
           </Button>

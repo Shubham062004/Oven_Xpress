@@ -500,7 +500,7 @@ export async function approveBranchRequest(
       message: `${existing.requestNumber} was approved by ${auth.user.name}.${trimmedNote ? ` Note: ${trimmedNote}` : ''}`,
       entityType: 'BRANCH_REQUEST',
       entityId: existing.id,
-      actionUrl: '/manager/expenses',
+      actionUrl: '/manager/supplies?tab=requests',
       dedupeKey: `branch-request-approved:${existing.id}`,
     }).catch(() => {});
 
@@ -560,7 +560,7 @@ export async function rejectBranchRequest(
       message: `${existing.requestNumber} was rejected by ${auth.user.name}. Reason: ${trimmedReason}`,
       entityType: 'BRANCH_REQUEST',
       entityId: existing.id,
-      actionUrl: '/manager/expenses',
+      actionUrl: '/manager/supplies?tab=requests',
       dedupeKey: `branch-request-rejected:${existing.id}`,
     }).catch(() => {});
 
@@ -692,7 +692,7 @@ export async function completeBranchRequest(input: {
       message: `${result.req.requestNumber} is completed and recorded as expense ${result.expense.expenseNumber} (₹${Number(result.expense.amount).toLocaleString('en-IN')}).`,
       entityType: 'BRANCH_REQUEST',
       entityId: result.req.id,
-      actionUrl: '/manager/expenses',
+      actionUrl: '/manager/supplies?tab=requests',
       dedupeKey: `branch-request-completed:${result.req.id}`,
     }).catch(() => {});
 

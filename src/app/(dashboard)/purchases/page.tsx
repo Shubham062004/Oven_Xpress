@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { requirePermission } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { getPurchases, getPurchaseStats } from '@/lib/purchases/actions';
@@ -14,6 +15,10 @@ export const metadata: Metadata = {
 
 export default async function PurchasesPage() {
   const user = await requirePermission(PERMISSIONS.PURCHASE_READ);
+
+  if (user.role === 'MANAGER') {
+    redirect('/manager/supplies?tab=purchases');
+  }
 
   const isManager = user.role === 'MANAGER';
   let userBranchId: string | null = null;

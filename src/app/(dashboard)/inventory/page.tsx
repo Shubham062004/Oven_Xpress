@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { requirePermission } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { getInventoryDashboardData } from '@/lib/inventory/actions';
@@ -10,7 +11,10 @@ export const metadata: Metadata = {
 };
 
 export default async function InventoryPage() {
-  await requirePermission(PERMISSIONS.INVENTORY_READ);
+  const user = await requirePermission(PERMISSIONS.INVENTORY_READ);
+  if (user.role === 'MANAGER') {
+    redirect('/manager/supplies?tab=inventory');
+  }
 
   const res = await getInventoryDashboardData();
 

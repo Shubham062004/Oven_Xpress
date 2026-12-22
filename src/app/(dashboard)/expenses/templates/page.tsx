@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default async function ExpenseTemplatesPage() {
   const user = await requirePermission(PERMISSIONS.EXPENSE_TEMPLATE_READ);
-  if (user.role === 'MANAGER') redirect('/manager/expenses');
+  if (user.role === 'MANAGER') redirect('/manager/supplies?tab=requests');
 
   const isRestrictedBranchUser = user.role === 'MANAGER' || user.role === 'STAFF';
   let userBranchId: string | null = null;

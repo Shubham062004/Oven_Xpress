@@ -1,12 +1,11 @@
+import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { requirePermission } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { getExpenses, getExpenseStats, getExpenseCategories } from '@/lib/expenses/actions';
-import { getBranchRequests } from '@/lib/requests/actions';
 import { getBranches } from '@/lib/branches/actions';
 import { prisma } from '@/lib/db/prisma';
 import { ExpenseListClient } from '@/components/expenses/expense-list-client';
-import { ManagerBranchRequestsClient } from '@/components/requests/manager-branch-requests-client';
 import { ExpenseStatus, PaymentMethod } from '@prisma/client';
 
 export const metadata: Metadata = {
@@ -21,11 +20,9 @@ interface ExpensesPageProps {
 export default async function ExpensesPage({ searchParams }: ExpensesPageProps) {
   const user = await requirePermission(PERMISSIONS.EXPENSE_READ);
 
-  // Manager sees Branch Requests only (no expense KPIs, ledger, categories, or templates)
+  // Manager sees unified Supplies & Requests page (Requests tab)
   if (user.role === 'MANAGER') {
-    const reqRes = await getBranchRequests();
-    const requests = reqRes.success && reqRes.data ? reqRes.data : [];
-    return <ManagerBranchRequestsClient initialRequests={requests} />;
+    redirect('/manager/supplies?tab=requests');
   }
 
   const resolvedParams = await searchParams;

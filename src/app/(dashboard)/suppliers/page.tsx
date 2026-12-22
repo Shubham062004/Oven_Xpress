@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { requirePermission } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { getSuppliers, getSupplierStats } from '@/lib/suppliers/actions';
@@ -10,7 +11,10 @@ export const metadata: Metadata = {
 };
 
 export default async function SuppliersPage() {
-  await requirePermission(PERMISSIONS.SUPPLIER_READ);
+  const user = await requirePermission(PERMISSIONS.SUPPLIER_READ);
+  if (user.role === 'MANAGER') {
+    redirect('/manager/supplies');
+  }
 
   const [suppliersRes, statsRes] = await Promise.all([
     getSuppliers(),

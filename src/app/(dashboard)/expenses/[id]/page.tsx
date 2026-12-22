@@ -29,7 +29,7 @@ export async function generateMetadata({
 
 export default async function ExpenseDetailPage({ params }: ExpenseDetailPageProps) {
   const user = await requirePermission(PERMISSIONS.EXPENSE_READ);
-  if (user.role === 'MANAGER') redirect('/manager/expenses');
+  if (user.role === 'MANAGER') redirect('/manager/supplies?tab=requests');
   const { id } = await params;
 
   const isRestrictedBranchUser = user.role === 'MANAGER' || user.role === 'STAFF';

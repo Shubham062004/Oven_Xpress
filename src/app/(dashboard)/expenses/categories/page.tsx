@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default async function ExpenseCategoriesPage() {
   const user = await requirePermission(PERMISSIONS.EXPENSE_CATEGORY_READ);
-  if (user.role === 'MANAGER') redirect('/manager/expenses');
+  if (user.role === 'MANAGER') redirect('/manager/supplies?tab=requests');
   const categoriesRes = await getExpenseCategories(true);
 
   const categories = categoriesRes.success && categoriesRes.data ? categoriesRes.data : [];
