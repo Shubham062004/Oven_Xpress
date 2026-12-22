@@ -45,29 +45,16 @@ export function generateTemporaryEmployeePassword(): string {
   return chars.join('');
 }
 
-export function resolveEmployeeInitialPassword(roleName?: string): string {
-  const upper = (roleName || '').trim().toUpperCase();
-  if (typeof process !== 'undefined') {
-    if (upper === 'MANAGER') {
-      const managerPwd = process.env.SEED_MANAGER_PASSWORD?.trim();
-      if (managerPwd && managerPwd.length >= 8) return managerPwd;
-    }
-    if (upper === 'STAFF') {
-      const staffPwd = process.env.SEED_STAFF_PASSWORD?.trim();
-      if (staffPwd && staffPwd.length >= 8) return staffPwd;
-    }
-    const envPwd = process.env.DEFAULT_EMPLOYEE_PASSWORD?.trim();
-    if (envPwd && envPwd.length >= 8) {
-      return envPwd;
-    }
-  }
-  return generateTemporaryEmployeePassword();
-}
-
 /**
- * Dynamically resolved per-runtime onboarding initial password (never hardcoded).
+ * Fixed default initial password for newly created / mass-hired employees
+ * and default password resets.
  */
-export const DEFAULT_EMPLOYEE_INITIAL_PASSWORD = generateTemporaryEmployeePassword();
+export const DEFAULT_EMPLOYEE_INITIAL_PASSWORD = 'Welcome@123';
+
+export function resolveEmployeeInitialPassword(_roleName?: string): string {
+  void _roleName;
+  return DEFAULT_EMPLOYEE_INITIAL_PASSWORD;
+}
 
 export const APPROVED_DESIGNATIONS = [
   'Kitchen',

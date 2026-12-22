@@ -960,11 +960,7 @@ export async function resetUserToDefaultPasswordAction(
           isAcknowledged: true,
           acknowledgedAt: now,
           portal: 'owner-admin',
-          message: `Password reset to ${
-            resolved.source === 'ROLE_DEFAULT_ENV'
-              ? `default (${resolved.envVarName})`
-              : 'temporary password'
-          } by Owner (${actor.email}).`,
+          message: `Password reset to default password by Owner (${actor.email}).`,
         },
       });
     });
@@ -975,11 +971,7 @@ export async function resetUserToDefaultPasswordAction(
       action: AUDIT_ACTIONS.PASSWORD_CHANGED,
       entityType: AUDIT_ENTITY_TYPES.USER,
       entityId: target.id,
-      description: `Owner reset password for ${target.name} (${target.email}, role: ${roleUpper}) to ${
-        resolved.source === 'ROLE_DEFAULT_ENV'
-          ? `role default (${resolved.envVarName})`
-          : 'temporary password'
-      } and revoked active sessions.`,
+      description: `Owner reset password for ${target.name} (${target.email}, role: ${roleUpper}) to the default password and revoked active sessions.`,
       metadata: {
         targetRole: roleUpper,
         source: resolved.source,
@@ -995,7 +987,7 @@ export async function resetUserToDefaultPasswordAction(
       severity: 'WARNING',
       title: 'Your Password Was Reset by Owner',
       message:
-        'An Owner reset your account password to a temporary/default credential and cleared any login lockout. Please sign in and update your password immediately.',
+        'An Owner reset your account password to the default password and cleared any login lockout. Please sign in and update your password immediately.',
       entityType: 'USER',
       entityId: target.id,
       actionUrl: roleUpper === ROLES.CUSTOMER ? '/account/profile' : `/${roleUpper.toLowerCase()}/profile/password`,
@@ -1017,10 +1009,7 @@ export async function resetUserToDefaultPasswordAction(
         temporaryPassword: resolved.password,
         usedDefaultEnv: resolved.source === 'ROLE_DEFAULT_ENV',
         envVarName: resolved.envVarName,
-        message:
-          resolved.source === 'ROLE_DEFAULT_ENV'
-            ? `Reset ${target.name}'s password to the ${roleUpper} default password (${resolved.envVarName}). Active sessions were revoked.`
-            : `Reset ${target.name}'s password to a generated temporary password (${roleUpper} default env var not configured). Active sessions were revoked.`,
+        message: `Password for ${target.name} has been reset to ${resolved.password}. Active sessions were revoked.`,
       },
     };
   } catch (error) {

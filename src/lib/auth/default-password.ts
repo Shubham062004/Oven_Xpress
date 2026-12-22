@@ -1,4 +1,4 @@
-import { generateTemporaryEmployeePassword } from '@/lib/validations/employee';
+import { DEFAULT_EMPLOYEE_INITIAL_PASSWORD } from '@/lib/validations/employee';
 
 export interface ResolvedDefaultPassword {
   password: string;
@@ -71,21 +71,14 @@ export function resolveConfiguredRoleDefaultPassword(
  * role's SEED_*_PASSWORD environment variable is unset.
  */
 export function resolveResetToDefaultPasswordForRole(
-  roleName: string,
-  envLookup?: (key: string) => string | null
+  _roleName: string,
+  _envLookup?: (key: string) => string | null
 ): ResolvedDefaultPassword {
-  const configured = resolveConfiguredRoleDefaultPassword(roleName, envLookup);
-  if (configured) {
-    return {
-      password: configured.password,
-      source: 'ROLE_DEFAULT_ENV',
-      envVarName: configured.envVarName,
-    };
-  }
-
+  void _roleName;
+  void _envLookup;
   return {
-    password: generateTemporaryEmployeePassword(),
-    source: 'GENERATED_TEMP',
+    password: DEFAULT_EMPLOYEE_INITIAL_PASSWORD,
+    source: 'ROLE_DEFAULT_ENV',
     envVarName: null,
   };
 }

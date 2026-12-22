@@ -21,8 +21,6 @@ import {
   KeyRound,
   Lock,
   Unlock,
-  Copy,
-  Check,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -61,6 +59,7 @@ import {
   unlockUserLoginAction,
 } from '@/lib/users/actions';
 import { PRIMARY_OWNER_EMAIL } from '@/lib/users/cleanup-rules';
+import { DEFAULT_EMPLOYEE_INITIAL_PASSWORD } from '@/lib/validations/employee';
 
 export interface UserItem {
   id: string;
@@ -122,15 +121,6 @@ export function UserListClient({
 
   const [deleteTarget, setDeleteTarget] = useState<UserItem | null>(null);
   const [resetPasswordTarget, setResetPasswordTarget] = useState<UserItem | null>(null);
-  const [resetPasswordResult, setResetPasswordResult] = useState<{
-    name: string;
-    email: string;
-    role: string;
-    temporaryPassword: string;
-    usedDefaultEnv: boolean;
-    envVarName: string | null;
-  } | null>(null);
-  const [copiedPwd, setCopiedPwd] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [cleanupConfirmOpen, setCleanupConfirmOpen] = useState(false);
   const [syncedAccountsModal, setSyncedAccountsModal] = useState<
@@ -284,15 +274,6 @@ export function UserListClient({
           )
         );
         setResetPasswordTarget(null);
-        setCopiedPwd(false);
-        setResetPasswordResult({
-          name: res.data.name,
-          email: res.data.email,
-          role: res.data.role,
-          temporaryPassword: res.data.temporaryPassword,
-          usedDefaultEnv: res.data.usedDefaultEnv,
-          envVarName: res.data.envVarName,
-        });
         router.refresh();
       } else {
         toast.error(res.error || 'Failed to reset user password.');
@@ -317,17 +298,6 @@ export function UserListClient({
         toast.error(res.error || 'Failed to unlock user.');
       }
     });
-  };
-
-  const handleCopyPassword = async (pwd: string) => {
-    try {
-      await navigator.clipboard.writeText(pwd);
-      setCopiedPwd(true);
-      toast.success('Password copied to clipboard');
-      setTimeout(() => setCopiedPwd(false), 2000);
-    } catch {
-      toast.error('Failed to copy password');
-    }
   };
 
   const isProtectedUser = (u: UserItem) =>
@@ -806,16 +776,19 @@ export function UserListClient({
               <KeyRound className="size-5 text-sky-600 dark:text-sky-400" />
               Reset Password to Default
             </DialogTitle>
-            <DialogDescription className="text-xs pt-1 space-y-1.5">
+            <DialogDescription className="text-xs pt-1 space-y-2">
               <span className="block">
-                Reset password for <strong className="text-foreground">{resetPasswordTarget?.name}</strong> (
+                Do you want to change the password for{' '}
+                <strong className="text-foreground">{resetPasswordTarget?.name}</strong> (
                 <span className="font-mono">{resetPasswordTarget?.email}</span>, role:{' '}
-                <strong className="text-foreground">{resetPasswordTarget?.role?.name}</strong>)?
+                <strong className="text-foreground">{resetPasswordTarget?.role?.name}</strong>) to the
+                default password?
               </span>
               <span className="block">
-                For Staff/Manager/Owner accounts this uses the configured role default password (
-                <code>SEED_{resetPasswordTarget?.role?.name}_PASSWORD</code> if configured, or a generated
-                temporary password), clears any login lockout, and revokes active sessions.
+                Default password:{' '}
+                <code className="rounded bg-muted px-1.5 py-0.5 font-mono font-semibold text-primary">
+                  {DEFAULT_EMPLOYEE_INITIAL_PASSWORD}
+                </code>
               </span>
             </DialogDescription>
           </DialogHeader>
@@ -836,70 +809,6 @@ export function UserListClient({
             >
               {isPending && <Loader2 className="size-3.5 animate-spin" />}
               Reset to Default
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Reset Password Credentials Result Modal */}
-      <Dialog
-        open={!!resetPasswordResult}
-        onOpenChange={(o) => !o && setResetPasswordResult(null)}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <KeyRound className="size-5 text-primary" />
-              Password Reset Complete
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              Active sessions were signed out and any login lockout was cleared for{' '}
-              <strong className="text-foreground">{resetPasswordResult?.name}</strong>.
-            </DialogDescription>
-          </DialogHeader>
-
-          {resetPasswordResult && (
-            <div className="space-y-3 rounded-lg border border-border/80 bg-muted/40 p-4 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">Account</span>
-                <span className="font-mono text-foreground">{resetPasswordResult.email}</span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">Role &amp; Source</span>
-                <Badge variant="outline" className="text-[10px]">
-                  {resetPasswordResult.role} •{' '}
-                  {resetPasswordResult.usedDefaultEnv && resetPasswordResult.envVarName
-                    ? resetPasswordResult.envVarName
-                    : 'Generated Temporary'}
-                </Badge>
-              </div>
-              <div className="space-y-1 pt-1">
-                <span className="text-muted-foreground block">New Login Password</span>
-                <div className="flex items-center justify-between rounded-md border bg-background px-3 py-2">
-                  <span className="font-mono text-sm font-bold text-primary select-all">
-                    {resetPasswordResult.temporaryPassword}
-                  </span>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    onClick={() => handleCopyPassword(resetPasswordResult.temporaryPassword)}
-                    aria-label="Copy reset password"
-                  >
-                    {copiedPwd ? (
-                      <Check className="size-3.5 text-emerald-600" />
-                    ) : (
-                      <Copy className="size-3.5" />
-                    )}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button size="sm" onClick={() => setResetPasswordResult(null)}>
-              Done
             </Button>
           </DialogFooter>
         </DialogContent>
