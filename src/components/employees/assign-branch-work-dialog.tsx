@@ -1,13 +1,14 @@
 'use client';
 
 import { useState, useTransition, useMemo } from 'react';
-import { Briefcase, Building2, Loader2, CheckCircle2 } from 'lucide-react';
+import { Briefcase, Building2, Loader2, CheckCircle2, UtensilsCrossed } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
   assignBranchAndWork,
   type EmployeeItem,
   type BranchOption,
+  type MenuCategoryOption,
 } from '@/lib/employees/actions';
 import { APPROVED_DESIGNATIONS } from '@/lib/validations/employee';
 
@@ -35,6 +36,7 @@ interface AssignBranchWorkDialogProps {
   onOpenChange: (open: boolean) => void;
   employee: EmployeeItem | null;
   branches: BranchOption[];
+  categories?: MenuCategoryOption[];
   onSuccess: (createdCredentials?: {
     employeeName: string;
     loginId: string;
@@ -47,6 +49,7 @@ export function AssignBranchWorkDialog({
   onOpenChange,
   employee,
   branches,
+  categories = [],
   onSuccess,
 }: AssignBranchWorkDialogProps) {
   const [isPending, startTransition] = useTransition();
@@ -81,6 +84,17 @@ export function AssignBranchWorkDialog({
       ? employee.designation
       : 'Kitchen'
   );
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>(() =>
+    employee?.categories?.map((c) => c.categoryId) ?? []
+  );
+
+  const toggleCategory = (categoryId: string) => {
+    setSelectedCategoryIds((prev) =>
+      prev.includes(categoryId)
+        ? prev.filter((id) => id !== categoryId)
+        : [...prev, categoryId]
+    );
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,6 +115,7 @@ export function AssignBranchWorkDialog({
         employeeId: employee.id,
         branchId: selectedBranchId,
         designation: selectedDesignation,
+        categoryIds: categories.length > 0 ? selectedCategoryIds : undefined,
       });
 
       if (res.success) {
@@ -223,6 +238,43 @@ export function AssignBranchWorkDialog({
               Work role determining shifts, duties, and operational access.
             </p>
           </div>
+
+          {/* Kitchen / Menu Categories Selection */}
+          {categories.length > 0 && (
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium flex items-center gap-1.5">
+                <UtensilsCrossed className="size-3.5 text-muted-foreground" />
+                Categories (What this staff member cooks)
+              </Label>
+              <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto rounded-lg border p-2">
+                {categories.map((cat) => {
+                  const checked = selectedCategoryIds.includes(cat.id);
+                  return (
+                    <label
+                      key={cat.id}
+                      className={`flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs cursor-pointer transition-colors ${
+                        checked
+                          ? 'border-primary/50 bg-primary/5 font-medium'
+                          : 'border-border/60 hover:bg-muted/40'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleCategory(cat.id)}
+                        disabled={isPending}
+                        className="size-4 rounded border-input accent-primary"
+                      />
+                      <span className="truncate">{cat.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Selected: {selectedCategoryIds.length} categor{selectedCategoryIds.length === 1 ? 'y' : 'ies'}.
+              </p>
+            </div>
+          )}
 
           <DialogFooter className="pt-2">
             <Button

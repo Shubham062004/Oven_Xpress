@@ -34,6 +34,7 @@ import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
 import { checkAccountCreationRateLimit } from '@/lib/security/abuse-protection';
 import { logTrafficAnomaly } from '@/lib/security/security-logger';
 import { ensureSessionHistorySchema } from '@/lib/auth/session-schema';
+import { ensureEmployeeCategorySchema } from '@/lib/employees/category-schema-ensure';
 import {
   buildPhoneMatchVariants,
   normalizeEmailAddress,
@@ -197,6 +198,18 @@ export interface EmployeeItem {
       name: string;
     };
   } | null;
+  categories?: Array<{
+    categoryId: string;
+    category: {
+      id: string;
+      name: string;
+    };
+  }>;
+}
+
+export interface MenuCategoryOption {
+  id: string;
+  name: string;
 }
 
 export interface EmployeeFormState extends ActionResult<EmployeeItem> {
@@ -259,6 +272,7 @@ export async function getEmployees(
   params?: EmployeeListParams
 ): Promise<ActionResult<EmployeeItem[]>> {
   try {
+    await ensureEmployeeCategorySchema();
     const user = await requirePermission(PERMISSIONS.EMPLOYEE_READ);
     const scope = await getAuthorizedBranchScope(user);
 
@@ -317,6 +331,17 @@ export async function getEmployees(
             email: true,
             role: {
               select: {
+                name: true,
+              },
+            },
+          },
+        },
+        categories: {
+          select: {
+            categoryId: true,
+            category: {
+              select: {
+                id: true,
                 name: true,
               },
             },
@@ -2588,7 +2613,7 @@ export async function assignBranchAndWork(
       };
     }
 
-    const { employeeId, branchId, designation } = parsed.data;
+    const { employeeId, branchId, designation, categoryIds } = parsed.data;
 
     // Branch authorization check
     if (!isBranchAuthorized(scope, branchId)) {
@@ -2626,31 +2651,55 @@ export async function assignBranchAndWork(
       return { success: false, error: 'Selected branch does not exist.' };
     }
 
-    const updated = await prisma.employee.update({
-      where: { id: employeeId },
-      data: {
-        branchId,
-        designation,
-      },
-      include: {
-        branch: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-            city: true,
-            status: true,
+    await ensureEmployeeCategorySchema();
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const emp = await tx.employee.update({
+        where: { id: employeeId },
+        data: {
+          branchId,
+          designation,
+        },
+        include: {
+          branch: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+              city: true,
+              status: true,
+            },
+          },
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: { select: { name: true } },
+            },
           },
         },
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            role: { select: { name: true } },
-          },
-        },
-      },
+      });
+
+      if (categoryIds !== undefined) {
+        const validCategories =
+          categoryIds.length > 0
+            ? await tx.menuCategory.findMany({
+                where: { id: { in: categoryIds } },
+                select: { id: true },
+              })
+            : [];
+        const uniqueIds = Array.from(new Set(validCategories.map((c) => c.id)));
+        await tx.employeeCategory.deleteMany({ where: { employeeId } });
+        if (uniqueIds.length > 0) {
+          await tx.employeeCategory.createMany({
+            data: uniqueIds.map((categoryId) => ({ employeeId, categoryId })),
+            skipDuplicates: true,
+          });
+        }
+      }
+
+      return emp;
     });
 
     const synced = await syncEmployeeLinkedUserAndRole({
@@ -2678,6 +2727,7 @@ export async function assignBranchAndWork(
 
     revalidatePath('/employees');
     revalidatePath('/owner/employees');
+    revalidatePath('/manager/employees');
     revalidatePath('/branches');
     revalidatePath('/owner/branches');
     revalidatePath('/users');
@@ -2697,6 +2747,121 @@ export async function assignBranchAndWork(
     return {
       success: false,
       error: 'Failed to assign branch and work. Please try again.',
+    };
+  }
+}
+
+/**
+ * Fetches active menu categories (Pizza, Burger, etc.) for staff category assignment.
+ */
+export async function getMenuCategoriesForStaff(): Promise<
+  ActionResult<MenuCategoryOption[]>
+> {
+  try {
+    await requirePermission(PERMISSIONS.EMPLOYEE_READ);
+    const categories = await prisma.menuCategory.findMany({
+      where: { status: 'ACTIVE' },
+      select: { id: true, name: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+    return { success: true, data: categories };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    console.error('Failed to load menu categories:', error);
+    return { success: false, error: 'Failed to load menu categories.' };
+  }
+}
+
+/**
+ * Replaces the menu categories assigned to a staff member.
+ * Enforces EMPLOYEE_UPDATE permission and branch authorization for Managers.
+ */
+export async function assignEmployeeCategories(
+  employeeId: string,
+  categoryIds: string[]
+): Promise<ActionResult<{ employeeId: string; categoryIds: string[] }>> {
+  try {
+    const user = await requirePermission(PERMISSIONS.EMPLOYEE_UPDATE);
+    const scope = await getAuthorizedBranchScope(user);
+
+    if (!employeeId) {
+      return { success: false, error: 'Employee ID is required.' };
+    }
+
+    await ensureEmployeeCategorySchema();
+
+    const employee = await prisma.employee.findUnique({
+      where: { id: employeeId },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        employeeCode: true,
+        branchId: true,
+      },
+    });
+
+    if (!employee) {
+      return { success: false, error: 'Employee not found.' };
+    }
+
+    if (
+      !scope.isAllBranches &&
+      (!employee.branchId || !isBranchAuthorized(scope, employee.branchId))
+    ) {
+      return {
+        success: false,
+        error:
+          'Unauthorized: You can only assign categories for employees in your branch.',
+      };
+    }
+
+    const cleanIds = Array.from(
+      new Set(categoryIds.map((id) => id.trim()).filter(Boolean))
+    );
+
+    const validCategories =
+      cleanIds.length > 0
+        ? await prisma.menuCategory.findMany({
+            where: { id: { in: cleanIds } },
+            select: { id: true, name: true },
+          })
+        : [];
+    const validIds = validCategories.map((c) => c.id);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.employeeCategory.deleteMany({ where: { employeeId } });
+      if (validIds.length > 0) {
+        await tx.employeeCategory.createMany({
+          data: validIds.map((categoryId) => ({ employeeId, categoryId })),
+          skipDuplicates: true,
+        });
+      }
+    });
+
+    await createAuditLog({
+      actorUserId: user.id,
+      branchId: employee.branchId,
+      action: AUDIT_ACTIONS.UPDATE,
+      entityType: AUDIT_ENTITY_TYPES.EMPLOYEE,
+      entityId: employeeId,
+      description: `Updated kitchen categories for ${employee.firstName} ${employee.lastName} (${employee.employeeCode}): ${
+        validCategories.map((c) => c.name).join(', ') || 'None'
+      }`,
+      afterData: { categoryIds: validIds },
+    }).catch((e: unknown) => console.error('Failed to create audit log:', e));
+
+    revalidatePath('/employees');
+    revalidatePath('/manager/employees');
+    revalidatePath('/owner/employees');
+
+    return { success: true, data: { employeeId, categoryIds: validIds } };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    console.error('Failed to assign employee categories:', error);
+    return {
+      success: false,
+      error: 'Failed to save categories. Please try again.',
     };
   }
 }

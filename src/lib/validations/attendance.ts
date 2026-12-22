@@ -43,6 +43,24 @@ export const attendanceRecordSchema = z.object({
     .refine((val) => !val || timeRegex.test(val), {
       message: 'Check-in time must be in HH:mm format (e.g. 09:15)',
     }),
+  lunchOutTime: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal(''))
+    .nullable()
+    .refine((val) => !val || timeRegex.test(val), {
+      message: 'Lunch start time must be in HH:mm format (e.g. 13:00)',
+    }),
+  lunchInTime: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal(''))
+    .nullable()
+    .refine((val) => !val || timeRegex.test(val), {
+      message: 'Lunch end time must be in HH:mm format (e.g. 13:30)',
+    }),
   checkOutTime: z
     .string()
     .trim()
@@ -79,6 +97,24 @@ export const attendanceUpdateSchema = z.object({
     .nullable()
     .refine((val) => !val || timeRegex.test(val), {
       message: 'Check-in time must be in HH:mm format (e.g. 09:15)',
+    }),
+  lunchOutTime: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal(''))
+    .nullable()
+    .refine((val) => !val || timeRegex.test(val), {
+      message: 'Lunch start time must be in HH:mm format (e.g. 13:00)',
+    }),
+  lunchInTime: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal(''))
+    .nullable()
+    .refine((val) => !val || timeRegex.test(val), {
+      message: 'Lunch end time must be in HH:mm format (e.g. 13:30)',
     }),
   checkOutTime: z
     .string()

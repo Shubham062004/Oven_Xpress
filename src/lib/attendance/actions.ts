@@ -15,6 +15,10 @@ import type { AttendanceStatus, ShiftStatus } from '@prisma/client';
 import { createAuditLog } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
 import { ensureAttendanceLunchColumns } from './schema-ensure';
+import { ensureEmployeeCategorySchema } from '@/lib/employees/category-schema-ensure';
+import { ensureLeaveRequestSchema } from './leave-schema-ensure';
+import { formatDateIST } from '@/lib/reports/ist-date-utils';
+import { combineISTDateAndTime } from './self-utils';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -100,9 +104,7 @@ function parseDateOnly(dateStr: string): Date {
 }
 
 function combineDateAndTime(dateStr: string, timeStr: string): Date {
-  const [year, month, day] = dateStr.split('-').map(Number);
-  const [hours, minutes] = timeStr.split(':').map(Number);
-  return new Date(year, month - 1, day, hours, minutes, 0, 0);
+  return combineISTDateAndTime(dateStr, timeStr);
 }
 
 function calculateLateAndEarly(
@@ -489,7 +491,23 @@ export async function markAttendance(
       }
     }
 
-    // Normalize calendar date
+    // Normalize calendar date & enforce TODAY-only (IST) for Manager
+    const todayIST = formatDateIST(new Date());
+    if (user.role.toUpperCase() === 'MANAGER') {
+      if (input.date !== todayIST) {
+        return {
+          success: false,
+          error: 'Attendance can only be created or edited for today (IST). Past and future dates are view-only.',
+        };
+      }
+      if (employee.userId === user.id) {
+        return {
+          success: false,
+          error: 'Managers cannot manually mark their own attendance. Use My Attendance self check-in/out.',
+        };
+      }
+    }
+
     const dateObj = parseDateOnly(input.date);
 
     // Enforce Uniqueness: check if attendance already exists for this employee on this date
@@ -509,13 +527,26 @@ export async function markAttendance(
       };
     }
 
+    await ensureAttendanceLunchColumns();
+
     // Convert time strings to full Date objects
     let checkInDate: Date | null = null;
+    let lunchOutDate: Date | null = null;
+    let lunchInDate: Date | null = null;
     let checkOutDate: Date | null = null;
 
     if (input.status === 'PRESENT' || input.status === 'HALF_DAY') {
       if (input.checkInTime) {
         checkInDate = combineDateAndTime(input.date, input.checkInTime);
+      }
+      if (input.lunchOutTime) {
+        lunchOutDate = combineDateAndTime(input.date, input.lunchOutTime);
+      }
+      if (input.lunchInTime) {
+        lunchInDate = combineDateAndTime(input.date, input.lunchInTime);
+        if (input.lunchOutTime && input.lunchInTime < input.lunchOutTime) {
+          lunchInDate = new Date(lunchInDate.getTime() + 24 * 60 * 60 * 1000);
+        }
       }
       if (input.checkOutTime) {
         checkOutDate = combineDateAndTime(input.date, input.checkOutTime);
@@ -542,6 +573,8 @@ export async function markAttendance(
         date: dateObj,
         status: input.status,
         checkIn: checkInDate,
+        lunchOut: lunchOutDate,
+        lunchIn: lunchInDate,
         checkOut: checkOutDate,
         lateMinutes,
         earlyDepartureMinutes,
@@ -595,6 +628,9 @@ export async function markAttendance(
     }).catch((e: unknown) => console.error('Failed to create attendance audit log:', e));
 
     revalidatePath('/attendance');
+    revalidatePath('/employees');
+    revalidatePath('/manager/employees');
+    revalidatePath('/owner/employees');
     revalidatePath('/staff');
     revalidatePath('/kitchen');
     revalidatePath('/staff/kitchen');
@@ -689,14 +725,44 @@ export async function updateAttendance(
     }
 
     const dateStr = existing.date.toISOString().split('T')[0];
+    const todayIST = formatDateIST(new Date());
+
+    // Enforce TODAY-only (IST) and no-self-manual-edit for Manager
+    if (user.role.toUpperCase() === 'MANAGER') {
+      if (dateStr !== todayIST) {
+        return {
+          success: false,
+          error: 'Attendance can only be created or edited for today (IST). Past and future dates are view-only.',
+        };
+      }
+      if (existing.employee.userId === user.id) {
+        return {
+          success: false,
+          error: 'Managers cannot manually edit their own attendance. Use My Attendance self check-in/out.',
+        };
+      }
+    }
+
+    await ensureAttendanceLunchColumns();
 
     // Compute timestamps
     let checkInDate: Date | null = null;
+    let lunchOutDate: Date | null = null;
+    let lunchInDate: Date | null = null;
     let checkOutDate: Date | null = null;
 
     if (input.status === 'PRESENT' || input.status === 'HALF_DAY') {
       if (input.checkInTime) {
         checkInDate = combineDateAndTime(dateStr, input.checkInTime);
+      }
+      if (input.lunchOutTime) {
+        lunchOutDate = combineDateAndTime(dateStr, input.lunchOutTime);
+      }
+      if (input.lunchInTime) {
+        lunchInDate = combineDateAndTime(dateStr, input.lunchInTime);
+        if (input.lunchOutTime && input.lunchInTime < input.lunchOutTime) {
+          lunchInDate = new Date(lunchInDate.getTime() + 24 * 60 * 60 * 1000);
+        }
       }
       if (input.checkOutTime) {
         checkOutDate = combineDateAndTime(dateStr, input.checkOutTime);
@@ -719,11 +785,13 @@ export async function updateAttendance(
         shiftId: targetShiftId || null,
         status: input.status,
         checkIn: checkInDate,
+        lunchOut: lunchOutDate,
+        lunchIn: lunchInDate,
         checkOut: checkOutDate,
         lateMinutes,
         earlyDepartureMinutes,
         note: input.note !== undefined ? (input.note || null) : existing.note,
-        markedBy: `${user.name} (Updated)`,
+        markedBy: `${user.name}`,
       },
       include: {
         employee: {
@@ -775,6 +843,9 @@ export async function updateAttendance(
 
     revalidatePath('/attendance');
     revalidatePath(`/attendance/${id}`);
+    revalidatePath('/employees');
+    revalidatePath('/manager/employees');
+    revalidatePath('/owner/employees');
     revalidatePath('/staff');
     revalidatePath('/kitchen');
     revalidatePath('/staff/kitchen');
@@ -828,7 +899,14 @@ export async function quickCheckIn(
       return { success: false, error: 'Unauthorized to check in staff for this branch.' };
     }
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    if (user.role.toUpperCase() === 'MANAGER' && employee.userId === user.id) {
+      return {
+        success: false,
+        error: 'Managers cannot manually mark their own attendance. Use My Attendance self check-in/out.',
+      };
+    }
+
+    const todayStr = formatDateIST(new Date());
     const today = parseDateOnly(todayStr);
     const now = new Date();
 
@@ -896,6 +974,9 @@ export async function quickCheckIn(
     });
 
     revalidatePath('/attendance');
+    revalidatePath('/employees');
+    revalidatePath('/manager/employees');
+    revalidatePath('/owner/employees');
     revalidatePath('/staff');
     revalidatePath('/kitchen');
     revalidatePath('/staff/kitchen');
@@ -1071,6 +1152,216 @@ export async function getAuthorizedEmployees(
     if (isRedirectError(error)) throw error;
     console.error('Failed to load employees for attendance:', error);
     return { success: false, error: 'Failed to load employees.' };
+  }
+}
+
+export interface ManagerEmployeeAttendanceRow {
+  employeeId: string;
+  employeeCode: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phone: string;
+  designation: string;
+  branchId: string | null;
+  userId: string | null;
+  isSelf: boolean;
+  currentShiftId: string | null;
+  categories: Array<{ id: string; name: string }>;
+  attendance: AttendanceItem | null;
+  displayStatus: 'PRESENT' | 'HALF_DAY' | 'LEAVE' | 'ABSENT' | 'NONE';
+  isLate: boolean;
+  lateMinutes: number;
+  hasApprovedLeave: boolean;
+  markedBy: string | null;
+  markedAt: string | null;
+}
+
+export interface ManagerAttendanceKPIs {
+  date: string;
+  totalStaff: number;
+  present: number;
+  absent: number;
+  onLeave: number;
+  late: number;
+}
+
+export interface ManagerEmployeesAttendanceSnapshot {
+  date: string;
+  todayIST: string;
+  kpis: ManagerAttendanceKPIs;
+  rows: ManagerEmployeeAttendanceRow[];
+}
+
+/**
+ * Fetches unified active staff + attendance + approved leave + categories snapshot
+ * for a selected IST calendar date (used by /manager/employees).
+ */
+export async function getManagerEmployeesAttendanceSnapshot(
+  dateStr?: string
+): Promise<ActionResult<ManagerEmployeesAttendanceSnapshot>> {
+  try {
+    await Promise.all([
+      ensureAttendanceLunchColumns(),
+      ensureLeaveRequestSchema(),
+      ensureEmployeeCategorySchema(),
+    ]);
+
+    const user = await requirePermission(PERMISSIONS.EMPLOYEE_READ);
+    const scope = await getAuthorizedBranchScope(user);
+
+    const todayIST = formatDateIST(new Date());
+    const targetDateStr =
+      dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : todayIST;
+    const targetDate = parseDateOnly(targetDateStr);
+    const isFutureDate = targetDateStr > todayIST;
+
+    const branchWhere: Record<string, unknown> = {};
+    if (!scope.isAllBranches) {
+      branchWhere.branchId = { in: scope.branchIds };
+    }
+
+    const [employees, attendances, approvedLeaves] = await Promise.all([
+      prisma.employee.findMany({
+        where: {
+          employmentStatus: 'ACTIVE',
+          ...branchWhere,
+        },
+        include: {
+          branch: {
+            select: { id: true, name: true, code: true, city: true },
+          },
+          categories: {
+            select: {
+              category: { select: { id: true, name: true } },
+            },
+          },
+        },
+        orderBy: [{ employeeCode: 'asc' }, { firstName: 'asc' }],
+      }),
+      prisma.attendance.findMany({
+        where: {
+          date: targetDate,
+          ...branchWhere,
+        },
+        include: {
+          employee: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              employeeCode: true,
+              designation: true,
+            },
+          },
+          branch: {
+            select: { id: true, name: true, code: true, city: true },
+          },
+          shift: {
+            select: { id: true, name: true, startTime: true, endTime: true },
+          },
+        },
+      }),
+      prisma.leaveRequest.findMany({
+        where: {
+          status: 'APPROVED',
+          startDate: { lte: targetDate },
+          endDate: { gte: targetDate },
+          ...branchWhere,
+        },
+        select: { employeeId: true },
+      }),
+    ]);
+
+    const attendanceByEmployee = new Map<string, AttendanceItem>();
+    for (const a of attendances) {
+      attendanceByEmployee.set(a.employeeId, a);
+    }
+    const approvedLeaveSet = new Set(approvedLeaves.map((l) => l.employeeId));
+
+    let present = 0;
+    let absent = 0;
+    let onLeave = 0;
+    let late = 0;
+
+    const rows: ManagerEmployeeAttendanceRow[] = employees.map((emp) => {
+      const att = attendanceByEmployee.get(emp.id) ?? null;
+      const hasApprovedLeave = approvedLeaveSet.has(emp.id);
+
+      let displayStatus: 'PRESENT' | 'HALF_DAY' | 'LEAVE' | 'ABSENT' | 'NONE';
+      if (att) {
+        if (att.status === 'PRESENT') displayStatus = 'PRESENT';
+        else if (att.status === 'HALF_DAY') displayStatus = 'HALF_DAY';
+        else if (att.status === 'LEAVE') displayStatus = 'LEAVE';
+        else displayStatus = 'ABSENT';
+      } else if (hasApprovedLeave) {
+        displayStatus = 'LEAVE';
+      } else if (isFutureDate) {
+        displayStatus = 'NONE';
+      } else {
+        displayStatus = 'ABSENT';
+      }
+
+      const lateMinutes = att?.lateMinutes ?? 0;
+      const isLate = lateMinutes > 0;
+
+      if (displayStatus === 'PRESENT' || displayStatus === 'HALF_DAY') {
+        present++;
+      } else if (displayStatus === 'LEAVE') {
+        onLeave++;
+      } else if (displayStatus === 'ABSENT') {
+        absent++;
+      }
+      if (isLate) {
+        late++;
+      }
+
+      return {
+        employeeId: emp.id,
+        employeeCode: emp.employeeCode,
+        firstName: emp.firstName,
+        lastName: emp.lastName,
+        email: emp.email,
+        phone: emp.phone,
+        designation: emp.designation,
+        branchId: emp.branchId,
+        userId: emp.userId,
+        isSelf: !!emp.userId && emp.userId === user.id,
+        currentShiftId: emp.currentShiftId,
+        categories: emp.categories.map((c) => c.category),
+        attendance: att,
+        displayStatus,
+        isLate,
+        lateMinutes,
+        hasApprovedLeave,
+        markedBy: att?.markedBy ?? (hasApprovedLeave ? 'Approved Leave' : null),
+        markedAt: att ? att.updatedAt.toISOString() : null,
+      };
+    });
+
+    return {
+      success: true,
+      data: {
+        date: targetDateStr,
+        todayIST,
+        kpis: {
+          date: targetDateStr,
+          totalStaff: employees.length,
+          present,
+          absent,
+          onLeave,
+          late,
+        },
+        rows,
+      },
+    };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    console.error('Failed to load manager employees attendance snapshot:', error);
+    return {
+      success: false,
+      error: 'Failed to load staff attendance data.',
+    };
   }
 }
 

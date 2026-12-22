@@ -27,6 +27,9 @@ export function MobileSidebar({ user }: MobileSidebarProps) {
   const roleMainNav = getRoleNavItems(userRole, mainNavItems);
 
   const visibleMainNavItems = roleMainNav.filter((item) => {
+    if (userRole === 'manager' && item.href === '/manager/attendance') {
+      return false;
+    }
     if (!item.requiredPermission) return true;
     return hasPermission(user, item.requiredPermission);
   });

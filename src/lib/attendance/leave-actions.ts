@@ -241,7 +241,10 @@ export async function applyForLeaveAction(input: {
     await deleteCache(CACHE_KEYS.dashboardStaff(user.id));
     await invalidateDashboardCaches();
     revalidatePath('/staff');
+    revalidatePath('/employees');
+    revalidatePath('/manager/employees');
     revalidatePath('/owner');
+    revalidatePath('/owner/employees');
     revalidatePath('/owner/notifications');
     revalidatePath('/notifications');
 
@@ -487,9 +490,12 @@ export async function reviewLeaveRequestAction(input: {
     await invalidateDashboardCaches();
     revalidatePath('/staff');
     revalidatePath('/attendance');
+    revalidatePath('/employees');
+    revalidatePath('/manager/employees');
     revalidatePath('/kitchen');
     revalidatePath('/staff/kitchen');
     revalidatePath('/owner');
+    revalidatePath('/owner/employees');
     revalidatePath('/owner/notifications');
     revalidatePath('/notifications');
 
@@ -510,5 +516,143 @@ export async function reviewLeaveRequestAction(input: {
           ? error.message
           : 'Failed to process leave decision.',
     };
+  }
+}
+
+export interface LeaveRequestSummaryItem {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  employeeCode: string;
+  designation: string;
+  branchName: string;
+  userRole: string;
+  leaveType: string;
+  startDateStr: string;
+  endDateStr: string;
+  totalDays: number;
+  reason: string;
+  status: string;
+  reviewedByName: string | null;
+  reviewNote: string | null;
+  createdAtIso: string;
+}
+
+/**
+ * Fetches the authenticated employee/manager's own leave requests.
+ */
+export async function getMyLeaveRequestsAction(): Promise<{
+  success: boolean;
+  data?: LeaveRequestSummaryItem[];
+  error?: string;
+}> {
+  try {
+    const auth = await requireAuthOrActionError();
+    if (!auth.ok) {
+      return { success: false, error: 'Please sign in again.' };
+    }
+    await ensureLeaveRequestSchema();
+
+    const rows = await prisma.leaveRequest.findMany({
+      where: { userId: auth.user.id },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      include: {
+        employee: {
+          select: {
+            firstName: true,
+            lastName: true,
+            employeeCode: true,
+            designation: true,
+          },
+        },
+        branch: { select: { name: true } },
+        user: { select: { role: { select: { name: true } } } },
+      },
+    });
+
+    return {
+      success: true,
+      data: rows.map((r) => ({
+        id: r.id,
+        employeeId: r.employeeId,
+        employeeName: `${r.employee.firstName} ${r.employee.lastName}`.trim(),
+        employeeCode: r.employee.employeeCode,
+        designation: r.employee.designation,
+        branchName: r.branch.name,
+        userRole: r.user.role.name,
+        leaveType: r.leaveType,
+        startDateStr: r.startDate.toISOString().split('T')[0],
+        endDateStr: r.endDate.toISOString().split('T')[0],
+        totalDays: r.totalDays,
+        reason: r.reason,
+        status: r.status,
+        reviewedByName: r.reviewedByName,
+        reviewNote: r.reviewNote,
+        createdAtIso: r.createdAt.toISOString(),
+      })),
+    };
+  } catch (error) {
+    console.error('getMyLeaveRequestsAction error:', error);
+    return { success: false, error: 'Failed to load leave requests.' };
+  }
+}
+
+/**
+ * Owner-only: fetches pending and recent leave requests (managers & staff).
+ */
+export async function getOwnerLeaveRequestsAction(): Promise<{
+  success: boolean;
+  data?: LeaveRequestSummaryItem[];
+  error?: string;
+}> {
+  try {
+    const auth = await requireAuthOrActionError();
+    if (!auth.ok || auth.user.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: 'Forbidden: Owner access required.' };
+    }
+    await ensureLeaveRequestSchema();
+
+    const rows = await prisma.leaveRequest.findMany({
+      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+      take: 40,
+      include: {
+        employee: {
+          select: {
+            firstName: true,
+            lastName: true,
+            employeeCode: true,
+            designation: true,
+          },
+        },
+        branch: { select: { name: true } },
+        user: { select: { role: { select: { name: true } } } },
+      },
+    });
+
+    return {
+      success: true,
+      data: rows.map((r) => ({
+        id: r.id,
+        employeeId: r.employeeId,
+        employeeName: `${r.employee.firstName} ${r.employee.lastName}`.trim(),
+        employeeCode: r.employee.employeeCode,
+        designation: r.employee.designation,
+        branchName: r.branch.name,
+        userRole: r.user.role.name,
+        leaveType: r.leaveType,
+        startDateStr: r.startDate.toISOString().split('T')[0],
+        endDateStr: r.endDate.toISOString().split('T')[0],
+        totalDays: r.totalDays,
+        reason: r.reason,
+        status: r.status,
+        reviewedByName: r.reviewedByName,
+        reviewNote: r.reviewNote,
+        createdAtIso: r.createdAt.toISOString(),
+      })),
+    };
+  } catch (error) {
+    console.error('getOwnerLeaveRequestsAction error:', error);
+    return { success: false, error: 'Failed to load leave requests.' };
   }
 }

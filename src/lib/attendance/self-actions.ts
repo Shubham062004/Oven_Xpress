@@ -140,6 +140,9 @@ async function finalizeAttendanceNotificationAndCache(params: {
   ]);
   revalidatePath('/staff');
   revalidatePath('/attendance');
+  revalidatePath('/employees');
+  revalidatePath('/manager/employees');
+  revalidatePath('/owner/employees');
   revalidatePath('/kitchen');
   revalidatePath('/staff/kitchen');
 }
@@ -196,7 +199,7 @@ export async function markSelfCheckInAction(
         status: 'PRESENT',
         shiftId: employee.currentShiftId ?? null,
         lateMinutes,
-        markedBy: `${user.name} (Self Check-In)`,
+        markedBy: 'Self',
         ...(nextNote !== null ? { note: nextNote } : {}),
       },
       create: {
@@ -212,7 +215,7 @@ export async function markSelfCheckInAction(
         lateMinutes,
         earlyDepartureMinutes: 0,
         note: nextNote,
-        markedBy: `${user.name} (Self Check-In)`,
+        markedBy: 'Self',
       },
     });
 
@@ -309,7 +312,7 @@ export async function markSelfLunchOutAction(
       data: {
         lunchOut: now,
         note: appendNote(existing.note, 'Lunch Out', note),
-        markedBy: existing.markedBy || `${user.name} (Self Lunch Out)`,
+        markedBy: existing.markedBy || 'Self',
       },
     });
 
@@ -405,7 +408,7 @@ export async function markSelfLunchInAction(
       data: {
         lunchIn: now,
         note: appendNote(existing.note, 'Back from Lunch', note),
-        markedBy: existing.markedBy || `${user.name} (Self Evening In)`,
+        markedBy: existing.markedBy || 'Self',
       },
     });
 
@@ -506,7 +509,7 @@ export async function markSelfCheckOutAction(
       data: {
         checkOut: now,
         earlyDepartureMinutes,
-        markedBy: existing.markedBy || `${user.name} (Self Check-Out)`,
+        markedBy: existing.markedBy || 'Self',
         note: appendNote(existing.note, 'Night Out', note),
       },
     });

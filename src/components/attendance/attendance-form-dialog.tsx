@@ -57,6 +57,9 @@ interface AttendanceFormDialogProps {
   record?: AttendanceItem | null;
   defaultDate?: string;
   defaultBranchId?: string;
+  defaultEmployeeId?: string;
+  lockDateToToday?: boolean;
+  excludeEmployeeIds?: string[];
   branches: BranchOption[];
   employees: EmployeeOption[];
   shifts: ShiftItem[];
@@ -69,9 +72,58 @@ function formatTimeOnly(date: Date | string | null): string {
   if (!date) return '';
   const d = new Date(date);
   if (isNaN(d.getTime())) return '';
-  const hours = String(d.getHours()).padStart(2, '0');
-  const minutes = String(d.getMinutes()).padStart(2, '0');
-  return `${hours}:${minutes}`;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+  const hh = parts.find((p) => p.type === 'hour')?.value ?? '00';
+  const mm = parts.find((p) => p.type === 'minute')?.value ?? '00';
+  return `${hh === '24' ? '00' : hh}:${mm}`;
+}
+
+function parseMinutesFromHHMM(t: string): number | null {
+  if (!t || !/^\d{2}:\d{2}$/.test(t)) return null;
+  const [h, m] = t.split(':').map(Number);
+  return h * 60 + m;
+}
+
+function formatDurationLabel(totalMinutes: number): string {
+  const safe = Math.max(0, Math.floor(totalMinutes));
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+}
+
+function computeLunchAndWorkPreview(
+  checkInTime: string,
+  lunchOutTime: string,
+  lunchInTime: string,
+  checkOutTime: string
+): { lunchMinutes: number; workMinutes: number | null } {
+  const inM = parseMinutesFromHHMM(checkInTime);
+  const outM = parseMinutesFromHHMM(checkOutTime);
+  const loM = parseMinutesFromHHMM(lunchOutTime);
+  const liM = parseMinutesFromHHMM(lunchInTime);
+
+  let lunchMinutes = 0;
+  if (loM !== null && liM !== null) {
+    let diff = liM - loM;
+    if (diff < 0) diff += 24 * 60;
+    lunchMinutes = diff;
+  }
+
+  let workMinutes: number | null = null;
+  if (inM !== null && outM !== null) {
+    let gross = outM - inM;
+    if (gross < 0) gross += 24 * 60;
+    workMinutes = Math.max(0, gross - lunchMinutes);
+  }
+
+  return { lunchMinutes, workMinutes };
 }
 
 function formatDateOnly(date: Date | string | null): string {
@@ -139,6 +191,9 @@ export function AttendanceFormDialog({
   record,
   defaultDate,
   defaultBranchId,
+  defaultEmployeeId,
+  lockDateToToday = false,
+  excludeEmployeeIds,
   branches,
   employees,
   shifts,
@@ -154,7 +209,9 @@ export function AttendanceFormDialog({
       : branches[0]?.id ?? '');
 
   const [branchId, setBranchId] = useState<string>(initialBranchId);
-  const [employeeId, setEmployeeId] = useState<string>(record?.employeeId ?? '');
+  const [employeeId, setEmployeeId] = useState<string>(
+    record?.employeeId ?? defaultEmployeeId ?? ''
+  );
   const [shiftId, setShiftId] = useState<string>(record?.shiftId ?? 'NONE');
   const [date, setDate] = useState<string>(
     record ? formatDateOnly(record.date) : (defaultDate || new Date().toISOString().split('T')[0])
@@ -162,6 +219,12 @@ export function AttendanceFormDialog({
   const [status, setStatus] = useState<string>(record?.status ?? 'PRESENT');
   const [checkInTime, setCheckInTime] = useState<string>(
     record?.checkIn ? formatTimeOnly(record.checkIn) : '09:00'
+  );
+  const [lunchOutTime, setLunchOutTime] = useState<string>(
+    record?.lunchOut ? formatTimeOnly(record.lunchOut) : ''
+  );
+  const [lunchInTime, setLunchInTime] = useState<string>(
+    record?.lunchIn ? formatTimeOnly(record.lunchIn) : ''
   );
   const [checkOutTime, setCheckOutTime] = useState<string>(
     record?.checkOut ? formatTimeOnly(record.checkOut) : '17:00'
@@ -181,13 +244,15 @@ export function AttendanceFormDialog({
           : branches[0]?.id ?? '');
 
       setBranchId(bId);
-      setEmployeeId(record?.employeeId ?? '');
+      setEmployeeId(record?.employeeId ?? defaultEmployeeId ?? '');
       setShiftId(record?.shiftId ?? 'NONE');
       setDate(
         record ? formatDateOnly(record.date) : (defaultDate || new Date().toISOString().split('T')[0])
       );
       setStatus(record?.status ?? 'PRESENT');
       setCheckInTime(record?.checkIn ? formatTimeOnly(record.checkIn) : '09:00');
+      setLunchOutTime(record?.lunchOut ? formatTimeOnly(record.lunchOut) : '');
+      setLunchInTime(record?.lunchIn ? formatTimeOnly(record.lunchIn) : '');
       setCheckOutTime(record?.checkOut ? formatTimeOnly(record.checkOut) : '17:00');
       setNote(record?.note ?? '');
       setFieldErrors({});
@@ -196,10 +261,13 @@ export function AttendanceFormDialog({
     onOpenChange(newOpen);
   };
 
-  // Branch-filtered employees
+  // Branch-filtered employees (excluding any restricted IDs like Manager self)
   const branchEmployees = useMemo(() => {
-    return employees.filter((e) => e.branchId === branchId);
-  }, [employees, branchId]);
+    const excluded = new Set(excludeEmployeeIds ?? []);
+    return employees.filter(
+      (e) => e.branchId === branchId && !excluded.has(e.id)
+    );
+  }, [employees, branchId, excludeEmployeeIds]);
 
   // Branch-filtered shifts
   const branchShifts = useMemo(() => {
@@ -253,6 +321,13 @@ export function AttendanceFormDialog({
     return computeLateAndEarlyPreview(date, checkInTime, checkOutTime, selectedShift);
   }, [date, checkInTime, checkOutTime, selectedShift, status]);
 
+  const { lunchMinutes, workMinutes } = useMemo(() => {
+    if (status !== 'PRESENT' && status !== 'HALF_DAY') {
+      return { lunchMinutes: 0, workMinutes: null };
+    }
+    return computeLunchAndWorkPreview(checkInTime, lunchOutTime, lunchInTime, checkOutTime);
+  }, [checkInTime, lunchOutTime, lunchInTime, checkOutTime, status]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -268,6 +343,8 @@ export function AttendanceFormDialog({
         status,
         shiftId: shiftId === 'NONE' ? null : shiftId,
         checkInTime: isPresentOrHalf && checkInTime ? checkInTime : null,
+        lunchOutTime: isPresentOrHalf && lunchOutTime ? lunchOutTime : null,
+        lunchInTime: isPresentOrHalf && lunchInTime ? lunchInTime : null,
         checkOutTime: isPresentOrHalf && checkOutTime ? checkOutTime : null,
         note: note.trim() || undefined,
       };
@@ -307,6 +384,8 @@ export function AttendanceFormDialog({
         date,
         status,
         checkInTime: isPresentOrHalf && checkInTime ? checkInTime : undefined,
+        lunchOutTime: isPresentOrHalf && lunchOutTime ? lunchOutTime : undefined,
+        lunchInTime: isPresentOrHalf && lunchInTime ? lunchInTime : undefined,
         checkOutTime: isPresentOrHalf && checkOutTime ? checkOutTime : undefined,
         note: note.trim() || undefined,
       };
@@ -452,9 +531,14 @@ export function AttendanceFormDialog({
                   type="date"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  disabled={isPending}
+                  disabled={isPending || lockDateToToday}
                   aria-invalid={!!fieldErrors.date}
                 />
+                {lockDateToToday && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Locked to today (IST). Past and future dates are view-only.
+                  </p>
+                )}
                 {fieldErrors.date && (
                   <p className="text-xs text-destructive">{fieldErrors.date[0]}</p>
                 )}
@@ -550,6 +634,52 @@ export function AttendanceFormDialog({
                     <p className="text-xs text-destructive">{fieldErrors.checkOutTime[0]}</p>
                   )}
                 </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="att-lunch-out" className="text-xs">Lunch Start</Label>
+                  <Input
+                    id="att-lunch-out"
+                    type="time"
+                    value={lunchOutTime}
+                    onChange={(e) => setLunchOutTime(e.target.value)}
+                    disabled={isPending}
+                    aria-invalid={!!fieldErrors.lunchOutTime}
+                  />
+                  {fieldErrors.lunchOutTime && (
+                    <p className="text-xs text-destructive">{fieldErrors.lunchOutTime[0]}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="att-lunch-in" className="text-xs">Lunch End</Label>
+                  <Input
+                    id="att-lunch-in"
+                    type="time"
+                    value={lunchInTime}
+                    onChange={(e) => setLunchInTime(e.target.value)}
+                    disabled={isPending}
+                    aria-invalid={!!fieldErrors.lunchInTime}
+                  />
+                  {fieldErrors.lunchInTime && (
+                    <p className="text-xs text-destructive">{fieldErrors.lunchInTime[0]}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Lunch & Work Time summary */}
+              <div className="flex flex-wrap items-center gap-3 pt-1 border-t text-xs">
+                <span className="text-muted-foreground">
+                  Lunch Time:{' '}
+                  <strong className="font-mono text-foreground">
+                    {lunchMinutes > 0 ? formatDurationLabel(lunchMinutes) : '0m'}
+                  </strong>
+                </span>
+                <span className="text-muted-foreground">
+                  Work Time:{' '}
+                  <strong className="font-mono text-foreground">
+                    {workMinutes !== null ? formatDurationLabel(workMinutes) : '—'}
+                  </strong>
+                </span>
               </div>
 
               {/* Real-time automated calculation preview */}

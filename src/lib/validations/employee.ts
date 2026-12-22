@@ -318,6 +318,7 @@ export const assignBranchWorkSchema = z.object({
   employeeId: z.string().min(1, 'Employee ID is required'),
   branchId: z.string().min(1, 'Please select a branch'),
   designation: z.string().min(1, 'Please select or enter a job designation/work'),
+  categoryIds: z.array(z.string().min(1)).optional(),
 });
 
 /**

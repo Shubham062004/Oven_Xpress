@@ -29,6 +29,7 @@ import {
   type EmployeeItem,
   type EmployeeStats,
   type BranchOption,
+  type MenuCategoryOption,
 } from '@/lib/employees/actions';
 import { useAuth } from '@/providers/auth-provider';
 import { hasPermission } from '@/lib/permissions/check';
@@ -77,6 +78,7 @@ interface EmployeeListClientProps {
   initialStats: EmployeeStats;
   branches: BranchOption[];
   designations?: string[];
+  categories?: MenuCategoryOption[];
 }
 
 // ─── Sort Indicator Component ───────────────────────────────────────────────
@@ -107,6 +109,7 @@ export function EmployeeListClient({
   initialEmployees,
   initialStats,
   branches,
+  categories = [],
 }: EmployeeListClientProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -1166,6 +1169,7 @@ export function EmployeeListClient({
           }}
           employee={assignWorkEmployee}
           branches={branches}
+          categories={categories}
           onSuccess={handleFormSuccess}
         />
       )}

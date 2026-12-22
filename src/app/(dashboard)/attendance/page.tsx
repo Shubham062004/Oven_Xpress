@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { requirePermission } from '@/lib/auth/guards';
-import { PERMISSIONS } from '@/lib/permissions/definitions';
+import { PERMISSIONS, ROLES } from '@/lib/permissions/definitions';
 import {
   getAttendanceRecords,
   getAttendanceSummary,
@@ -17,7 +18,12 @@ export const metadata: Metadata = {
 
 export default async function AttendancePage() {
   // Server-side guard: requires attendance.read permission
-  await requirePermission(PERMISSIONS.ATTENDANCE_READ);
+  const user = await requirePermission(PERMISSIONS.ATTENDANCE_READ);
+
+  // /manager/attendance is merged into /manager/employees
+  if (user.role.toUpperCase() === ROLES.MANAGER) {
+    redirect('/manager/employees');
+  }
 
   const todayDate = new Date().toISOString().split('T')[0];
 
