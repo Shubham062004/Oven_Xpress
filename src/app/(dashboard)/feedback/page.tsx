@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { requirePermission } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { getFeedbackDashboardData, getBranchFeedbackSummary } from '@/lib/customers/actions';
@@ -18,6 +19,9 @@ interface FeedbackPageProps {
 
 export default async function FeedbackPage({ searchParams }: FeedbackPageProps) {
   const user = await requirePermission(PERMISSIONS.REVIEW_READ);
+  if (user.role === 'MANAGER') {
+    redirect('/manager/customers?tab=issues');
+  }
   const resolvedParams = await searchParams;
 
   const isRestrictedBranchUser = user.role === 'MANAGER' || user.role === 'STAFF';

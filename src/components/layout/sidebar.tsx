@@ -30,7 +30,12 @@ export function Sidebar({ user }: SidebarProps) {
 
   // Filter navigation items based on user's assigned permissions
   const visibleMainNavItems = roleMainNav.filter((item) => {
-    if (userRole === 'manager' && item.href === '/manager/attendance') {
+    if (
+      userRole === 'manager' &&
+      (item.href === '/manager/attendance' ||
+        item.href === '/manager/reviews' ||
+        item.href === '/manager/feedback')
+    ) {
       return false;
     }
     if (!item.requiredPermission) return true;

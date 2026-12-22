@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { requirePermission } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { getReviews } from '@/lib/customers/actions';
@@ -18,6 +19,9 @@ interface ReviewsPageProps {
 
 export default async function ReviewsPage({ searchParams }: ReviewsPageProps) {
   const user = await requirePermission(PERMISSIONS.REVIEW_READ);
+  if (user.role === 'MANAGER') {
+    redirect('/manager/customers?tab=reviews');
+  }
   const resolvedParams = await searchParams;
 
   const isRestrictedBranchUser = user.role === 'MANAGER' || user.role === 'STAFF';
