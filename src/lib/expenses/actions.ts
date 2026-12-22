@@ -4,7 +4,9 @@ import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/db/prisma';
 import { Prisma, ExpenseStatus, ExpenseCategoryStatus, ExpenseTemplateStatus } from '@prisma/client';
 import { requirePermission, getAuthorizedBranchScope, isBranchAuthorized } from '@/lib/auth/guards';
-import { PERMISSIONS } from '@/lib/permissions/definitions';
+import { PERMISSIONS, ROLES } from '@/lib/permissions/definitions';
+
+const OWNER_ONLY_EXPENSE_ERROR = 'Forbidden: Only Owner can manage expenses, categories, and templates.';
 import { createAuditLog } from '@/lib/audit/audit-service';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '@/lib/audit/audit-types';
 import {
@@ -103,6 +105,9 @@ export async function getExpenses(
 }> {
   try {
     const user = await requirePermission(PERMISSIONS.EXPENSE_READ);
+    if (user.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const parsedFilter = expenseFilterSchema.safeParse(filterInput);
     const filter: ExpenseFilterInput = parsedFilter.success ? parsedFilter.data : expenseFilterSchema.parse({});
@@ -242,6 +247,9 @@ export async function getExpenseById(
 ): Promise<{ success: boolean; data?: ExpenseDetail; error?: string }> {
   try {
     const user = await requirePermission(PERMISSIONS.EXPENSE_READ);
+    if (user.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const expense = await prisma.expense.findUnique({
       where: { id },
@@ -349,6 +357,9 @@ export async function getExpenseStats(
 ): Promise<{ success: boolean; data?: ExpenseStats; error?: string }> {
   try {
     const user = await requirePermission(PERMISSIONS.EXPENSE_READ);
+    if (user.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const branchScope = await getAuthorizedBranchScope(user);
 
@@ -501,6 +512,9 @@ export async function createExpense(
 ): Promise<{ success: boolean; data?: { id: string; expenseNumber: string }; error?: string }> {
   try {
     const user = await requirePermission(PERMISSIONS.EXPENSE_CREATE);
+    if (user.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const validation = createExpenseSchema.safeParse(data);
     if (!validation.success) {
@@ -633,6 +647,9 @@ export async function updateExpense(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const user = await requirePermission(PERMISSIONS.EXPENSE_UPDATE);
+    if (user.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const validation = updateExpenseSchema.safeParse(data);
     if (!validation.success) {
@@ -737,6 +754,9 @@ export async function approveExpense(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const user = await requirePermission(PERMISSIONS.EXPENSE_APPROVE);
+    if (user.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const validation = approveExpenseSchema.safeParse(input);
     if (!validation.success) {
@@ -829,6 +849,9 @@ export async function rejectExpense(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const user = await requirePermission(PERMISSIONS.EXPENSE_REJECT);
+    if (user.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const validation = rejectExpenseSchema.safeParse(input);
     if (!validation.success) {
@@ -920,6 +943,9 @@ export async function cancelExpense(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const user = await requirePermission(PERMISSIONS.EXPENSE_CANCEL);
+    if (user.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const validation = cancelExpenseSchema.safeParse(input);
     if (!validation.success) {
@@ -1016,7 +1042,10 @@ export async function getExpenseCategories(
   includeInactive: boolean = false
 ): Promise<{ success: boolean; data?: ExpenseCategoryItem[]; error?: string }> {
   try {
-    await requirePermission(PERMISSIONS.EXPENSE_CATEGORY_READ);
+    const catReadUser = await requirePermission(PERMISSIONS.EXPENSE_CATEGORY_READ);
+    if (catReadUser.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const where: Prisma.ExpenseCategoryWhereInput = {};
     if (!includeInactive) {
@@ -1063,7 +1092,10 @@ export async function createExpenseCategory(
   data: ExpenseCategoryInput
 ): Promise<{ success: boolean; data?: { id: string }; error?: string }> {
   try {
-    await requirePermission(PERMISSIONS.EXPENSE_CATEGORY_CREATE);
+    const catCreateUser = await requirePermission(PERMISSIONS.EXPENSE_CATEGORY_CREATE);
+    if (catCreateUser.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const validation = expenseCategorySchema.safeParse(data);
     if (!validation.success) {
@@ -1107,7 +1139,10 @@ export async function updateExpenseCategory(
   data: ExpenseCategoryInput
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    await requirePermission(PERMISSIONS.EXPENSE_CATEGORY_UPDATE);
+    const catUpdateUser = await requirePermission(PERMISSIONS.EXPENSE_CATEGORY_UPDATE);
+    if (catUpdateUser.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const validation = expenseCategorySchema.safeParse(data);
     if (!validation.success) {
@@ -1160,7 +1195,10 @@ export async function toggleExpenseCategoryStatus(
   id: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    await requirePermission(PERMISSIONS.EXPENSE_CATEGORY_DEACTIVATE);
+    const catToggleUser = await requirePermission(PERMISSIONS.EXPENSE_CATEGORY_DEACTIVATE);
+    if (catToggleUser.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const category = await prisma.expenseCategory.findUnique({
       where: { id },
@@ -1202,6 +1240,9 @@ export async function getExpenseTemplates(
 ): Promise<{ success: boolean; data?: ExpenseTemplateItem[]; error?: string }> {
   try {
     const user = await requirePermission(PERMISSIONS.EXPENSE_TEMPLATE_READ);
+    if (user.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const branchScope = await getAuthorizedBranchScope(user);
 
@@ -1271,6 +1312,9 @@ export async function createExpenseTemplate(
 ): Promise<{ success: boolean; data?: { id: string }; error?: string }> {
   try {
     const user = await requirePermission(PERMISSIONS.EXPENSE_TEMPLATE_CREATE);
+    if (user.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const validation = expenseTemplateSchema.safeParse(data);
     if (!validation.success) {
@@ -1331,6 +1375,9 @@ export async function toggleExpenseTemplateStatus(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const user = await requirePermission(PERMISSIONS.EXPENSE_TEMPLATE_DEACTIVATE);
+    if (user.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const template = await prisma.expenseTemplate.findUnique({
       where: { id },
@@ -1378,6 +1425,9 @@ export async function createExpenseFromTemplate(
 ): Promise<{ success: boolean; data?: { id: string; expenseNumber: string }; error?: string }> {
   try {
     const user = await requirePermission(PERMISSIONS.EXPENSE_CREATE);
+    if (user.role.toUpperCase() !== ROLES.OWNER) {
+      return { success: false, error: OWNER_ONLY_EXPENSE_ERROR };
+    }
 
     const template = await prisma.expenseTemplate.findUnique({
       where: { id: templateId },

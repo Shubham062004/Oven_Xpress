@@ -47,6 +47,7 @@ model User {
   preference              UserPreference?
   bugReports              BugReport[]
   leaveRequests           LeaveRequest[]           @relation("LeaveApplicant")
+  branchRequests          BranchRequest[]          @relation("BranchRequestCreator")
   wishlist                CustomerWishlist[]
   couponUsages            CouponUsage[]
   consentLogs             ConsentLog[]
@@ -180,6 +181,7 @@ model Branch {
   invoices             Invoice[]
   expenses          Expense[]
   expenseTemplates  ExpenseTemplate[]
+  branchRequests    BranchRequest[]
   salaryStructures  SalaryStructure[]
   salaryIncrements  SalaryIncrement[]
   bonuses           Bonus[]
@@ -1088,6 +1090,7 @@ model Expense {
   templateId         String?
   template           ExpenseTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
   auditLogs          ExpenseAuditLog[]
+  branchRequest      BranchRequest?
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 
@@ -2043,6 +2046,57 @@ model LoginSecurityEvent {
   @@index([isFlagged, createdAt])
   @@index([isAcknowledged, userId])
   @@index([createdAt])
+}
+
+enum BranchRequestType {
+  MAINTENANCE
+  REPAIR
+  EQUIPMENT
+  UTILITY_BILL
+  SUPPLIES
+  OTHER
+}
+
+enum BranchRequestUrgency {
+  LOW
+  MEDIUM
+  URGENT
+}
+
+enum BranchRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  COMPLETED
+  CANCELLED
+}
+
+model BranchRequest {
+  id            String               @id @default(cuid())
+  requestNumber String               @unique
+  branchId      String
+  branch        Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  requestedById String
+  requestedBy   User                 @relation("BranchRequestCreator", fields: [requestedById], references: [id], onDelete: Restrict)
+  type          BranchRequestType
+  title         String
+  description   String
+  urgency       BranchRequestUrgency @default(MEDIUM)
+  photos        String[]             @default([])
+  estimatedCost Decimal?             @db.Decimal(12, 2)
+  status        BranchRequestStatus  @default(PENDING)
+  ownerNote     String?
+  reviewedById  String?
+  reviewedAt    DateTime?
+  completedAt   DateTime?
+  expenseId     String?              @unique
+  expense       Expense?             @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  @@index([branchId, status])
+  @@index([status, urgency, createdAt])
+  @@index([requestedById])
 }
 
 

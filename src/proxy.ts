@@ -86,6 +86,7 @@ const ROLE_ALLOWED_SUBPATHS: Record<string, string[]> = {
     'purchases',
     'suppliers',
     'expenses',
+    'requests',
     'salary',
     'salaries',
     'customers',

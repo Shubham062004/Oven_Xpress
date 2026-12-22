@@ -22,6 +22,7 @@ import {
   Tag,
   UserCircle,
   QrCode,
+  ClipboardList,
 } from 'lucide-react';
 
 import { PERMISSIONS } from '@/lib/permissions/definitions';
@@ -117,6 +118,13 @@ export const mainNavItems: NavItem[] = [
     label: 'Expenses',
     href: '/expenses',
     icon: Receipt,
+    requiredPermission: PERMISSIONS.EXPENSE_READ,
+    group: 'Inventory & Supply',
+  },
+  {
+    label: 'Branch Requests',
+    href: '/requests',
+    icon: ClipboardList,
     requiredPermission: PERMISSIONS.EXPENSE_READ,
     group: 'Inventory & Supply',
   },
@@ -268,6 +276,7 @@ export const ROLE_ALLOWED_SUBPATHS: Record<string, string[]> = {
     'purchases',
     'suppliers',
     'expenses',
+    'requests',
     'salary',
     'salaries',
     'customers',

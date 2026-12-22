@@ -19,9 +19,10 @@ import { hasPermission } from '@/lib/permissions/check';
 
 interface SidebarProps {
   user?: AuthUser | null;
+  pendingRequestsCount?: number;
 }
 
-export function Sidebar({ user }: SidebarProps) {
+export function Sidebar({ user, pendingRequestsCount = 0 }: SidebarProps) {
   const { isCollapsed, toggleCollapsed } = useSidebar();
   const pathname = usePathname();
   const userRole = (user?.role || 'staff').toLowerCase();
@@ -131,6 +132,14 @@ export function Sidebar({ user }: SidebarProps) {
           const isActive =
             pathname === item.href ||
             (item.href !== `/${userRole}` && pathname.startsWith(`${item.href}/`));
+          const displayLabel =
+            userRole === 'manager' && item.href === '/manager/expenses'
+              ? 'Branch Requests'
+              : item.label;
+          const badgeCount =
+            userRole === 'owner' && item.href === '/owner/requests'
+              ? pendingRequestsCount
+              : 0;
           const linkContent = (
             <Link
               key={item.href}
@@ -147,7 +156,16 @@ export function Sidebar({ user }: SidebarProps) {
               aria-current={isActive ? 'page' : undefined}
             >
               <item.icon className="size-4 shrink-0" />
-              {!isCollapsed && <span className="truncate">{item.label}</span>}
+              {!isCollapsed && (
+                <>
+                  <span className="truncate flex-1">{displayLabel}</span>
+                  {badgeCount > 0 && (
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                      {badgeCount}
+                    </span>
+                  )}
+                </>
+              )}
             </Link>
           );
 

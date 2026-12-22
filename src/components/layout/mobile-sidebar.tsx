@@ -17,9 +17,13 @@ import { hasPermission } from '@/lib/permissions/check';
 
 interface MobileSidebarProps {
   user?: AuthUser | null;
+  pendingRequestsCount?: number;
 }
 
-export function MobileSidebar({ user }: MobileSidebarProps) {
+export function MobileSidebar({
+  user,
+  pendingRequestsCount = 0,
+}: MobileSidebarProps) {
   const { isMobileOpen, setMobileOpen } = useSidebar();
   const pathname = usePathname();
   const userRole = (user?.role || 'staff').toLowerCase();
@@ -102,7 +106,18 @@ export function MobileSidebar({ user }: MobileSidebarProps) {
                   aria-current={isActive ? 'page' : undefined}
                 >
                   <item.icon className="size-4 shrink-0" />
-                  <span>{item.label}</span>
+                  <span className="truncate flex-1">
+                    {userRole === 'manager' && item.href === '/manager/expenses'
+                      ? 'Branch Requests'
+                      : item.label}
+                  </span>
+                  {userRole === 'owner' &&
+                    item.href === '/owner/requests' &&
+                    pendingRequestsCount > 0 && (
+                      <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                        {pendingRequestsCount}
+                      </span>
+                    )}
                 </Link>
               </div>
             );

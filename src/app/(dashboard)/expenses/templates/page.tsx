@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { requirePermission } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { getExpenseTemplates, getExpenseCategories } from '@/lib/expenses/actions';
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
 
 export default async function ExpenseTemplatesPage() {
   const user = await requirePermission(PERMISSIONS.EXPENSE_TEMPLATE_READ);
+  if (user.role === 'MANAGER') redirect('/manager/expenses');
 
   const isRestrictedBranchUser = user.role === 'MANAGER' || user.role === 'STAFF';
   let userBranchId: string | null = null;

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { requirePermission } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { getExpenseCategories } from '@/lib/expenses/actions';
@@ -11,6 +12,7 @@ export const metadata: Metadata = {
 
 export default async function ExpenseCategoriesPage() {
   const user = await requirePermission(PERMISSIONS.EXPENSE_CATEGORY_READ);
+  if (user.role === 'MANAGER') redirect('/manager/expenses');
   const categoriesRes = await getExpenseCategories(true);
 
   const categories = categoriesRes.success && categoriesRes.data ? categoriesRes.data : [];

@@ -14,9 +14,14 @@ import type { AuthUser } from '@/lib/auth/types';
 interface AppShellProps {
   children: React.ReactNode;
   user?: AuthUser | null;
+  pendingRequestsCount?: number;
 }
 
-export function AppShell({ children, user }: AppShellProps) {
+export function AppShell({
+  children,
+  user,
+  pendingRequestsCount = 0,
+}: AppShellProps) {
   const { isCollapsed } = useSidebar();
   const pathname = usePathname();
   const [bannerHidden, setBannerHidden] = useState(false);
@@ -35,10 +40,10 @@ export function AppShell({ children, user }: AppShellProps) {
       )}
     >
       {/* Desktop sidebar with permission-filtered nav */}
-      <Sidebar user={user} />
+      <Sidebar user={user} pendingRequestsCount={pendingRequestsCount} />
 
       {/* Mobile sidebar (drawer) */}
-      <MobileSidebar user={user} />
+      <MobileSidebar user={user} pendingRequestsCount={pendingRequestsCount} />
 
       {/* Main content area */}
       <div className="flex min-h-screen flex-col min-w-0 w-full">

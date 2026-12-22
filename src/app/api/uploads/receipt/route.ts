@@ -39,13 +39,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. Authorize user (must have permission to record expenses or purchases)
-    const canUpload = hasAnyPermission(user, [
-      PERMISSIONS.EXPENSE_CREATE,
-      PERMISSIONS.EXPENSE_UPDATE,
-      PERMISSIONS.PURCHASE_CREATE,
-      PERMISSIONS.PURCHASE_UPDATE,
-    ]);
+    // 2. Authorize user (must have permission to record expenses/purchases, or be a Manager uploading request photos)
+    const canUpload =
+      user.role === 'MANAGER' ||
+      user.role === 'OWNER' ||
+      hasAnyPermission(user, [
+        PERMISSIONS.EXPENSE_CREATE,
+        PERMISSIONS.EXPENSE_UPDATE,
+        PERMISSIONS.PURCHASE_CREATE,
+        PERMISSIONS.PURCHASE_UPDATE,
+      ]);
 
     if (!canUpload) {
       logTrafficAnomaly({

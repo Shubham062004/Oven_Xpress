@@ -7,6 +7,7 @@ import {
   getForcedPasswordChangeRedirectPath,
 } from '@/lib/auth/password-policy';
 import { getSetting } from '@/lib/settings/settings-service';
+import { getPendingBranchRequestsCount } from '@/lib/requests/actions';
 import { SidebarProvider } from '@/providers/sidebar-provider';
 import { AuthProvider } from '@/providers/auth-provider';
 import { AppShell } from '@/components/layout/app-shell';
@@ -60,11 +61,18 @@ export default async function DashboardLayout({
     redirect(forceMfaRedirect);
   }
 
+  const pendingRequestsCount =
+    user.role.toUpperCase() === 'OWNER'
+      ? await getPendingBranchRequestsCount()
+      : 0;
+
   return (
     <AuthProvider user={user} expiresAt={sessionResult.expiresAt?.getTime()}>
       <SidebarProvider>
         <SentryRoleContext role={user.role} branchId={user.branchId} />
-        <AppShell user={user}>{children}</AppShell>
+        <AppShell user={user} pendingRequestsCount={pendingRequestsCount}>
+          {children}
+        </AppShell>
         <SessionTimeoutWatcher />
       </SidebarProvider>
     </AuthProvider>

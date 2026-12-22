@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { requirePermission } from '@/lib/auth/guards';
 import { PERMISSIONS } from '@/lib/permissions/definitions';
 import { getExpenseById, getExpenseCategories } from '@/lib/expenses/actions';
@@ -29,6 +29,7 @@ export async function generateMetadata({
 
 export default async function ExpenseDetailPage({ params }: ExpenseDetailPageProps) {
   const user = await requirePermission(PERMISSIONS.EXPENSE_READ);
+  if (user.role === 'MANAGER') redirect('/manager/expenses');
   const { id } = await params;
 
   const isRestrictedBranchUser = user.role === 'MANAGER' || user.role === 'STAFF';
