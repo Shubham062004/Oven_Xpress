@@ -74,26 +74,44 @@ function shiftIsoDate(dateStr: string, deltaDays: number): string {
   return dt.toISOString().split('T')[0];
 }
 
+function toDisplayedISTMinutes(dt: Date | string | null | undefined): number | null {
+  if (!dt) return null;
+  const d = typeof dt === 'string' ? new Date(dt) : dt;
+  if (isNaN(d.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+  const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? 'NaN');
+  const mm = Number(parts.find((p) => p.type === 'minute')?.value ?? 'NaN');
+  if (Number.isNaN(hh) || Number.isNaN(mm)) return null;
+  return (hh === 24 ? 0 : hh) * 60 + mm;
+}
+
+function diffDisplayedMinutes(
+  start: Date | string | null | undefined,
+  end: Date | string | null | undefined
+): number | null {
+  const s = toDisplayedISTMinutes(start);
+  const e = toDisplayedISTMinutes(end);
+  if (s === null || e === null) return null;
+  let diff = e - s;
+  if (diff < 0) diff += 24 * 60;
+  return diff;
+}
+
 function computeLunchAndWorkMinutes(att: AttendanceItem | null): {
   lunchMinutes: number | null;
   workMinutes: number | null;
 } {
   if (!att) return { lunchMinutes: null, workMinutes: null };
 
-  let lunchMinutes: number | null = null;
-  if (att.lunchOut && att.lunchIn) {
-    const lo = new Date(att.lunchOut).getTime();
-    const li = new Date(att.lunchIn).getTime();
-    lunchMinutes = Math.max(0, Math.floor((li - lo) / 60000));
-  }
-
-  let workMinutes: number | null = null;
-  if (att.checkIn && att.checkOut) {
-    const ci = new Date(att.checkIn).getTime();
-    const co = new Date(att.checkOut).getTime();
-    const gross = Math.max(0, Math.floor((co - ci) / 60000));
-    workMinutes = Math.max(0, gross - (lunchMinutes ?? 0));
-  }
+  const lunchMinutes = diffDisplayedMinutes(att.lunchOut, att.lunchIn);
+  const grossMinutes = diffDisplayedMinutes(att.checkIn, att.checkOut);
+  const workMinutes =
+    grossMinutes !== null ? Math.max(0, grossMinutes - (lunchMinutes ?? 0)) : null;
 
   return { lunchMinutes, workMinutes };
 }
@@ -438,12 +456,8 @@ export function ManagerEmployeesClient({
                     <TableHead>Member</TableHead>
                     <TableHead>Designation</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead>Check-In</TableHead>
-                    <TableHead>Check-Out</TableHead>
-                    <TableHead>Lunch Start</TableHead>
-                    <TableHead>Lunch End</TableHead>
-                    <TableHead>Lunch Time</TableHead>
-                    <TableHead>Work Time</TableHead>
+                    <TableHead>Shift</TableHead>
+                    <TableHead>Lunch Break</TableHead>
                     <TableHead>Marked By</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
@@ -452,7 +466,7 @@ export function ManagerEmployeesClient({
                   {filteredRows.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={12}
+                        colSpan={8}
                         className="py-10 text-center text-sm text-muted-foreground"
                       >
                         No active staff members found.
@@ -504,27 +518,43 @@ export function ManagerEmployeesClient({
                           <TableCell className="whitespace-nowrap">
                             {renderStatus(row)}
                           </TableCell>
-                          <TableCell className="font-mono text-xs whitespace-nowrap">
-                            {formatTimeCell(row.attendance?.checkIn)}
+                          <TableCell className="text-xs whitespace-nowrap">
+                            {row.attendance?.checkIn || row.attendance?.checkOut ? (
+                              <div className="leading-tight">
+                                <p className="font-mono text-foreground font-medium">
+                                  {formatTimeCell(row.attendance?.checkIn)} →{' '}
+                                  {row.attendance?.checkOut
+                                    ? formatTimeCell(row.attendance.checkOut)
+                                    : 'Working'}
+                                </p>
+                                {workMinutes !== null && (
+                                  <p className="text-[11px] font-mono text-muted-foreground">
+                                    {formatWorkedDuration(workMinutes)}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
                           </TableCell>
-                          <TableCell className="font-mono text-xs whitespace-nowrap">
-                            {formatTimeCell(row.attendance?.checkOut)}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs whitespace-nowrap">
-                            {formatTimeCell(row.attendance?.lunchOut)}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs whitespace-nowrap">
-                            {formatTimeCell(row.attendance?.lunchIn)}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs whitespace-nowrap">
-                            {lunchMinutes !== null
-                              ? formatWorkedDuration(lunchMinutes)
-                              : '—'}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs font-medium whitespace-nowrap">
-                            {workMinutes !== null
-                              ? formatWorkedDuration(workMinutes)
-                              : '—'}
+                          <TableCell className="text-xs whitespace-nowrap">
+                            {row.attendance?.lunchOut || row.attendance?.lunchIn ? (
+                              <div className="leading-tight">
+                                <p className="font-mono text-foreground font-medium">
+                                  {formatTimeCell(row.attendance?.lunchOut)} →{' '}
+                                  {row.attendance?.lunchIn
+                                    ? formatTimeCell(row.attendance.lunchIn)
+                                    : 'On break'}
+                                </p>
+                                {lunchMinutes !== null && (
+                                  <p className="text-[11px] font-mono text-muted-foreground">
+                                    {formatWorkedDuration(lunchMinutes)}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
                           </TableCell>
                           <TableCell className="text-xs whitespace-nowrap">
                             {row.markedBy ? (
